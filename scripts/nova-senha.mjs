@@ -17,7 +17,8 @@ const corpo = (process.env.CORPO ?? '').replace(/\r\n/g, '\n')
 const campos = {}
 for (const bloco of corpo.split(/^### /m).slice(1)) {
   const [etiqueta, ...resto] = bloco.split('\n')
-  const valor = resto.join('\n').trim()
+  // um rodapé depois de uma linha "---" (ex.: o do Ministério) não conta para o último campo
+  const valor = resto.join('\n').split(/^---\s*$/m)[0].trim()
   campos[etiqueta.trim()] = valor === '_No response_' ? '' : valor
 }
 const campo = (inicio) => Object.entries(campos).find(([k]) => k.startsWith(inicio))?.[1] ?? ''
