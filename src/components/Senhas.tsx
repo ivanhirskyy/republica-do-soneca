@@ -27,7 +27,7 @@ function mensagemDiscord(s: Senha, r: Resgate) {
   return `🎟️ O Camarada Soneca resgatou a senha Nº ${String(s.serie).padStart(4, '0')}: **${s.desconto}% — ${s.titulo}**, emitida por ${s.emissor}. Código ${r.codigo}. Os rapazes que preparem a carteira.`
 }
 
-function Cupao({
+export function Cupao({
   senha,
   resgate,
   acabadaDeCarimbar,
@@ -330,11 +330,8 @@ export default function Senhas({ onToast }: { onToast: (m: string) => void }) {
           <form className="form" onSubmit={emitirSenha}>
             {REPO && (
               <p className="dialogo__texto form__campo--largo">
-                Este formulário gera um link só para o Soneca. Para a senha ficar no site para toda a gente,{' '}
-                <a href={`https://github.com/${REPO}/issues/new?template=nova-senha.yml`} target="_blank" rel="noreferrer">
-                  emite-a no GitHub
-                </a>
-                .
+                Este formulário gera um link só para o Soneca. Para a senha ficar no site para toda a gente, emite-a no{' '}
+                <a href={import.meta.env.BASE_URL + 'ministerio.html'}>Ministério das Senhas</a> (pede a palavra-passe aos rapazes).
               </p>
             )}
             <label className="form__campo form__campo--largo">

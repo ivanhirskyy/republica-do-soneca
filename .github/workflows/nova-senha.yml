@@ -1,6 +1,7 @@
 name: Nova senha
 
-# Um issue com a etiqueta "senha" (formulário "Nova senha de subsídio") vira uma senha em src/senhas.json.
+# Um issue com a etiqueta "senha" vira uma senha em src/senhas.json; um com "retirar-senha" tira-a de lá.
+# Os issues vêm do Ministério das Senhas (ministerio.html) ou do formulário do GitHub.
 on:
   issues:
     types: [opened, edited, reopened]
@@ -59,7 +60,7 @@ jobs:
           SITE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/#senhas"
           gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "🎟️ Senha Nº ${{ steps.senha.outputs.serie }} ${{ steps.senha.outputs.acao }}. Daqui a um ou dois minutos está no site: $SITE
 
-          Para a mudar, reabre este issue e edita-o. Para a tirar do site, apaga-a de \`src/senhas.json\`."
+          Para a tirar do site, usa o botão \"Retirar\" no Ministério das Senhas."
           gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason completed
 
       - name: Explicar o erro
@@ -68,3 +69,50 @@ jobs:
           gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "❌ Não deu para emitir a senha: ${{ steps.senha.outputs.erro }}
 
           Edita o issue para corrigir e eu tento outra vez."
+
+  retirar:
+    if: contains(github.event.issue.labels.*.name, 'retirar-senha') && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMERO: ${{ github.event.issue.number }}
+    steps:
+      - name: Só camaradas com acesso ao repositório podem retirar
+        if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) }}
+        run: |
+          gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "Só os camaradas com acesso ao repositório podem retirar senhas."
+          gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason "not planned"
+          exit 1
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Tirar a senha de src/senhas.json
+        id: senha
+        env:
+          CORPO: ${{ github.event.issue.body }}
+        run: node scripts/retirar-senha.mjs
+
+      - name: Guardar no repositório
+        run: |
+          git config user.name "Ministério das Senhas"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/senhas.json
+          git commit -m "Senha Nº ${{ steps.senha.outputs.serie }} retirada (#$NUMERO)"
+          git push
+
+      - name: Publicar o site
+        run: gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+
+      - name: Avisar no issue
+        run: |
+          gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "🗑️ Senha Nº ${{ steps.senha.outputs.serie }} retirada do site."
+          gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason completed
+
+      - name: Explicar o erro
+        if: failure() && steps.senha.outputs.erro != ''
+        run: |
+          gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "❌ Não deu para retirar a senha: ${{ steps.senha.outputs.erro }}"

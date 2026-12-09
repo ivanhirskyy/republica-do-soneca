@@ -5,5 +5,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [react()],
-  build: { chunkSizeWarningLimit: 1200 },
+  build: {
+    chunkSizeWarningLimit: 1200,
+    // duas páginas: o site e o Ministério das Senhas (CMS com palavra-passe)
+    rollupOptions: { input: { main: 'index.html', ministerio: 'ministerio.html' } },
+  },
 })
