@@ -29,9 +29,9 @@ jobs:
           gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason "not planned"
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -59,7 +59,7 @@ jobs:
           SITE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/#senhas"
           gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "🎟️ Senha Nº ${{ steps.senha.outputs.serie }} ${{ steps.senha.outputs.acao }}. Daqui a um ou dois minutos está no site: $SITE
 
-          Para a mudar, edita este issue. Para a tirar do site, apaga-a de \`src/senhas.json\`."
+          Para a mudar, reabre este issue e edita-o. Para a tirar do site, apaga-a de \`src/senhas.json\`."
           gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason completed
 
       - name: Explicar o erro
