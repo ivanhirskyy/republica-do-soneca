@@ -20,6 +20,24 @@ function Estudio() {
     scene.environmentIntensity = 0.7
     return () => env.dispose()
   }, [gl, scene])
+  // ?branco: tira a textura para ver só o sombreamento; ?semluz: só a textura
+  useEffect(() => {
+    if (!q.has('branco') && !q.has('semluz')) return
+    const id = setInterval(() => {
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+        if (!(o as THREE.SkinnedMesh).isSkinnedMesh || !m) return
+        if (q.has('branco')) {
+          m.map = null
+          m.color.set('#d8b8a0')
+        } else {
+          ;(o as THREE.Mesh).material = new THREE.MeshBasicMaterial({ map: m.map })
+        }
+        m.needsUpdate = true
+      })
+    }, 500)
+    return () => clearInterval(id)
+  }, [scene])
   return null
 }
 
