@@ -79,14 +79,5 @@
     "condicao": "O Simão come primeiro e o Líder fica com os restos. Se aparecer cocó na sala, a culpa é do Personaije.",
     "emissor": "Os rapazes",
     "categoria": "simao"
-  },
-  {
-    "id": "gh-4",
-    "serie": 10,
-    "titulo": "TESTE do Ministério (vai ser retirada)",
-    "desconto": 30,
-    "condicao": "Senha de teste.",
-    "emissor": "Os rapazes",
-    "categoria": "comida"
   }
 ]
