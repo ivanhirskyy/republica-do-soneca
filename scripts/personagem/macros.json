@@ -1,0 +1,6 @@
+{"macro": {"gender": 1.0, "age": 0.62, "muscle": 0.45, "weight": 1.0, "height": 0.2, "proportions": 0.35,
+  "race": {"caucasian": 0.8, "african": 0.1, "asian": 0.1}},
+ "alvos": {"stomach-pregnant-incr": 1.0, "l-upperarm-fat-incr": 1.0, "r-upperarm-fat-incr": 1.0,
+           "l-lowerarm-fat-incr": 0.6, "r-lowerarm-fat-incr": 0.6, "measure-waist-circ-incr": 0.5,
+           "head-fat-incr": 1.0, "head-round": 0.6, "l-cheek-volume-incr": 0.7, "r-cheek-volume-incr": 0.7,
+           "neck-double-incr": 0.8, "measure-neck-circ-incr": 1.0, "measure-neck-height-decr": 0.6, "chin-width-incr": 0.4}}

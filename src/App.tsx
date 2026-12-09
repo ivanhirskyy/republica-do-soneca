@@ -4,9 +4,11 @@ import { ARQUIVO, FEITOS, FRASES, TICKER, type Foto } from './data'
 import { usePersistente } from './store'
 import type { EstatuaHandle } from './three/EstatuaReal'
 import type { SimaoHandle } from './three/Simao'
+import type { Gesto, PersonagemHandle } from './three/Personagem'
 
 const Estatua = lazy(() => import('./three/EstatuaReal'))
 const Simao = lazy(() => import('./three/Simao'))
+const PersonaijeCena = lazy(() => import('./three/PersonaijeCena'))
 
 function useVisivel<T extends Element>(margem = '200px') {
   const ref = useRef<T>(null)
@@ -40,6 +42,7 @@ function Topo() {
         <a href="#senhas">Senhas</a>
         <a href="#arquivo">Arquivo</a>
         <a href="#simao">Don Simão</a>
+        <a href="#personaije">Personaije</a>
         <a href="#feitos">Feitos</a>
       </nav>
     </header>
@@ -280,6 +283,75 @@ function DonSimao({ onToast }: { onToast: (m: string) => void }) {
   )
 }
 
+function Personaije({ onToast }: { onToast: (m: string) => void }) {
+  const [ref, visivel] = useVisivel<HTMLDivElement>()
+  const p = useRef<PersonagemHandle>(null)
+  const [estado, setEstado] = usePersistente('soneca:personaije', { cigarros: 0, kebabs: 0 })
+  const momento = (g: Gesto) => {
+    if (g === 'fumar') {
+      setEstado((e) => ({ ...e, cigarros: e.cigarros + 1 }))
+      onToast(estado.cigarros === 0 ? 'Fumou dentro de casa. O Soneca viu e não disse nada.' : 'Mais um na sala. As cortinas já são cor de tabaco.')
+    } else if (g === 'entregar') {
+      setEstado((e) => ({ ...e, kebabs: e.kebabs + 1 }))
+      onToast('Kebab entregue à boquinha do Soneca. Gorjeta: zero euros.')
+    }
+  }
+  const gesto = (g: Gesto) => p.current?.gesto(g)
+  return (
+    <section id="personaije" className="personaije" aria-labelledby="personaije-titulo">
+      <div className="personaije__palco" ref={ref}>
+        <Suspense fallback={<div className="palco-carregar">O Personaije está a estacionar a mota…</div>}>
+          <PersonaijeCena ref={p} ativo={visivel} onMomento={momento} />
+        </Suspense>
+      </div>
+      <div className="personaije__texto">
+        <h2 id="personaije-titulo" className="titulo-seccao">
+          O Personaije, Estafeta do Povo
+        </h2>
+        <p>
+          Padrasto do Soneca e entregador oficial dos Melhores Kebabs. Traz os kebabs à boquinha do Soneca para ele não ter de
+          sair de casa, fuma na sala sem pedir licença e é o cirurgião por trás da operação classificada do Don Simão.
+        </p>
+        <dl className="ficha">
+          <div>
+            <dt>Profissão</dt>
+            <dd>Estafeta</dd>
+          </div>
+          <div>
+            <dt>Kebabs entregues ao Soneca</dt>
+            <dd>{estado.kebabs + 1312}</dd>
+          </div>
+          <div>
+            <dt>Cigarros fumados na sala</dt>
+            <dd>{estado.cigarros + 9047}</dd>
+          </div>
+          <div>
+            <dt>Vezes que o Soneca reclamou</dt>
+            <dd>0</dd>
+          </div>
+        </dl>
+        <div className="simao__acoes">
+          <button className="btn btn--ouro" onClick={() => gesto('entregar')}>
+            Entregar um kebab
+          </button>
+          <button className="btn btn--fantasma-claro" onClick={() => gesto('fumar')}>
+            Acender um cigarro
+          </button>
+          <button className="btn btn--fantasma-claro" onClick={() => gesto('acenar')}>
+            Acenar
+          </button>
+          <button className="btn btn--fantasma-claro" onClick={() => gesto('dancar')}>
+            Dançar
+          </button>
+          <button className="btn btn--fantasma-claro" onClick={() => gesto('musculo')}>
+            Mostrar o músculo
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function Feitos() {
   const [promessas, setPromessas] = usePersistente('soneca:promessas', 0)
   return (
@@ -346,6 +418,7 @@ export default function App() {
         <Senhas onToast={mostrar} />
         <Arquivo />
         <DonSimao onToast={mostrar} />
+        <Personaije onToast={mostrar} />
         <Feitos />
       </main>
       <Rodape />

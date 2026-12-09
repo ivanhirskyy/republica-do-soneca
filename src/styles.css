@@ -1070,6 +1070,40 @@ input[type='range'] {
   }
 }
 
+/* ---------- Personaije ---------- */
+
+.personaije {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 2rem 3rem;
+  padding: clamp(3.5rem, 8vw, 6.5rem) max(var(--gutter), calc((100vw - var(--max)) / 2));
+  color: var(--papel);
+  /* sala com o candeeiro aceso e fumo no ar */
+  background: #2a1d16;
+  background-image: radial-gradient(circle at 22% 40%, rgba(255, 170, 80, 0.28), transparent 50%),
+    radial-gradient(ellipse at 70% 10%, rgba(200, 190, 180, 0.08), transparent 60%);
+}
+
+.personaije__texto {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.personaije__texto > p {
+  max-width: 46ch;
+}
+
+.personaije__palco {
+  position: relative;
+  height: min(74svh, 620px);
+  min-height: 420px;
+}
+
+.personaije__palco canvas {
+  touch-action: pan-y;
+}
+
 /* ---------- Feitos ---------- */
 
 .feitos {
@@ -1242,6 +1276,15 @@ input[type='range'] {
 
   .simao {
     grid-template-columns: 1fr;
+  }
+
+  .personaije {
+    grid-template-columns: 1fr;
+  }
+
+  .personaije__palco {
+    height: 56svh;
+    min-height: 380px;
   }
 
   .simao__palco {

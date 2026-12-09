@@ -1,0 +1,56 @@
+import { createRoot } from 'react-dom/client'
+import { Canvas, useThree } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei'
+import { Suspense, useEffect, useRef } from 'react'
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { Personagem, type Gesto, type PersonagemHandle } from './three/Personagem'
+
+// Laboratório do personagem: ?g=acenar|dancar|musculo dispara um gesto ao fim de 1 s; ?az= roda a câmara
+const q = new URLSearchParams(location.search)
+const az = (Number(q.get('az') ?? 0) * Math.PI) / 180
+const d = Number(q.get('d') ?? 3.6)
+
+function Estudio() {
+  const { gl, scene } = useThree()
+  useEffect(() => {
+    const pm = new THREE.PMREMGenerator(gl)
+    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = env
+    scene.environmentIntensity = 0.7
+    return () => env.dispose()
+  }, [gl, scene])
+  return null
+}
+
+function App() {
+  const p = useRef<PersonagemHandle>(null)
+  useEffect(() => {
+    const g = q.get('g') as Gesto | null
+    if (g) setTimeout(() => p.current?.gesto(g), 1000)
+  }, [])
+  return (
+    <>
+      <Canvas shadows camera={{ position: [Math.sin(az) * d, Number(q.get('cy') ?? 1.1), Math.cos(az) * d], fov: Number(q.get('fov') ?? 35) }} gl={{ toneMapping: THREE.ACESFilmicToneMapping }}>
+        <Estudio />
+        <directionalLight position={[2, 4, 3]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} />
+        <Suspense fallback={null}>
+          <Personagem ref={p} />
+        </Suspense>
+        <mesh rotation-x={-Math.PI / 2} receiveShadow>
+          <circleGeometry args={[1.6, 48]} />
+          <meshStandardMaterial color="#6f6a64" />
+        </mesh>
+        <OrbitControls target={[0, Number(q.get('ty') ?? 0.85), 0]} />
+      </Canvas>
+      <div className="bt">
+        {(['acenar', 'dancar', 'musculo', 'fumar', 'entregar'] as Gesto[]).map((g) => (
+          <button key={g} onClick={() => p.current?.gesto(g)}>
+            {g}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
