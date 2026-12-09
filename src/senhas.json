@@ -70,5 +70,14 @@
     "condicao": "Válida num fim de semana. Tens de aparecer antes das 23h.",
     "emissor": "Absinto",
     "categoria": "saida"
+  },
+  {
+    "id": "gh-2",
+    "serie": 9,
+    "titulo": "Kebab misto servido na tigela oficial do Don Simão",
+    "desconto": 50,
+    "condicao": "O Simão come primeiro e o Líder fica com os restos. Se aparecer cocó na sala, a culpa é do Personaije.",
+    "emissor": "Os rapazes",
+    "categoria": "simao"
   }
 ]
