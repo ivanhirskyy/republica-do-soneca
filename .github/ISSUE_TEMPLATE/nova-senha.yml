@@ -1,0 +1,56 @@
+name: 🎟️ Nova senha de subsídio
+description: Emite uma senha que fica no site para toda a gente. Só funciona para quem tem acesso ao repositório.
+title: "Senha: "
+labels: [senha]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Preenche e carrega em **Submit new issue**. Em cerca de um minuto a senha é adicionada a `src/senhas.json`,
+        o site volta a ser publicado e recebes aqui um comentário com o link.
+        Se te enganares, edita este issue: a senha é atualizada.
+  - type: input
+    id: titulo
+    attributes:
+      label: O que é que os rapazes pagam?
+      placeholder: "Ex.: Kebab nos Melhores Kebabs"
+    validations:
+      required: true
+  - type: dropdown
+    id: desconto
+    attributes:
+      label: Desconto (%)
+      description: "Raridade: até 25% Comum, até 50% Rara, até 99% Épica, 100% Lendária."
+      options: ["5", "10", "15", "20", "25", "30", "40", "50", "60", "70", "75", "80", "90", "100"]
+      default: 7
+    validations:
+      required: true
+  - type: textarea
+    id: condicao
+    attributes:
+      label: Condição
+      placeholder: "Ex.: Só se jogares connosco até ao fim, sem sair da call ofendido."
+    validations:
+      required: true
+  - type: dropdown
+    id: emissor
+    attributes:
+      label: Quem paga
+      options: ["Os rapazes", "Bacardi", "Snape", "Meitolz", "Absinto"]
+      default: 0
+    validations:
+      required: true
+  - type: dropdown
+    id: categoria
+    attributes:
+      label: Categoria
+      options: ["Jogos", "Comida", "Saídas", "Don Simão", "Diversos"]
+      default: 1
+    validations:
+      required: true
+  - type: input
+    id: validade
+    attributes:
+      label: Válida até (opcional)
+      description: Formato AAAA-MM-DD. Deixa vazio para não expirar.
+      placeholder: "2027-01-31"

@@ -1,0 +1,1 @@
+{"attrs": [{"name": "position", "itemSize": 3, "type": "float32", "offset": 0, "normalized": false}, {"name": "normal", "itemSize": 3, "type": "int8", "offset": 462768, "normalized": true}], "count": 38564, "index": {"offset": 578460, "count": 231372}}

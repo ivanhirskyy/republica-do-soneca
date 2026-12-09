@@ -1,0 +1,74 @@
+[
+  {
+    "id": "base-kebab-raza",
+    "serie": 1,
+    "titulo": "Francesinha de kebab no Raza",
+    "desconto": 50,
+    "condicao": "Só é válida se saíres de casa pelo teu próprio pé. O Personaije não pode ir buscar.",
+    "emissor": "Bacardi",
+    "categoria": "comida"
+  },
+  {
+    "id": "base-jogo-steam",
+    "serie": 2,
+    "titulo": "O próximo jogo que os rapazes quiserem jogar",
+    "desconto": 20,
+    "condicao": "Tens de jogar connosco no próprio dia. Não serve para o Shaiya.",
+    "emissor": "Os rapazes",
+    "categoria": "jogo"
+  },
+  {
+    "id": "base-boleia",
+    "serie": 3,
+    "titulo": "Boleia de ida e volta",
+    "desconto": 100,
+    "condicao": "Para não teres de conduzir o Smart. Pela segurança de todos os muros do Porto.",
+    "emissor": "Snape",
+    "categoria": "saida"
+  },
+  {
+    "id": "base-clash",
+    "serie": 4,
+    "titulo": "Gemas no Clash Royale",
+    "desconto": 30,
+    "condicao": "Uso único. Proibido culpar o deck depois de perderes.",
+    "emissor": "Meitolz",
+    "categoria": "jogo"
+  },
+  {
+    "id": "base-cuequinhas",
+    "serie": 5,
+    "titulo": "Pack de cuequinhas de emergência",
+    "desconto": 100,
+    "condicao": "Sem perguntas. Todos sabemos porquê.",
+    "emissor": "Os rapazes",
+    "categoria": "outro"
+  },
+  {
+    "id": "base-racao",
+    "serie": 6,
+    "titulo": "Saco de ração light para o Don Simão",
+    "desconto": 25,
+    "condicao": "A ração é para o cão. Não é para acompanhar o kebab.",
+    "emissor": "Absinto",
+    "categoria": "simao"
+  },
+  {
+    "id": "base-imunidade",
+    "serie": 7,
+    "titulo": "Uma hora sem bocas",
+    "desconto": 100,
+    "condicao": "Imunidade total ao gozo durante 60 minutos. Os rapazes reservam-se o direito de não cumprir.",
+    "emissor": "Meitolz",
+    "categoria": "outro"
+  },
+  {
+    "id": "base-ruinha",
+    "serie": 8,
+    "titulo": "Rodada na Ruinha como em 2019",
+    "desconto": 60,
+    "condicao": "Válida num fim de semana. Tens de aparecer antes das 23h.",
+    "emissor": "Absinto",
+    "categoria": "saida"
+  }
+]

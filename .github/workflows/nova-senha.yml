@@ -1,0 +1,70 @@
+name: Nova senha
+
+# Um issue com a etiqueta "senha" (formulário "Nova senha de subsídio") vira uma senha em src/senhas.json.
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: senhas
+  cancel-in-progress: false
+
+jobs:
+  emitir:
+    if: contains(github.event.issue.labels.*.name, 'senha') && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMERO: ${{ github.event.issue.number }}
+    steps:
+      - name: Só camaradas com acesso ao repositório podem emitir
+        if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) }}
+        run: |
+          gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "Só os camaradas com acesso ao repositório podem emitir senhas. Pede ao dono para te adicionar como colaborador."
+          gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason "not planned"
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Adicionar a senha a src/senhas.json
+        id: senha
+        env:
+          CORPO: ${{ github.event.issue.body }}
+        run: node scripts/nova-senha.mjs
+
+      - name: Guardar no repositório
+        run: |
+          git config user.name "Ministério das Senhas"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/senhas.json
+          if git diff --cached --quiet; then echo "Sem alterações."; exit 0; fi
+          git commit -m "Senha Nº ${{ steps.senha.outputs.serie }} ${{ steps.senha.outputs.acao }} (#$NUMERO)"
+          git push
+
+      # commits feitos com o GITHUB_TOKEN não disparam outros workflows: pede a publicação à mão
+      - name: Publicar o site
+        run: gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+
+      - name: Avisar no issue
+        run: |
+          SITE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/#senhas"
+          gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "🎟️ Senha Nº ${{ steps.senha.outputs.serie }} ${{ steps.senha.outputs.acao }}. Daqui a um ou dois minutos está no site: $SITE
+
+          Para a mudar, edita este issue. Para a tirar do site, apaga-a de \`src/senhas.json\`."
+          gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" --reason completed
+
+      - name: Explicar o erro
+        if: failure() && steps.senha.outputs.erro != ''
+        run: |
+          gh issue comment "$NUMERO" -R "$GITHUB_REPOSITORY" --body "❌ Não deu para emitir a senha: ${{ steps.senha.outputs.erro }}
+
+          Edita o issue para corrigir e eu tento outra vez."
