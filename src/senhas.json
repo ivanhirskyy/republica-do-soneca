@@ -70,5 +70,14 @@
     "condicao": "Válida num fim de semana. Tens de aparecer antes das 23h.",
     "emissor": "Absinto",
     "categoria": "saida"
+  },
+  {
+    "id": "gh-1",
+    "serie": 9,
+    "titulo": "Kebab misto no Ministério do Kebab",
+    "desconto": 25,
+    "condicao": "Só se pedires com molho de alho e não te queixares da fila.",
+    "emissor": "Bacardi",
+    "categoria": "comida"
   }
 ]
