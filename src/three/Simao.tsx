@@ -168,6 +168,35 @@ const D_DUR = 0.625
 const COMEU = 3.9
 /** quantas dentadas já foram dadas (fecha a boca a meio de cada uma) */
 const dentadasDadas = (e: number) => THREE.MathUtils.clamp(Math.floor((e - D_INI) / D_DUR + 0.5), 0, DENTADAS)
+const FIM_DENTADAS = D_INI + DENTADAS * D_DUR
+/** quantos kebabs cabem na tigela ao mesmo tempo (fazem um monte) */
+const MAX_KEBABS = 5
+/** entre um kebab e o seguinte não levanta a cabeça: engole, mastiga um bocadinho e ataca o próximo */
+const ENTRE_KEBABS = 0.45
+
+/** um kebab na tigela: tempo desde que o deram e onde está (o monte assenta quando o de baixo é comido) */
+interface KebabNaTigela {
+  queda: number
+  pos: THREE.Vector3
+  repouso: THREE.Quaternion
+}
+// lugares no monte: o primeiro ao meio (é o que ele come), dois aos lados e mais dois por cima, meio tortos
+const MONTE: [number, number, number, number][] = [
+  [0, 0.14, 0, 0],
+  [0.03, 0.15, 0.115, 0.45],
+  [0.03, 0.15, -0.115, -0.45],
+  [0.06, 0.25, 0.05, 1.1],
+  [0.06, 0.26, -0.06, -0.9],
+]
+function novoKebab(i: number): KebabNaTigela {
+  const torto = MONTE[Math.min(i, MONTE.length - 1)][3] + (Math.random() - 0.5) * 0.5
+  return {
+    queda: 0,
+    pos: new THREE.Vector3(),
+    // deitado na tigela, meio de lado, com o recheio virado para o cão
+    repouso: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35, -0.5 + torto, 1.3)),
+  }
+}
 
 function texturaNome() {
   const c = document.createElement('canvas')
@@ -264,33 +293,47 @@ function Tigela() {
   )
 }
 
-function Kebab({ fase }: { fase: React.MutableRefObject<number> }) {
+function Kebab({ i, kebabs, fase }: { i: number; kebabs: React.MutableRefObject<KebabNaTigela[]>; fase: React.MutableRefObject<number> }) {
   const ref = useRef<THREE.Group>(null)
-  // deitado na tigela, meio de lado, com o recheio virado para o cão
-  const repouso = useMemo(() => new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35, -0.5, 1.3)), [])
   const giro = useMemo(() => new THREE.Quaternion(), [])
   const eixo = useMemo(() => new THREE.Vector3(0.3, 0.2, 1).normalize(), [])
+  const alvo = useMemo(() => new THREE.Vector3(), [])
   useFrame(() => {
     const g = ref.current
     if (!g) return
-    const e = fase.current
-    const n = dentadasDadas(e)
-    if (e < 0 || n >= DENTADAS) {
+    const k = kebabs.current[i]
+    if (!k) {
       g.visible = false
       return
     }
     g.visible = true
-    const t = Math.min(1, e / QUEDA_T)
-    // cai a rodar e dá um saltinho ao bater na tigela
-    const salto = e > QUEDA_T ? Math.abs(Math.sin((e - QUEDA_T) * 14)) * 0.05 * Math.exp(-(e - QUEDA_T) * 7) : 0
-    g.position.set(TIGELA.x, TIGELA.y + 0.14 + 2.4 * (1 - t) * (1 - t) + salto, TIGELA.z)
+    const [mx, my, mz] = MONTE[i]
+    alvo.set(TIGELA.x + mx, TIGELA.y + my, TIGELA.z + mz)
+    // os de cima descem à medida que o de baixo vai sendo comido
+    if (i > 0 && fase.current >= 0) alvo.y -= dentadasDadas(fase.current) * 0.02
+    const t = Math.min(1, k.queda / QUEDA_T)
+    if (t < 1) {
+      // cai a rodar do céu para o seu lugar no monte
+      k.pos.set(alvo.x, alvo.y + 2.4 * (1 - t) * (1 - t), alvo.z)
+    } else {
+      // assenta no lugar (quando o de baixo é comido, escorrega para o fundo)
+      k.pos.lerp(alvo, 0.12)
+    }
+    // saltinho ao bater na tigela
+    const salto = k.queda > QUEDA_T ? Math.abs(Math.sin((k.queda - QUEDA_T) * 14)) * 0.05 * Math.exp(-(k.queda - QUEDA_T) * 7) : 0
+    g.position.copy(k.pos)
+    g.position.y += salto
     giro.setFromAxisAngle(eixo, (1 - t) * 7)
-    g.quaternion.copy(repouso).premultiply(giro)
-    // cada dentada leva um bocado: encolhe e dá um puxão para o lado do cão
-    const k = e > D_INI ? ((e - D_INI) / D_DUR) % 1 : 0
-    const puxa = e > D_INI && k > 0.35 && k < 0.6 ? Math.sin(((k - 0.35) / 0.25) * Math.PI) * 0.025 : 0
-    g.position.x -= puxa * 1.5
-    g.scale.setScalar(1.25 * (1 - n * 0.2))
+    g.quaternion.copy(k.repouso).premultiply(giro)
+    // só o de baixo está a ser comido: cada dentada leva um bocado, encolhe e dá um puxão para o lado do cão
+    const e = fase.current
+    if (i === 0 && e >= 0) {
+      const n = dentadasDadas(e)
+      const kk = e > D_INI ? ((e - D_INI) / D_DUR) % 1 : 0
+      const puxa = e > D_INI && e < FIM_DENTADAS && kk > 0.35 && kk < 0.6 ? Math.sin(((kk - 0.35) / 0.25) * Math.PI) * 0.025 : 0
+      g.position.x -= puxa * 1.5
+      g.scale.setScalar(1.25 * (1 - n * 0.2))
+    } else g.scale.setScalar(1.25)
   })
   return (
     <group ref={ref} visible={false}>
@@ -648,6 +691,8 @@ const Cao = forwardRef<SimaoHandle, Props>(function Cao({ gordura, poca, onToque
   const jato = useRef(0)
   const mijaFase = useRef(0)
   const comer = useRef(-1)
+  const kebabs = useRef<KebabNaTigela[]>([])
+  const seguido = useRef(false)
   const cocoFase = useRef(0)
   const origemCoco = useRef(new THREE.Vector3())
   const direcaoCoco = useRef(new THREE.Vector3(-1, 0, 0))
@@ -664,8 +709,12 @@ const Cao = forwardRef<SimaoHandle, Props>(function Cao({ gordura, poca, onToque
 
   useImperativeHandle(ref, () => ({
     kebab: () => {
-      if (comer.current >= 0) return
-      comer.current = 0
+      if (kebabs.current.length >= MAX_KEBABS) return
+      kebabs.current.push(novoKebab(kebabs.current.length))
+      if (comer.current < 0) {
+        comer.current = 0
+        seguido.current = false
+      }
     },
     mijar: () => {
       if (mijaFase.current <= 0 && cocoFase.current <= 0) mijaFase.current = 3.4
@@ -700,18 +749,43 @@ const Cao = forwardRef<SimaoHandle, Props>(function Cao({ gordura, poca, onToque
     // refeição: ver a linha do tempo junto de TIGELA
     let baixa = 0
     let dentada = -1
-    if (POSE_COME) comer.current = POSE_COME_E
+    for (const k of kebabs.current) k.queda += d
+    if (POSE_COME) {
+      comer.current = POSE_COME_E
+      // ?pose=come&e=..&n=.. mostra n kebabs no monte
+      const n = Number(new URLSearchParams(location.search).get('n') ?? 1)
+      while (kebabs.current.length < n) kebabs.current.push(novoKebab(kebabs.current.length))
+      for (const k of kebabs.current) k.queda = Math.max(k.queda, POSE_COME_E)
+    }
     if (comer.current >= 0) {
       const antes = comer.current
-      if (!POSE_COME) comer.current += d
-      const e = comer.current
+      const proximo = kebabs.current[0]
+      // o kebab seguinte ainda vem a cair: espera de boca aberta
+      const espera = seguido.current && antes < D_INI && proximo && proximo.queda < QUEDA_T + 0.1
+      if (!POSE_COME && !espera) comer.current += d
+      let e = comer.current
+      if (antes < FIM_DENTADAS && e >= FIM_DENTADAS && !POSE_COME) {
+        kebabs.current.shift()
+        if (kebabs.current.length) {
+          // há mais no monte: engole este e ataca o próximo sem levantar a cabeça
+          onComeu()
+          mastigar.current = ENTRE_KEBABS
+          seguido.current = true
+          e = comer.current = D_INI - ENTRE_KEBABS
+        }
+      }
       if (antes < COMEU && e >= COMEU) {
         mastigar.current = COMER_T - COMEU
         onComeu()
       }
-      baixa = THREE.MathUtils.smootherstep(e, 0.5, 1.2) * (1 - THREE.MathUtils.smootherstep(e, 3.7, 4.3))
-      if (e > D_INI && e < D_INI + DENTADAS * D_DUR) dentada = ((e - D_INI) / D_DUR) % 1
-      if (e >= COMER_T) comer.current = -1
+      const desce = seguido.current ? 1 : THREE.MathUtils.smootherstep(e, 0.5, 1.2)
+      baixa = desce * (1 - THREE.MathUtils.smootherstep(e, 3.7, 4.3))
+      if (e > D_INI && e < FIM_DENTADAS) dentada = ((e - D_INI) / D_DUR) % 1
+      if (e >= COMER_T) {
+        // deram-lhe outro enquanto levantava a cabeça: volta à tigela
+        comer.current = kebabs.current.length ? 0 : -1
+        seguido.current = false
+      }
     }
     mastigar.current = Math.max(0, mastigar.current - d)
     if (comer.current >= 0) caudaVel.current = THREE.MathUtils.lerp(caudaVel.current, 18, 0.1)
@@ -827,7 +901,9 @@ const Cao = forwardRef<SimaoHandle, Props>(function Cao({ gordura, poca, onToque
       </group>
       <Jato ativo={jato} origem={origemJato} />
       <Tigela />
-      <Kebab fase={comer} />
+      {Array.from({ length: MAX_KEBABS }, (_, i) => (
+        <Kebab key={i} i={i} kebabs={kebabs} fase={comer} />
+      ))}
       <Cocos n={cocos} fase={cocoFase} origem={origemCoco} direcao={direcaoCoco} anus={anus} rodaAlvo={rodaAlvo} />
       <Chao poca={poca} />
     </group>
