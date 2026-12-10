@@ -53,77 +53,9 @@ nome = lambda n: 'mixamorig:' + n
 velho = {b.name.replace('mixamorig:', ''): (b.head.copy(), b.tail.copy()) for b in eb}
 print('ossos', len(velho))
 
-# ---------- posições novas ----------
-H = {}
-for l in ('Left', 'Right'):
-    for k in ('Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot'):
-        H[l + k] = m(J[l + k])
-    # bola do pé (ToeBase): entre o tornozelo e a ponta, perto do chão, na frente do pé
-    pe = co_all[(np.abs(co_all[:, 0] - H[l + 'Foot'].x) < 0.05) & (co_all[:, 2] < 0.06)]
-    frente_y = pe[:, 1].min()
-    H[l + 'ToeBase'] = Vector((H[l + 'Foot'].x + 0.15 * (m(J[l + 'Ponta']).x - H[l + 'Foot'].x), H[l + 'Foot'].y + 0.62 * (frente_y - H[l + 'Foot'].y), 0.025))
-    H[l + '_ponta'] = Vector((m(J[l + 'Ponta']).x, frente_y + 0.01, 0.02))
-    # a junta da anca fica dentro da coxa, um pouco abaixo do marco do mediapipe
-    H[l + 'UpLeg'] = H[l + 'UpLeg'] + Vector((0, 0, -0.02))
-
-# tronco: transformação afim velho -> novo pelas âncoras (ancas, ombros, joelhos), aplicada aos ossos do tronco
-ancoras = ['LeftUpLeg', 'RightUpLeg', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg']
-A = np.array([list(velho[n][0]) + [1] for n in ancoras]); B = np.array([list(H[n]) for n in ancoras])
-Af, *_ = np.linalg.lstsq(A, B, rcond=None)
-afim = lambda v: Vector((np.array(list(v) + [1]) @ Af))
-for n in ('Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder'):
-    H[n] = afim(velho[n][0])
-# pescoço e cabeça: da malha (a cabeça é a da malha nova, não a do esqueleto velho)
-topo = co_all[:, 2].max()
-orelhas = [m(p) for p in J['orelhas']]
-cab_z = (orelhas[0].z + orelhas[1].z) / 2
-pesc = co_all[np.abs(co_all[:, 2] - (cab_z - 0.09)) < 0.01]
-H['Neck'] = Vector((0, pesc[:, 1].min() * 0.35 + pesc[:, 1].max() * 0.65, cab_z - 0.13))
-H['Head'] = Vector((0, H['Neck'].y - 0.005, cab_z - 0.045))
-H['_topo'] = Vector((0, H['Head'].y, topo))
-# Spine2 a meio caminho entre Spine1 e o pescoço, para o peito não ficar torto
-H['Spine2'] = H['Spine1'].lerp(H['Neck'], 0.45)
-
-# mãos e dedos: semelhança velho -> novo pelo referencial da mão
-def ref(o, d, s):
-    x = (d - o).normalized(); z = x.cross(s).normalized(); y = z.cross(x)
-    return Matrix((x, y, z)).transposed()
-for l in ('Left', 'Right'):
-    o_v = velho[l + 'Hand'][0]
-    Rv = ref(o_v, velho[l + 'HandMiddle1'][0], velho[l + 'HandIndex1'][0] - velho[l + 'HandPinky1'][0])
-    o_n = H[l + 'Hand']
-    nos = (m(J[l + 'Indicador']) + m(J[l + 'Mindinho'])) / 2
-    Rn = ref(o_n, nos, m(J[l + 'Indicador']) - m(J[l + 'Mindinho']))
-    esc = (H[l + 'Hand'] - H[l + 'ForeArm']).length / (velho[l + 'Hand'][0] - velho[l + 'ForeArm'][0]).length
-    R = Rn @ Rv.transposed()
-    for n in velho:
-        if n.startswith(l + 'Hand') and n != l + 'Hand':
-            H[n] = o_n + R @ ((velho[n][0] - o_v) * esc)
-            H[n + '_cauda'] = o_n + R @ ((velho[n][1] - o_v) * esc)
-    H[l + 'Hand_cauda'] = o_n + R @ ((velho[l + 'Hand'][1] - o_v) * esc)
-
-filhos = {}
-for b in eb:
-    if b.parent: filhos.setdefault(b.parent.name.replace('mixamorig:', ''), []).append(b.name.replace('mixamorig:', ''))
-for b in eb:
-    n = b.name.replace('mixamorig:', '')
-    b.use_connect = False
-for b in eb:
-    n = b.name.replace('mixamorig:', '')
-    if n not in H: print('sem posição', n); continue
-    b.head = H[n]
-for b in eb:
-    n = b.name.replace('mixamorig:', '')
-    if n + '_cauda' in H: b.tail = H[n + '_cauda']
-    elif n == 'Head': b.tail = H['_topo']
-    elif n.endswith('ToeBase'): b.tail = H[n.replace('ToeBase', '') + '_ponta']
-    elif n == 'Hips': b.tail = H['Spine']
-    elif n in ('LeftShoulder', 'RightShoulder'): b.tail = H[n.replace('Shoulder', 'Arm')]
-    elif n == 'Spine2': b.tail = H['Neck']
-    else:
-        f = [c for c in filhos.get(n, []) if c in H]
-        if f: b.tail = H[f[0]]
-    if (b.tail - b.head).length < 1e-3: b.tail = b.head + Vector((0, 0, 0.02))
+import sys as _s; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import esqueleto
+H = esqueleto.encaixar(eb, J, m, co_all, velho)
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---------- pesos ----------
@@ -191,6 +123,7 @@ def seg_osso(p, l):
 def dist_seg(p, a, b):
     ab = b - a; t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.dot(ab), 1e-12))); return (p - (a + ab * t)).length
 lado_v = [lado_braco(v.co) for v in me.vertices]
+np.savez('classe.npz', co=co_, c=np.array([{None: 0, 'axila': 1, 'Left': 2, 'Right': 3}[x] for x in lado_v]), **{'thr_' + l: np.stack([LIM[l][2], LIM[l][3]]) for l in LIM})
 limpos = 0
 for v in me.vertices:
     lb = lado_v[v.index]
@@ -253,11 +186,14 @@ for v in bm.verts:
     comps.append(c)
 maior = max(len(c) for c in comps)
 soltos = [v for c in comps if len(c) < 0.02 * maior for v in c]
+for c in sorted(comps, key=len)[-12:-1]:
+    import numpy as _n
+    print('comp', len(c), _n.round(_n.mean([v.co[:] for v in c], 0), 3))
 bmesh.ops.delete(bm, geom=soltos, context='VERTS')
 bm.to_mesh(corpo.data); bm.free(); corpo.data.update()
 print('membranas: triângulos apagados', len(apagar), 'vértices soltos', len(soltos), 'componentes', len(comps))
-# ombros (opcional, OMB_IT=n): suaviza os pesos à volta da articulação do ombro, ao longo da malha.
-# Por omissão desligado: com a separação braço/tronco acima já não é preciso.
+# ombros: o calor dá uma transição dura entre o braço e o tronco; ao levantar o braço o ombro parte-se.
+# Suaviza-se os pesos à volta da articulação do ombro, ao longo da malha.
 OMB_R = float(os.environ.get('OMB_R', '0.12')); OMB_IT = int(os.environ.get('OMB_IT', '0'))
 me = corpo.data; nv_ = len(me.vertices); ng_ = len(vg)
 Wt = np.zeros((nv_, ng_), np.float32)

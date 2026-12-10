@@ -8,6 +8,7 @@ from scipy import ndimage
 pref, pasta, saida = sys.argv[1:4]
 T = int(sys.argv[4]) if len(sys.argv) > 4 else 2048
 AXILA_R = float(os.environ.get('AXILA_R', '0'))   # alisamento das axilas (desligado: os remendos já têm cor uniforme)
+CAMS_FIXAS = {c['nome']: c for c in json.load(open(os.environ['CAMS']))} if os.environ.get('CAMS') else None
 JUNTAS = json.load(open(sys.argv[5])) if len(sys.argv) > 5 else None   # opcional: juntas.json para limpar os braços
 partes = {k: dict(np.load(f'{pref}_{k}.npz')) for k in ('corpo', 'cabeca')}
 # malha toda (para a visibilidade e para as silhuetas)
@@ -164,9 +165,13 @@ for nome, f, az, tipo in VISTAS:
     if tipo == 'corpo' and K_CORPO is not None: k0 = K_CORPO
     # as imagens geradas por IA não têm todas exatamente o mesmo enquadramento: cada vista afina a sua escala
     passos = [k0 * 0.015 if (tipo == 'corpo' and K_CORPO is not None) else k0 * 0.04, Wd * 0.01, Hd * 0.01, 6.0 if az % 90 else (0.0 if tipo == 'corpo' else 3.0)]
-    sc, x = procura(score, [k0, 0.0, 0.0, 0.0], passos, voltas=4)
-    v = cria(x)
-    if tipo == 'corpo' and JUNTAS is not None:
+    if CAMS_FIXAS is not None:
+        # câmaras já ajustadas noutra malha da mesma pessoa (p.ex. a gerada, densa, quando se pinta o molde)
+        cf = CAMS_FIXAS[nome]; v = Vista(cf['az'], cf['k'], cf['cx'], cf['cy']); sc = float('nan')
+    else:
+        sc, x = procura(score, [k0, 0.0, 0.0, 0.0], passos, voltas=4)
+        v = cria(x)
+    if tipo == 'corpo' and JUNTAS is not None and CAMS_FIXAS is None:
         # braços da foto noutra pose? reajusta sem os braços, contra um alvo fixo (a silhueta da foto sem o que fica
         # longe do tronco da malha), para não puxar para uma malha mais pequena
         qa = np.round(v.proj(co_all[e_braco_f(co_all)])).astype(int)
@@ -199,6 +204,7 @@ if os.environ.get('SO_CAMS'): sys.exit(0)
 
 
 vn_all = normais(co_all, tri_all)
+BRACO_M = dict(np.load(os.environ['BRACO_MALHA'] + '_corpo.npz')) if os.environ.get('BRACO_MALHA') else None
 zbufs = {}
 for c in cams:
     v = c['v']; Hd, Wd = c['M'].shape
@@ -209,7 +215,14 @@ for c in cams:
         nc = len(partes['corpo']['tri'])
         tb = np.zeros(len(tri_all) + 1, bool)
         tb[:nc] = e_braco_f(co_all[tri_all[:nc]].mean(1))
-        c['braco'] = ndimage.binary_dilation(tb[tidc] & (tidc >= 0), iterations=max(2, int(round(c['v'].k * 0.012))))
+        bm = tb[tidc] & (tidc >= 0)
+        if os.environ.get('BRACO_MALHA') and c['tipo'] == 'corpo':
+            # os braços da malha densa (a que deu as câmaras) coincidem com os das fotos; os do molde nem sempre
+            bmc = BRACO_M['co']; bmt = BRACO_M['tri']
+            _, tid2, _ = rasterizar(v.proj(bmc[bmt]), v.prof(bmc[bmt]), Wd, Hd)
+            tb2 = np.r_[e_braco_f(bmc[bmt].mean(1)), False]
+            bm = bm | (tb2[tid2] & (tid2 >= 0))
+        c['braco'] = ndimage.binary_dilation(bm, iterations=max(2, int(round(c['v'].k * 0.012))))
     print('z-buffer', c['nome'], f'{time.time() - t0:.0f} s', flush=True)
     # imagem com as cores estendidas para fora da silhueta (o fundo não vaza) e confiança perto da borda
     Me = ndimage.binary_erosion(c['M'], iterations=2)
@@ -230,6 +243,9 @@ for parte in ('corpo', 'cabeca'):
     print(parte, 'texels', cobre.sum(), f'{time.time() - t0:.0f} s', flush=True)
     CS, WS = [], []
     e_braco_P = e_braco_f(P) if (JUNTAS is not None and parte == 'corpo') else None
+    # malha-molde: as mãos têm outra pose que a das fotos; não se pintam com elas, enchem-se com a pele do pulso
+    h_mao = (partes[parte]['mao'][tri[tt]] * bb).sum(1) if 'mao' in partes[parte] else np.zeros(len(P))
+    if e_braco_P is not None: e_braco_P = e_braco_P | (h_mao > 0.2)
     for c in cams:
         v = c['v']; Hd, Wd = c['M'].shape
         q = v.proj(P); d = v.prof(P)
@@ -255,9 +271,19 @@ for parte in ('corpo', 'cabeca'):
         pad = c['pad']
         col = pad[fy, fx] * (1 - ax_) * (1 - ay_) + pad[fy, fx + 1] * ax_ * (1 - ay_) + pad[fy + 1, fx] * (1 - ax_) * ay_ + pad[fy + 1, fx + 1] * ax_ * ay_
         w = w * (0.01 + 0.99 * c['borda'][fy, fx])
+        w = w * np.clip((0.6 - h_mao) / 0.4, 0, 1)
         CS.append(col.astype(np.float32)); WS.append(w.astype(np.float32))
         print('   ', c['nome'], 'dentro %.2f vis %.2f fac>0 %.2f w>0 %.2f' % (dentro.mean(), vis.mean(), (fac > 0).mean(), (w > 0).mean()))
     CS = np.stack(CS, 1); WS = np.stack(WS, 1)
+    if parte == 'corpo':
+        # cor do fundo das fotos (cinzento azulado): as vistas de raspão apanham-no à beira da silhueta (riscas brancas)
+        fundo_c = np.array([0.71, 0.715, 0.73], np.float32)
+        e_fundo = (np.linalg.norm(CS - fundo_c, axis=-1) < 0.09) & (CS[..., 2] >= CS[..., 0])
+        # claro e sem cor não é pele nem calção (o calção é escuro): reflexos e restos do fundo à beira da silhueta
+        sat_ = CS.max(-1) - CS.min(-1); lum_ = CS @ np.array([0.3, 0.59, 0.11], np.float32)
+        e_fundo |= (lum_ > 0.5) & (sat_ < 0.08)
+        WS = WS * ~e_fundo
+        print('   amostras com a cor do fundo: %.2f%%' % (100 * (e_fundo & (WS == 0)).mean()))
     # pele ou calção: cada vista diz o que vê (pela cor), vota-se por texel (suavizado na malha) e só se misturam
     # as amostras da classe vencedora. Pés, pernas abaixo do joelho, braços e peito são sempre pele.
     pele_t = None

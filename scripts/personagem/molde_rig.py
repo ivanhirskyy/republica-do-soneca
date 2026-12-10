@@ -1,0 +1,131 @@
+# Molde, passo C: GLB final com o corpo-molde moldado (pesos de animação do MakeHuman, dedos), o esqueleto nas juntas
+# novas e a cabeça gerada, rígida, presa ao pescoço com os mesmos pesos do corpo na costura.
+# uso: blender -b dec.blend -P molde_rig.py -- antigo.glb juntas.json molde_in.npz molde.npz tex_prefixo altura_m saida.glb
+import bpy, sys, os, json, numpy as np, bmesh
+from mathutils import Vector, Matrix
+from mathutils.kdtree import KDTree
+
+a = sys.argv[sys.argv.index('--') + 1:]
+antigo_f, juntas_f, min_f, mol_f, tex_pref = [os.path.abspath(x) for x in a[:5]]
+ALTURA = float(a[5]); saida = os.path.abspath(a[6])
+J = json.load(open(juntas_f))
+S = ALTURA / (J['topo'] - J['base']); base = J['base']
+m = lambda p: Vector((p[0] * S, p[1] * S, (p[2] - base) * S))
+din = np.load(min_f); mol = np.load(mol_f)
+nomes = [str(n) for n in din['nomes']]
+
+# cabeça gerada em metros (soldada, normais para fora); o corpo gerado sai
+cab = bpy.data.objects['cabeca']
+cab.data.transform(Matrix.Translation((0, 0, -base * S)) @ Matrix.Scale(S, 4))
+b = bmesh.new(); b.from_mesh(cab.data)
+bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-6); bmesh.ops.recalc_face_normals(b, faces=b.faces)
+b.to_mesh(cab.data); b.free(); cab.data.update()
+bpy.data.objects.remove(bpy.data.objects['corpo'], do_unlink=True)
+
+# molde e esqueleto
+antes = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=antigo_f)
+novos = [o for o in bpy.data.objects if o not in antes]
+arm = [o for o in novos if o.type == 'ARMATURE'][0]
+corpo = [o for o in novos if o.type == 'MESH' and o.vertex_groups][0]
+for o in novos:
+    if o.type not in ('ARMATURE',) and o != corpo: bpy.data.objects.remove(o, do_unlink=True)
+mw_c = corpo.matrix_world.copy()
+corpo.parent = None; corpo.matrix_world = mw_c
+aw = arm.matrix_world.copy(); arm.parent = None; arm.matrix_world = aw
+for o in (arm, corpo):
+    bpy.context.view_layer.objects.active = o
+    for x in bpy.context.scene.objects: x.select_set(x == o)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+for o in [x for x in bpy.data.objects if x.type == 'EMPTY']: bpy.data.objects.remove(o, do_unlink=True)
+# forma nova do molde
+co = mol['co']
+corpo.data.vertices.foreach_set('co', co.astype(np.float32).ravel()); corpo.data.update()
+# ossos nas juntas novas
+bpy.context.view_layer.objects.active = arm
+for x in bpy.context.scene.objects: x.select_set(x == arm)
+bpy.ops.object.mode_set(mode='EDIT')
+for b_ in arm.data.edit_bones:
+    n = b_.name.replace('mixamorig:', ''); i = nomes.index(n)
+    b_.use_connect = False
+for b_ in arm.data.edit_bones:
+    n = b_.name.replace('mixamorig:', ''); i = nomes.index(n)
+    b_.head = Vector(din['nh'][i]); b_.tail = Vector(din['nt'][i])
+bpy.ops.object.mode_set(mode='OBJECT')
+H = {n: Vector(din['nh'][i]) for i, n in enumerate(nomes)}
+# tirar a cabeça do molde
+b = bmesh.new(); b.from_mesh(corpo.data); b.verts.ensure_lookup_table()
+fora = mol['fora']
+bmesh.ops.delete(b, geom=[v for v in b.verts if fora[v.index]], context='VERTS')
+b.to_mesh(corpo.data); b.free(); corpo.data.update()
+# o molde fica filho da armadura com o modificador
+corpo.parent = arm
+for md in corpo.modifiers:
+    if md.type == 'ARMATURE': md.object = arm
+if not any(md.type == 'ARMATURE' for md in corpo.modifiers):
+    md = corpo.modifiers.new('Armature', 'ARMATURE'); md.object = arm
+for p in corpo.data.polygons: p.use_smooth = True
+print('molde', len(corpo.data.vertices), 'vértices')
+
+# cabeça: rígida no Head; em baixo copia os pesos do molde (o pescoço mexe-se junto, sem gola); corte inclinado
+nome = lambda n: 'mixamorig:' + n
+bpy.ops.object.select_all(action='DESELECT')
+cab.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active = arm
+bpy.ops.object.parent_set(type='ARMATURE_NAME')
+nomes_corpo = {g.index: g.name for g in corpo.vertex_groups}
+kdc = KDTree(len(corpo.data.vertices))
+for v in corpo.data.vertices: kdc.insert(v.co, v.index)
+kdc.balance()
+z0, z1 = H['Neck'].z + 0.005, H['Head'].z - 0.01
+INCL_PESC = 0.9; ny = H['Neck'].y
+def t_de(c):
+    ze = c.z - INCL_PESC * min(0.0, c.y - ny)
+    t = min(1, max(0, (ze - z0) / (z1 - z0))); return t * t * (3 - 2 * t)
+for v in cab.data.vertices:
+    t = t_de(v.co)
+    for g in list(v.groups): cab.vertex_groups[g.group].remove([v.index])
+    pesos = {nome('Head'): t}
+    if t < 1:
+        _, j, _ = kdc.find(v.co)
+        for g in corpo.data.vertices[j].groups:
+            n = nomes_corpo[g.group]; pesos[n] = pesos.get(n, 0) + (1 - t) * g.weight
+    for n, w in pesos.items():
+        if w > 1e-4: cab.vertex_groups[n].add([v.index], w, 'REPLACE')
+alterados = []
+for v in corpo.data.vertices:
+    t = t_de(v.co)
+    if t <= 0: continue
+    pesos = {nomes_corpo[g.group]: (1 - t) * g.weight for g in v.groups}
+    pesos[nome('Head')] = pesos.get(nome('Head'), 0) + t
+    alterados.append((v.index, pesos))
+for i, pesos in alterados:
+    for g in list(corpo.data.vertices[i].groups): corpo.vertex_groups[g.group].remove([i])
+    for n, w in pesos.items():
+        if w > 1e-4: corpo.vertex_groups[n].add([i], w, 'REPLACE')
+print('pescoço: vértices do molde ajustados', len(alterados))
+
+# materiais
+for nm_, o in (('corpo', corpo), ('cabeca', cab)):
+    img = bpy.data.images.load(f'{tex_pref}_{nm_}.png', check_existing=False)
+    mat = bpy.data.materials.new('pele_' + nm_); mat.use_nodes = True
+    nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
+    ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = img
+    nt.links.new(ti.outputs['Color'], bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = 0.62
+    o.data.materials.clear(); o.data.materials.append(mat)
+    o.name = nm_
+
+# marcos para o site
+boca = m(J['boca'])
+cab_v = np.array([v.co[:] for v in cab.data.vertices])
+perto = cab_v[(np.abs(cab_v[:, 0] - boca.x) < 0.012) & (np.abs(cab_v[:, 2] - boca.z) < 0.008)]
+boca.y = perto[:, 1].min() if len(perto) else boca.y
+json.dump({'boca': [boca.x, boca.y, boca.z], 'topo': float(cab_v[:, 2].max())}, open(saida.replace('.glb', '_marcos.json'), 'w'), indent=1)
+print('boca', tuple(round(x, 3) for x in boca))
+
+bpy.ops.wm.save_as_mainfile(filepath=saida.replace('.glb', '.blend'))
+bpy.ops.object.select_all(action='DESELECT')
+for o in (arm, corpo, cab): o.select_set(True)
+bpy.ops.export_scene.gltf(filepath=saida, use_selection=True, export_format='GLB', export_image_format='JPEG', export_jpeg_quality=88,
+                          export_skins=True, export_animations=False, export_morph=False)
+print('exportado', saida, os.path.getsize(saida))

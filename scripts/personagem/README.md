@@ -39,15 +39,29 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
    - pele ou calção: cada ponto vota pela cor que cada vista vê e só se misturam cores da classe vencedora (sem cintura
      borrada nem faixas escuras debaixo do calção); pés, pernas abaixo do joelho, braços e peito são sempre pele;
    - vistas de raspão não contam (faziam riscas); a passagem entre o que se vê e o que é preenchido é suave.
-8. `blender -b dec.blend -P rig.py -- antigo.glb juntas.json tex 1.60 personagem.glb` — o que este passo faz:
-   - usa o esqueleto Mixamo de 52 ossos do modelo anterior, que os gestos do site usam, encaixado nas juntas novas;
-   - calcula os pesos automáticos;
-   - separa o braço do tronco em cada altura pela folga entre os dois, para que o braço não arraste o flanco;
-   - deixa a cabeça rígida, com o pescoço da cabeça e o do corpo a partilhar os mesmos pesos (sem gola ao virar a
-     cabeça) e um corte inclinado para o queixo seguir a cabeça;
-   - exporta com 1,60 m.
+8. A pele que estica: o corpo final não é a malha gerada, é um corpo-molde do MakeHuman (o do modelo anterior, em
+   `antigo.glb`) moldado à forma da malha gerada. O molde já traz topologia de animação, dedos separados e pesos
+   feitos à mão, por isso os braços, as mãos e a cintura dobram como pele e não como barro.
+   - `blender -b dec.blend -P molde_exportar.py -- antigo.glb juntas.json 1.60 molde_in.npz` — exporta o molde, o
+     esqueleto antes e depois de encaixado nas juntas novas (`esqueleto.py`) e a malha gerada, em metros.
+   - `python molde_ajustar.py molde_in.npz dec mol` — o molde toma a forma da malha gerada:
+     - segue o esqueleto novo pelos seus pesos (cada osso roda e estica só entre as suas pontas; os dedos e a cabeça
+       não esticam; a mão tem escala fixa);
+     - o deslocamento é alisado no tronco (sem isso a mistura de ossos fazia pregas no peito e na barriga);
+     - registo não rígido: cada vértice é puxado para a superfície da mesma parte do corpo (braço para braço, perna
+       para perna), com um termo laplaciano que guarda a forma do molde; a rigidez desce aos poucos;
+     - as mãos do molde ficam com a sua forma (as geradas são blocos);
+     - o pescoço agarra-se ao pescoço da cabeça gerada e o molde é cortado por um plano paralelo à base dela, um pouco
+       acima, para o rebordo ficar escondido lá dentro.
+   - `CAMS=tex_cams.json BRACO_MALHA=dec python pintar.py mol pasta_das_imagens tex_m 2048 juntas.json` — pinta o
+     molde com as câmaras já ajustadas na malha gerada. As mãos do molde não estão na pose das fotos: não se pintam com
+     elas, enchem-se com a pele do pulso. A máscara dos braços vem da malha gerada, que coincide com as fotos.
+   - `blender -b dec.blend -P molde_rig.py -- antigo.glb juntas.json molde_in.npz mol_molde.npz tex_m 1.60 personagem.glb`
+     — junta o molde (com os pesos dele) à cabeça gerada, rígida no osso da cabeça, com o pescoço da cabeça e o do
+     corpo a partilhar os mesmos pesos (sem gola ao virar a cabeça). Grava também `personagem_marcos.json` (a posição
+     da boca para o cigarro).
 
-   Grava também `personagem_marcos.json` (a posição da boca para o cigarro).
+   `rig.py` é a versão anterior, que anima a própria malha gerada com pesos automáticos (sem dedos).
 9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`
    — clipes Mixamo (dos exemplos do three.js) reaproveitados no esqueleto dele -> `anim.bin` + `anim.json`
    (vão para `public/models/personaije-anim.bin` e `src/three/personaije-anim.json`).
@@ -60,3 +74,4 @@ Os scripts da versão anterior (humano MakeHuman deformado para a folha) estão 
 
 - Geometria gerada com Pixal3D / TRELLIS.2 (licença MIT) no ComfyUI.
 - Animações de base (idle, sim, não) da Mixamo (Adobe), tiradas dos modelos de exemplo do three.js.
+- Corpo-molde do MakeHuman (via MPFB), licença CC0.
