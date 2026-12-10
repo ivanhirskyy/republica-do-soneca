@@ -11,6 +11,9 @@ A folha de referência (`folha.png`) e a máscara não vão para o repositório.
 5b. `python cara_lm.py ajustado.npz` + `python cara_warp.py ajustado.npz ajustado.npz` (duas voltas) — marcos da cara
    (mediapipe face landmarker) na fotografia e na geometria renderizada com a mesma câmara; a cara da malha é deformada
    para o nariz, a boca e o queixo ficarem onde estão na fotografia (sem isto a textura fica com dois narizes).
+5c. `python oculos_cabelo.py ajustado.npz ajustado.npz 0.012` — óculos colados à cara (o plano das lentes passa a
+   ser a ponte do nariz e a pele que ficaria à frente das lentes recua) e o topo do crânio baixa um pouco na faixa da
+   crista; a crista em si (volume + madeixas em bico) é geometria feita em `src/three/Personagem.tsx`.
 6. `python textura.py 2048` — pinta a malha com as vistas do corpo e os grandes planos da cabeça -> `textura.png`.
    A folha só mostra o lado esquerdo: o direito é pintado com as vistas de lado ao espelho. Cada vista leva um campo de correção
    de cor suave (nivelamento) para não ficarem costuras, e a zona dos óculos da fotografia é preenchida com a pele à volta

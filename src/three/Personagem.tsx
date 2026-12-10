@@ -94,13 +94,13 @@ function prender(obj: THREE.Object3D, osso: THREE.Object3D) {
   osso.add(obj)
 }
 
-/** forma de lente "wayfarer": trapézio de cantos redondos, mais largo em cima */
+/** forma de lente "wayfarer": retângulo de cantos pouco redondos, ligeiramente mais estreito em baixo */
 function formaLente(w: number, h: number, folga = 0) {
   const s = new THREE.Shape()
   const a = w / 2 + folga
   const b = h / 2 + folga
-  const r = Math.min(a, b) * 0.75
-  const baixo = a * 0.8
+  const r = Math.min(a, b) * 0.4
+  const baixo = a * 0.93
   s.moveTo(-a + r, b)
   s.lineTo(a - r, b)
   s.quadraticCurveTo(a, b, a, b - r)
@@ -191,6 +191,120 @@ function criarOculos() {
     const curva = new THREE.CatmullRomCurve3([p, meio, fim, fim.clone().add(new THREE.Vector3(-lado * 0.004, -0.02, -0.012))])
     g.add(new THREE.Mesh(new THREE.TubeGeometry(curva, 24, 0.0032, 6), armacao))
   }
+  return g
+}
+
+/** gerador pseudo-aleatório com semente (a crista sai sempre igual) */
+function aleatorio(semente: number) {
+  let a = semente >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * a crista (moicano de gel): um volume de cabelo que sobe do couro cabeludo ao meio da cabeça,
+ * da testa até à coroa, com madeixas em bico por cima, inclinadas para trás e para o centro.
+ * Tudo em coordenadas do mundo de descanso.
+ */
+function criarCrista(geo: THREE.BufferGeometry) {
+  const P = geo.attributes.position
+  const N = geo.attributes.normal
+  const LARG = 0.056
+  const nv = P.count
+  // peso de cada vértice na crista: faixa do meio, só onde a cabeça olha para cima
+  const peso = new Float32Array(nv)
+  let zMin = Infinity
+  let zMax = -Infinity
+  for (let v = 0; v < nv; v++) {
+    const u = P.getX(v) / LARG
+    if (Math.abs(u) >= 1 || P.getY(v) < OCULOS.crista.topo - 0.058) continue // acima da arcada das sobrancelhas
+    const w = (1 - u * u) * ss(N.getY(v), 0.42, 0.78)
+    if (w <= 0) continue
+    peso[v] = w
+    zMin = Math.min(zMin, P.getZ(v))
+    zMax = Math.max(zMax, P.getZ(v))
+  }
+  const perfil = (z: number) => {
+    const t = (z - zMin) / (zMax - zMin) // 0 coroa .. 1 testa
+    return (0.45 + 0.55 * ss(t, 0.1, 0.7)) * ss(t, -0.02, 0.22) // remata na coroa sem degrau
+  }
+  const cabelo = new THREE.MeshStandardMaterial({ color: '#120e0b', roughness: 0.72, metalness: 0 })
+  const g = new THREE.Group()
+
+  // volume: os triângulos da faixa, empurrados para fora pela normal
+  const tri: number[] = []
+  const idx = geo.index
+  const nt = idx ? idx.count : nv
+  for (let k = 0; k < nt; k += 3) {
+    const a = idx ? idx.getX(k) : k
+    const b = idx ? idx.getX(k + 1) : k + 1
+    const c = idx ? idx.getX(k + 2) : k + 2
+    if (peso[a] > 0 || peso[b] > 0 || peso[c] > 0) tri.push(a, b, c)
+  }
+  const usados = [...new Set(tri)]
+  const novo = new Map(usados.map((v, i) => [v, i]))
+  const pos = new Float32Array(usados.length * 3)
+  const pv = new THREE.Vector3()
+  const nn = new THREE.Vector3()
+  const topoVol: THREE.Vector3[] = []
+  usados.forEach((v, i) => {
+    pv.fromBufferAttribute(P, v)
+    nn.fromBufferAttribute(N, v).normalize()
+    const alto = peso[v] > 0 ? 0.019 * Math.pow(peso[v], 0.6) * perfil(pv.z) : 0
+    pv.addScaledVector(nn, alto - 0.0015) // as bordas ficam rentes à pele
+    pos.set([pv.x, pv.y, pv.z], i * 3)
+    topoVol.push(pv.clone())
+  })
+  const gv = new THREE.BufferGeometry()
+  gv.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  gv.setIndex(tri.map((v) => novo.get(v)!))
+  gv.computeVertexNormals()
+  const vol = new THREE.Mesh(gv, cabelo)
+  vol.castShadow = true
+  g.add(vol)
+
+  // madeixas em bico, plantadas no volume
+  const rnd = aleatorio(1917)
+  const cone = new THREE.ConeGeometry(1, 1, 5, 1, true)
+  cone.translate(0, 0.5, 0)
+  const N_MAD = 1200
+  const im = new THREE.InstancedMesh(cone, cabelo, N_MAD)
+  im.castShadow = true
+  const dir = new THREE.Vector3()
+  const q = new THREE.Quaternion()
+  const esc = new THREE.Vector3()
+  const m = new THREE.Matrix4()
+  let n = 0
+  for (let tent = 0; n < N_MAD && tent < N_MAD * 30; tent++) {
+    const i = Math.floor(rnd() * usados.length)
+    const v = usados[i]
+    const w = peso[v]
+    if (w < 0.05 || rnd() > 0.25 + w) continue
+    pv.copy(topoVol[i])
+    nn.fromBufferAttribute(N, v).normalize()
+    const u = P.getX(v) / LARG
+    const f = perfil(P.getZ(v))
+    const h = (0.006 + 0.02 * rnd()) * (0.35 + 0.65 * w) * (0.3 + 0.7 * f)
+    // para cima, para trás, e os das bordas a fecharem para o meio
+    const t = (P.getZ(v) - zMin) / (zMax - zMin)
+    dir.set(-u * 0.6 + (rnd() - 0.5) * 0.35, 0.8, -0.6 + 0.55 * ss(t, 0.75, 1) + (rnd() - 0.5) * 0.4)
+    dir.addScaledVector(nn, 0.7).normalize()
+    q.setFromUnitVectors(Y, dir)
+    const r = 0.003 + 0.003 * rnd()
+    esc.set(r, h, r * 0.7)
+    pv.addScaledVector(nn, -0.004) // raiz dentro do volume
+    m.compose(pv, q, esc)
+    im.setMatrixAt(n++, m)
+  }
+  im.count = n
+  im.instanceMatrix.needsUpdate = true
+  im.frustumCulled = false
+  g.add(im)
   return g
 }
 
@@ -314,6 +428,8 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
 
     // óculos presos à cabeça
     prender(criarOculos(), ossos.Head.bone)
+    // a crista, também presa à cabeça
+    if (malha) prender(criarCrista((malha as THREE.SkinnedMesh).geometry), ossos.Head.bone)
     // boca (centro dos lábios, dos marcos da fotografia), um pouco à frente
     const boca = new THREE.Object3D()
     boca.position.set(OCULOS.boca[0], OCULOS.boca[1], OCULOS.boca[2] + 0.004)

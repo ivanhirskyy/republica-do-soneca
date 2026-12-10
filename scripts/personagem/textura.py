@@ -171,8 +171,8 @@ L0, L1 = sorted(OC['lentes'], key=lambda l: l['c'][0])
 zc = (L0['c'][1] + L1['c'][1]) / 2; hh = max(L0['h'], L1['h']) / 2
 na_cara = np.zeros(len(P), bool)
 for L in (L0, L1):   # cada lente com a armação (o nariz entre elas fica com a cor da fotografia)
-    na_cara |= (np.abs(P[:, 0] - L['c'][0]) < L['w'] / 2 + 0.013) & (P[:, 2] > L['c'][1] - L['h'] / 2 - 0.012) & \
-               (P[:, 2] < L['c'][1] + L['h'] / 2 + 0.011) & (P[:, 1] < -0.075)
+    na_cara |= (np.abs(P[:, 0] - L['c'][0]) < L['w'] / 2 + 0.013) & (P[:, 2] > L['c'][1] - L['h'] / 2 - 0.015) & \
+               (P[:, 2] < L['c'][1] + L['h'] / 2 + 0.042) & (P[:, 1] < -0.075)
 # ponte: só a faixa de cima, entre as lentes
 na_cara |= (P[:, 0] > L0['c'][0]) & (P[:, 0] < L1['c'][0]) & (P[:, 2] > zc - hh - 0.01) & (P[:, 2] < zc + hh + 0.009) & (P[:, 1] < -0.075)   # ponte e lados do nariz (sombra dos óculos)
 hastes = np.zeros(len(P), bool)
