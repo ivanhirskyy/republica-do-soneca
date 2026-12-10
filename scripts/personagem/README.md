@@ -1,27 +1,57 @@
-# Personagem 3D (folha de referência -> GLB com esqueleto)
+# Personagem 3D (imagens de referência -> GLB com esqueleto)
 
-Tudo local. Precisa de Blender 5.2 com a extensão MPFB (MakeHuman) e de Python com numpy, scipy, scikit-image, pillow, trimesh e mediapipe.
-A folha de referência (`folha.png`) e a máscara não vão para o repositório.
+Tudo local. Precisa de:
+- ComfyUI com o modelo Pixal3D multi-vista (template `3d_pixal3d_multi_views.json`). Aqui corre no WSL com uma GPU de 16 GB.
+- Blender 5.2.
+- Python com numpy, scipy, pillow e mediapipe (mais o `pose_landmarker_heavy.task`).
 
-1. `python vistas.py` — painéis da folha e marcos do corpo (mediapipe pose) em cada vista -> `vistas.json`.
-2. `python juntas3d.py` — juntas em 3D (frente + lado) -> `juntas3d.json`.
-3. `blender -b -P humano.py -- macros.json humano.blend` — humano MPFB (homem, peso máximo, barriga…) com rig Mixamo.
-4. `blender -b humano.blend -P posar.py -- juntas3d.json base.npz base.blend` — pose da folha passa a ser a pose de descanso.
-5. `python ajustar.py` — esqueleto nas juntas da folha + malha à medida das silhuetas -> `ajustado.npz`.
-5b. `python cara_lm.py ajustado.npz` + `python cara_warp.py ajustado.npz ajustado.npz` (duas voltas) — marcos da cara
-   (mediapipe face landmarker) na fotografia e na geometria renderizada com a mesma câmara; a cara da malha é deformada
-   para o nariz, a boca e o queixo ficarem onde estão na fotografia (sem isto a textura fica com dois narizes).
-5c. `python oculos_cabelo.py ajustado.npz ajustado.npz 0.012` — óculos colados à cara (o plano das lentes passa a
-   ser a ponte do nariz e a pele que ficaria à frente das lentes recua) e o topo do crânio baixa um pouco na faixa da
-   crista; a crista em si (volume + madeixas em bico) é geometria feita em `src/three/Personagem.tsx`.
-6. `python textura.py 2048` — pinta a malha com as vistas do corpo e os grandes planos da cabeça -> `textura.png`.
-   A folha só mostra o lado esquerdo: o direito é pintado com as vistas de lado ao espelho. Cada vista leva um campo de correção
-   de cor suave (nivelamento) para não ficarem costuras, e a zona dos óculos da fotografia é preenchida com a pele à volta
-   (os óculos são geometria em `src/three/Personagem.tsx`).
-7. `blender -b base.blend -P final.py -- ajustado.npz textura.png personagem.glb [render.png]` — GLB final.
-8. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`
+As imagens de referência não vão para o repositório. São 9:
+- 4 do corpo inteiro, de pé e de calções: `1.png` frente, `3.png` o lado esquerdo dele (a olhar para a esquerda da imagem), `2.png` costas e `4.png` o lado direito.
+- 5 grandes planos da cabeça: `5.png` frente, `6.png` esquerda, `9.png` costas, `7.png` direita e `8.png` a 3/4.
+
+Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
+
+## Passos
+
+1. `COMFY_DIR=//wsl.localhost/Ubuntu/home/<utilizador>/comfy python gerar.py 1.png 3.png 2.png 4.png corpo.glb`
+   — gera a malha do corpo a partir das 4 vistas. O mesmo com `5.png 6.png 9.png 7.png cabeca.glb` gera a cabeça.
+   Grava também `*_cru.glb` (a malha antes da textura do gerador). Só se usa a geometria: a textura do gerador inventa
+   pormenores.
+2. `blender -b -P medir.py -- corpo_cru.glb cabeca_cru.glb medidas.npz` e depois `python alinhar.py`
+   — escala e posição da cabeça em cima da cabeça do corpo -> `alinhamento.json`.
+3. `blender -b -P juntar.py -- corpo_cru.glb cabeca_cru.glb alinhamento.json 0.365 0.35 junto 0.4`
+   — corta o corpo pelo pescoço e encaixa a cabeça, com o corte mais baixo à frente -> `junto.blend`.
+4. `blender -b junto.blend -P decimar.py -- 60000 90000 dec` — o que este passo faz:
+   - solda os vértices partidos nas costuras (sem isto a malha racha quando se mexe);
+   - reduz as faces;
+   - tira a casca de dentro da cabeça: o gerador fá-la com duas camadas coladas, e a de dentro fura a de fora;
+   - desdobra UV novos;
+   - grava `dec.blend` e `dec_*.npz`.
+5. `python pintar.py dec pasta_das_imagens tex 2048` — pinta a malha com as fotografias.
+   - Cada imagem é uma câmara ortográfica, ajustada pela silhueta.
+   - A cor vem da vista que vê melhor cada ponto, com nivelamento entre vistas para não ficarem costuras.
+   - O que nenhuma vista vê é preenchido por difusão.
+6. `python juntas.py dec tex_cams.json 1.png juntas.json` — juntas do esqueleto: mediapipe na vista de frente e
+   profundidade pela malha.
+7. `python pintar.py dec pasta_das_imagens tex 2048 juntas.json` — pinta outra vez, agora a saber onde estão os braços.
+   O lado de dentro do braço (que nenhuma foto mostra bem) é preenchido com pele e a anca já não apanha a cor do braço.
+8. `blender -b dec.blend -P rig.py -- antigo.glb juntas.json tex 1.60 personagem.glb` — o que este passo faz:
+   - usa o esqueleto Mixamo de 52 ossos do modelo anterior, que os gestos do site usam, encaixado nas juntas novas;
+   - calcula os pesos automáticos;
+   - separa o braço do tronco em cada altura pela folga entre os dois, para que o braço não arraste o flanco;
+   - deixa a cabeça rígida;
+   - exporta com 1,60 m.
+
+   Grava também `personagem_marcos.json` (a posição da boca para o cigarro).
+9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`
    — clipes Mixamo (dos exemplos do three.js) reaproveitados no esqueleto dele -> `anim.bin` + `anim.json`
-   (vão para `public/models/personaije-anim.bin` e `src/three/personaije-anim.json`). Cada osso faz a mesma rotação no mundo
-   que fez na fonte desde a primeira frame, aplicada à pose de descanso dele: os braços não entram pela barriga.
+   (vão para `public/models/personaije-anim.bin` e `src/three/personaije-anim.json`).
 
-Créditos: as animações de base (idle, sim, não) são da Mixamo (Adobe), tiradas dos modelos de exemplo do three.js.
+`render.py in.glb prefixo` faz renders de verificação em Blender (corpo de 5 ângulos e grandes planos da cabeça).
+
+Os scripts da versão anterior (humano MakeHuman deformado para a folha) estão em `antigo-mpfb/`.
+
+## Créditos
+
+- Geometria gerada com Pixal3D / TRELLIS.2 (licença MIT) no ComfyUI.
+- Animações de base (idle, sim, não) da Mixamo (Adobe), tiradas dos modelos de exemplo do three.js.

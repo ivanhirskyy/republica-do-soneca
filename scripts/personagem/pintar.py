@@ -1,0 +1,297 @@
+# pinta o corpo e a cabeça (malhas reduzidas, com UV) com as imagens reais: 4 vistas do corpo + 5 grandes planos da cabeça.
+# Cada vista é uma câmara ortográfica com azimute conhecido; escala e centro ajustam-se pela silhueta.
+# uso: python pintar.py dec_prefixo pasta_imagens saida_prefixo [T] [juntas.json]
+import json, sys, time, numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+
+pref, pasta, saida = sys.argv[1:4]
+T = int(sys.argv[4]) if len(sys.argv) > 4 else 2048
+JUNTAS = json.load(open(sys.argv[5])) if len(sys.argv) > 5 else None   # opcional: juntas.json para limpar os braços
+partes = {k: dict(np.load(f'{pref}_{k}.npz')) for k in ('corpo', 'cabeca')}
+# malha toda (para a visibilidade e para as silhuetas)
+co_all = np.concatenate([partes['corpo']['co'], partes['cabeca']['co']])
+tri_all = np.concatenate([partes['corpo']['tri'], partes['cabeca']['tri'] + len(partes['corpo']['co'])])
+ZTOPO = co_all[:, 2].max()
+
+# imagens: nome, ficheiro, azimute (0 = frente, 90 = lado esquerdo dele, 180 = costas, 270 = lado direito), tipo
+VISTAS = [('frente', '1.png', 0, 'corpo'), ('esquerda', '3.png', 90, 'corpo'), ('costas', '2.png', 180, 'corpo'), ('direita', '4.png', 270, 'corpo'),
+          ('c_frente', '5.png', 0, 'cab'), ('c_esquerda', '6.png', 90, 'cab'), ('c_direita', '7.png', 270, 'cab'), ('c_34', '8.png', 40, 'cab'), ('c_costas', '9.png', 180, 'cab')]
+
+
+def normais(co, tri):
+    fn = np.cross(co[tri[:, 1]] - co[tri[:, 0]], co[tri[:, 2]] - co[tri[:, 0]])
+    vn = np.zeros_like(co)
+    for k in range(3): np.add.at(vn, tri[:, k], fn)
+    return vn / (np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12)
+
+
+def rasterizar(xy, z, Wd, Hd):
+    """xy: (n,3,2) px, z: (n,3) (maior = mais perto). devolve zbuf, id do triângulo e baricêntricas"""
+    zb = np.full((Hd, Wd), -np.inf, np.float32); tid = np.full((Hd, Wd), -1, np.int32); bc = np.zeros((Hd, Wd, 3), np.float32)
+    x0 = np.floor(xy[:, :, 0].min(1)).astype(int); x1 = np.ceil(xy[:, :, 0].max(1)).astype(int)
+    y0 = np.floor(xy[:, :, 1].min(1)).astype(int); y1 = np.ceil(xy[:, :, 1].max(1)).astype(int)
+    for t in range(len(xy)):
+        a0, a1, b0, b1 = max(x0[t], 0), min(x1[t], Wd - 1), max(y0[t], 0), min(y1[t], Hd - 1)
+        if a0 > a1 or b0 > b1: continue
+        X, Y = np.meshgrid(np.arange(a0, a1 + 1) + 0.5, np.arange(b0, b1 + 1) + 0.5)
+        (ax, ay), (bx, by), (cx, cy) = xy[t]
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-14: continue
+        l0 = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / den
+        l1 = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / den
+        l2 = 1 - l0 - l1
+        dentro = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
+        if not dentro.any(): continue
+        zz = l0 * z[t, 0] + l1 * z[t, 1] + l2 * z[t, 2]
+        sub = zb[b0:b1 + 1, a0:a1 + 1]
+        melhor = dentro & (zz > sub)
+        sub[melhor] = zz[melhor]
+        tid[b0:b1 + 1, a0:a1 + 1][melhor] = t
+        bc[b0:b1 + 1, a0:a1 + 1][melhor] = np.stack([l0, l1, l2], -1)[melhor]
+    return zb, tid, bc
+
+
+def procura(fun, x, passos, voltas=4):
+    best = fun(x)
+    for _ in range(voltas):
+        melhorou = True
+        while melhorou:
+            melhorou = False
+            for i in range(len(x)):
+                for sgn in (-1, 1):
+                    y = list(x); y[i] += sgn * passos[i]; sc = fun(y)
+                    if sc > best: best, x, melhorou = sc, y, True
+        passos = [p / 2 for p in passos]
+    return best, x
+
+
+class Vista:
+    def __init__(s, az, k, cx, cy):
+        s.az, s.k, s.cx, s.cy = az, k, cx, cy
+    def dir(s):
+        a = np.radians(s.az); return np.array([np.sin(a), -np.cos(a), 0.0])     # do modelo para a câmara (frente = -Y)
+    def dir_img(s):
+        a = np.radians(s.az); return np.array([np.cos(a), np.sin(a), 0.0])      # direita da imagem
+    def proj(s, P):
+        return np.stack([s.cx + s.k * (P @ s.dir_img()), s.cy - s.k * P[..., 2]], -1)
+    def prof(s, P): return P @ s.dir()
+
+
+def mascara(img):
+    """figura vs fundo cinzento liso"""
+    bg = np.median(np.concatenate([img[:20].reshape(-1, 3), img[:, :20].reshape(-1, 3), img[:, -20:].reshape(-1, 3)]), 0)
+    d = np.abs(img - bg).sum(-1)
+    sat = img.max(-1) - img.min(-1)
+    m = (d > 0.10) | (sat > 0.08)
+    m = ndimage.binary_opening(m, iterations=2)
+    lab, n = ndimage.label(m)
+    if n > 1:
+        tam = ndimage.sum(m, lab, range(1, n + 1)); m = lab == (1 + np.argmax(tam))
+    return ndimage.binary_fill_holes(m)
+
+
+def silhueta(v, co, Wd, Hd, red, zmin=None):
+    """vértices projetados a 1/red da resolução + fecho morfológico"""
+    q = v.proj(co) / red
+    if zmin is not None: q = q[co[:, 2] > zmin]
+    s = np.zeros((Hd // red, Wd // red), bool)
+    qi = np.round(q).astype(int)
+    ok = (qi[:, 0] >= 0) & (qi[:, 0] < s.shape[1]) & (qi[:, 1] >= 0) & (qi[:, 1] < s.shape[0])
+    s[qi[ok, 1], qi[ok, 0]] = True
+    return ndimage.binary_fill_holes(ndimage.binary_closing(s, iterations=2))
+
+
+# ---------- ajustar as câmaras ----------
+t0 = time.time()
+cams = []
+K_CORPO = None   # as 4 vistas do corpo foram geradas com o mesmo enquadramento: a mesma escala
+for nome, f, az, tipo in VISTAS:
+    img = np.asarray(Image.open(f'{pasta}/{f}').convert('RGB')).astype(np.float32) / 255
+    Hd, Wd, _ = img.shape
+    M = mascara(img)
+    red = 4
+    Mr = M[::red, ::red][:Hd // red, :Wd // red]
+    rr = np.flatnonzero(M.any(1)); topo_px = rr.min()
+    if tipo == 'corpo':
+        k0 = (rr.max() - rr.min()) / (co_all[:, 2].max() - co_all[:, 2].min())
+        zmin = None
+    else:
+        k0 = 0.80 * Hd / 0.16
+        zmin = ZTOPO - 0.13          # só a cabeça (os ombros dos grandes planos não contam)
+    cols = np.flatnonzero(M[topo_px:topo_px + Hd // 6].any(0)) if tipo == 'cab' else np.flatnonzero(M.any(0))
+    v0 = Vista(az, k0, 0, 0)
+    u_topo = v0.proj(co_all[co_all[:, 2] > ZTOPO - 0.03])[:, 0].mean()
+    meio = (cols.min() + cols.max()) / 2
+    def cria(x):
+        k, dx, dy, daz = x
+        v = Vista(az + daz, k, 0, 0)
+        if tipo == 'cab':
+            ut = v.proj(co_all[co_all[:, 2] > ZTOPO - 0.03])[:, 0].mean()
+        else:
+            px = v.proj(co_all)[:, 0]; ut = (px.min() + px.max()) / 2
+        return Vista(az + daz, k, meio - ut + dx, topo_px + k * ZTOPO + dy)
+    def score(x):
+        v = cria(x)
+        s = silhueta(v, co_all, Wd, Hd, red, zmin)
+        a = Mr
+        if zmin is not None:
+            lim = int((v.cy - v.k * zmin) / red); a = a.copy(); a[max(lim, 0):] = False; s[max(lim, 0):] = False
+        return (s & a).sum() / ((s | a).sum() + 1)
+    if tipo == 'corpo' and K_CORPO is not None: k0 = K_CORPO
+    passos = [0.0 if (tipo == 'corpo' and K_CORPO is not None) else k0 * 0.04, Wd * 0.01, Hd * 0.01, 6.0 if az % 90 else (0.0 if tipo == 'corpo' else 3.0)]
+    sc, x = procura(score, [k0, 0.0, 0.0, 0.0], passos, voltas=4)
+    v = cria(x)
+    if tipo == 'corpo' and K_CORPO is None: K_CORPO = v.k
+    print(f'{nome}: iou {sc:.3f} k {v.k:.0f} az {v.az:.1f}  ({time.time() - t0:.0f} s)', flush=True)
+    cams.append(dict(nome=nome, img=img, M=M, v=v, tipo=tipo))
+    # verificação: silhueta da malha sobre a imagem
+    chk = (img * 0.6).copy(); s = ndimage.zoom(silhueta(v, co_all, Wd, Hd, red, zmin), red, order=0)[:Hd, :Wd]
+    chk[:s.shape[0], :s.shape[1]][s] = chk[:s.shape[0], :s.shape[1]][s] * 0.5 + np.array([0, 0.5, 0])
+    Image.fromarray((np.clip(chk, 0, 1) * 255).astype(np.uint8)).resize((Wd // 3, Hd // 3)).save(f'{saida}_chk_{nome}.png')
+
+json.dump([{'nome': c['nome'], 'az': c['v'].az, 'k': c['v'].k, 'cx': c['v'].cx, 'cy': c['v'].cy} for c in cams], open(f'{saida}_cams.json', 'w'), indent=1)
+
+# ---------- pintar cada parte ----------
+def e_braco_f(P):
+    def dseg(X, a, b):
+        a, b = np.array(a), np.array(b); ab = b - a
+        t = np.clip(((X - a) @ ab) / (ab @ ab), 0, 1)
+        return np.linalg.norm(X - (a + t[:, None] * ab), axis=1)
+    J = JUNTAS
+    braco = np.full(len(P), np.inf); resto = np.full(len(P), np.inf)
+    for l in ('Left', 'Right'):
+        mao = (np.array(J[l + 'Indicador']) + np.array(J[l + 'Mindinho'])) / 2
+        for a_, b_ in ((J[l + 'Arm'], J[l + 'ForeArm']), (J[l + 'ForeArm'], J[l + 'Hand']), (J[l + 'Hand'], mao)):
+            braco = np.minimum(braco, dseg(P, a_, b_))
+        for a_, b_ in ((J[l + 'UpLeg'], J[l + 'Leg']), (J[l + 'Leg'], J[l + 'Foot'])):
+            resto = np.minimum(resto, dseg(P, a_, b_))
+    anca = (np.array(J['LeftUpLeg']) + np.array(J['RightUpLeg'])) / 2
+    pesc = (np.array(J['LeftArm']) + np.array(J['RightArm'])) / 2
+    resto = np.minimum(resto, dseg(P, anca, pesc) - 0.08)   # o tronco é largo
+    return braco < resto
+
+
+vn_all = normais(co_all, tri_all)
+zbufs = {}
+for c in cams:
+    v = c['v']; Hd, Wd = c['M'].shape
+    xy = v.proj(co_all[tri_all]); z = v.prof(co_all[tri_all])
+    zbufs[c['nome']], tidc, _ = rasterizar(xy, z, Wd, Hd)
+    c['braco'] = None
+    if JUNTAS is not None:
+        nc = len(partes['corpo']['tri'])
+        tb = np.zeros(len(tri_all) + 1, bool)
+        tb[:nc] = e_braco_f(co_all[tri_all[:nc]].mean(1))
+        c['braco'] = ndimage.binary_dilation(tb[tidc] & (tidc >= 0), iterations=max(2, int(round(c['v'].k * 0.012))))
+    print('z-buffer', c['nome'], f'{time.time() - t0:.0f} s', flush=True)
+    # imagem com as cores estendidas para fora da silhueta (o fundo não vaza) e confiança perto da borda
+    Me = ndimage.binary_erosion(c['M'], iterations=2)
+    idx = ndimage.distance_transform_edt(~Me, return_distances=False, return_indices=True)
+    c['pad'] = c['img'][idx[0], idx[1]]
+    c['borda'] = np.clip(ndimage.distance_transform_edt(c['M']) / 6.0, 0, 1)
+
+desloc = 0
+for parte in ('corpo', 'cabeca'):
+    co, tri, tuv = partes[parte]['co'], partes[parte]['tri'], partes[parte]['tuv']
+    vn = vn_all[desloc:desloc + len(co)]
+    uvpx = np.stack([tuv[..., 0] * T, (1 - tuv[..., 1]) * T], -1)
+    _, tidT, bcT = rasterizar(uvpx, np.zeros(uvpx.shape[:2]), T, T)
+    cobre = tidT >= 0
+    tt = tidT[cobre]; bb = bcT[cobre]
+    P = (co[tri[tt]] * bb[..., None]).sum(1); N = (vn[tri[tt]] * bb[..., None]).sum(1)
+    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
+    print(parte, 'texels', cobre.sum(), f'{time.time() - t0:.0f} s', flush=True)
+    CS, WS = [], []
+    e_braco_P = e_braco_f(P) if (JUNTAS is not None and parte == 'corpo') else None
+    for c in cams:
+        v = c['v']; Hd, Wd = c['M'].shape
+        q = v.proj(P); d = v.prof(P)
+        qi = np.floor(q).astype(int)
+        dentro = (qi[:, 0] >= 1) & (qi[:, 0] < Wd - 2) & (qi[:, 1] >= 1) & (qi[:, 1] < Hd - 2)
+        vis = np.zeros(len(P), bool)
+        zb = zbufs[c['nome']]
+        vis[dentro] = d[dentro] >= zb[qi[dentro, 1], qi[dentro, 0]] - 0.004
+        fac = np.abs(N @ v.dir())   # há triângulos com a normal ao contrário; a visibilidade já escolhe a superfície da frente
+        if c['tipo'] == 'cab':
+            peso = 4.0 if parte == 'cabeca' else 1.0
+            peso_z = np.clip((P[:, 2] - (ZTOPO - 0.2)) / 0.04, 0, 1)         # os grandes planos só pintam da clavícula para cima
+        else:
+            peso = 0.3 if parte == 'cabeca' else 1.0
+            peso_z = 1.0
+        w = vis * fac ** 3 * peso * peso_z
+        if c['braco'] is not None and parte == 'corpo':
+            fora = ~e_braco_P
+            w = w * np.where(fora & c['braco'][np.clip(qi[:, 1], 0, Hd - 1), np.clip(qi[:, 0], 0, Wd - 1)], 0.01, 1.0)
+        qc = np.clip(q, 0, [Wd - 1.001, Hd - 1.001]); fx, fy = np.floor(qc[:, 0]).astype(int), np.floor(qc[:, 1]).astype(int)
+        ax_, ay_ = (qc[:, 0] - fx)[:, None], (qc[:, 1] - fy)[:, None]
+        pad = c['pad']
+        col = pad[fy, fx] * (1 - ax_) * (1 - ay_) + pad[fy, fx + 1] * ax_ * (1 - ay_) + pad[fy + 1, fx] * (1 - ax_) * ay_ + pad[fy + 1, fx + 1] * ax_ * ay_
+        w = w * (0.1 + 0.9 * c['borda'][fy, fx])
+        CS.append(col.astype(np.float32)); WS.append(w.astype(np.float32))
+        print('   ', c['nome'], 'dentro %.2f vis %.2f fac>0 %.2f w>0 %.2f' % (dentro.mean(), vis.mean(), (fac > 0).mean(), (w > 0).mean()))
+    CS = np.stack(CS, 1); WS = np.stack(WS, 1)
+    # nivelamento entre vistas: cada vista leva um campo de correção de cor suave para concordar com as outras
+    import scipy.sparse as sp
+    nv_ = len(co)
+    I_ = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2], tri[:, 1], tri[:, 2], tri[:, 0]])
+    J_ = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0], tri[:, 0], tri[:, 1], tri[:, 2]])
+    A_ = sp.csr_matrix((np.ones(len(I_)), (I_, J_)), shape=(nv_, nv_)); A_.data[:] = 1
+    An_ = sp.diags(1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1)) @ A_
+    for volta in range(4):
+        W0 = WS / (WS.max(1, keepdims=True) + 1e-9); W0 = W0 ** 1.5 * (W0 > 0.02)
+        med = (CS * W0[..., None]).sum(1) / (W0.sum(1, keepdims=True) + 1e-9)
+        tem = W0.sum(1) > 1e-5
+        for vi in range(CS.shape[1]):
+            r = med - CS[:, vi]
+            wr = W0[:, vi] * tem / (1 + (np.linalg.norm(r, axis=1) / 0.25) ** 2)
+            num = np.zeros((nv_, 3)); den = np.zeros(nv_)
+            for k in range(3):
+                np.add.at(num, tri[tt, k], r * (wr * bb[:, k])[:, None]); np.add.at(den, tri[tt, k], wr * bb[:, k])
+            if not (den > 0).any(): continue
+            g0 = num / np.maximum(den, 1e-9)[:, None]
+            dw = np.clip(den / (np.percentile(den[den > 0], 75) + 1e-9), 0, 1) * 0.08
+            g = g0 * (den > 0)[:, None]
+            for _ in range(300):
+                g = (dw[:, None] * g0 + An_ @ g) / (dw[:, None] + 1)
+            CS[:, vi] += (g[tri[tt]] * bb[..., None]).sum(1).astype(np.float32)
+        print('   nivelamento', volta, flush=True)
+    # a vista que vê melhor manda (expoente alto), as que discordam da média perdem peso
+    W0 = WS / (WS.max(1, keepdims=True) + 1e-9); W0 = W0 ** 3 * (W0 > 0.05)
+    for _ in range(3):
+        med = (CS * W0[..., None]).sum(1) / (W0.sum(1, keepdims=True) + 1e-9)
+        dif = np.linalg.norm(CS - med[:, None], axis=-1)
+        W0 = W0 * np.exp(-(dif / 0.15) ** 2)
+    wsum = W0.sum(1); ok = wsum > 1e-5
+    col = np.zeros((len(P), 3), np.float32); col[ok] = (CS[ok] * W0[ok, :, None]).sum(1) / wsum[ok, None]
+    # braços: o lado de dentro nunca se vê bem e apanha o calção ou sombras. Texels do braço muito mais escuros
+    # que a pele do braço passam a ser preenchidos pela difusão.
+    if JUNTAS is not None and parte == 'corpo':
+        e_braco = e_braco_f(P)
+        lum = col @ np.array([0.3, 0.59, 0.11], np.float32)
+        ref = np.median(lum[e_braco & ok & (wsum > np.percentile(wsum[ok], 50))])
+        escuro = e_braco & (lum < 0.62 * ref)
+        print('   braço: texels %d, escuros apagados %d (ref %.2f)' % (e_braco.sum(), (escuro & ok).sum(), ref))
+        ok = ok & ~escuro
+    # o que nenhuma imagem vê: cor difundida pela malha
+    _, solda = np.unique(np.round(co, 6), axis=0, return_inverse=True); solda = solda.ravel()
+    tri = solda[tri]; nv = solda.max() + 1
+    vc = np.zeros((nv, 3)); vw = np.zeros(nv)
+    for k in range(3):
+        np.add.at(vc, tri[tt[ok], k], col[ok] * bb[ok, k:k + 1]); np.add.at(vw, tri[tt[ok], k], bb[ok, k])
+    temv = vw > 0.3; vc[temv] /= vw[temv, None]
+    import scipy.sparse as sp
+    I_ = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2], tri[:, 1], tri[:, 2], tri[:, 0]])
+    J_ = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0], tri[:, 0], tri[:, 1], tri[:, 2]])
+    A = sp.csr_matrix((np.ones(len(I_)), (I_, J_)), shape=(nv, nv)); A.data[:] = 1
+    An = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    for _ in range(300):
+        nov = An @ vc
+        vc[~temv] = nov[~temv]
+    col[~ok] = (vc[tri[tt[~ok]]] * bb[~ok, :, None]).sum(1)
+    tex = np.zeros((T, T, 3), np.float32); tex[cobre] = col
+    idx = ndimage.distance_transform_edt(~cobre, return_distances=False, return_indices=True)
+    tex = tex[idx[0], idx[1]]
+    Image.fromarray((np.clip(tex, 0, 1) * 255).astype(np.uint8)).save(f'{saida}_{parte}.png')
+    print(parte, 'feito', 'sem vista: %.1f%%' % (100 * (~ok).mean()), f'{time.time() - t0:.0f} s', flush=True)
+    desloc += len(co)
