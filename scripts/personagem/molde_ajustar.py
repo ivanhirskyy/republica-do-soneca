@@ -195,6 +195,16 @@ umb = (parte_t == 0) & (np.abs(x[:, 0]) < 0.04) & (x[:, 1] < -0.05) & (x[:, 2] >
 mu = umb.astype(float)[:, None]
 for _ in range(30): x = x * (1 - 0.6 * mu) + (An @ x) * 0.6 * mu
 print('umbigo: %d vértices' % umb.sum())
+# peito: o mamilo e a prega por baixo do peito do molde não coincidem com os da foto; a projeção estica-os numa
+# crista com sombra. Alisamento de Taubin (não encolhe) numa zona suave à frente do peito.
+PZ = [float(v) for v in os.environ.get('PEITO_Z', '1.02,1.27').split(',')]
+def rampa(v, a, b, m): return np.clip((v - a) / m, 0, 1) * np.clip((b - v) / m, 0, 1)
+mp = (parte_t == 0) * rampa(x[:, 2], PZ[0], PZ[1], 0.04) * rampa(x[:, 0], -0.24, 0.24, 0.05) * np.clip((-x[:, 1] - 0.02) / 0.04, 0, 1)
+mp = mp[:, None]
+for _ in range(int(os.environ.get('PEITO_IT', '40'))):
+    x = x + 0.5 * mp * (An @ x - x)
+    x = x - 0.53 * mp * (An @ x - x)
+print('peito alisado: %d vértices' % (mp[:, 0] > 0.05).sum())
 print('covas alisadas: %d vértices, zona %d' % (cova.sum(), (mz > 0.05).sum()))
 
 # ---------- 3. cortar a cabeça do molde ----------
@@ -234,9 +244,11 @@ def subdividir(co, tri, tuv, extra):
     ua, ub, uc = tuv[:, 0], tuv[:, 1], tuv[:, 2]; uab, ubc, uca = (ua + ub) / 2, (ub + uc) / 2, (uc + ua) / 2
     tuv2 = np.concatenate([np.stack([ua, uab, uca], 1), np.stack([uab, ub, ubc], 1), np.stack([uca, ubc, uc], 1), np.stack([uab, ubc, uca], 1)])
     return co2, tri2, tuv2, ex2
-pc, pt, pu, pm = co_full[usados], nova[ttri[manter]], d['ttuv'][manter], (mao['Left'] + mao['Right'])[inv][usados]   # as mãos do molde não são as das fotos
+# as mãos do molde não são as das fotos; o braço pelos pesos (o cilindro à volta do osso apanhava o peito)
+ext = np.c_[mao['Left'] + mao['Right'], braco['Left'] + braco['Right']][inv][usados]
+pc, pt, pu, pm = co_full[usados], nova[ttri[manter]], d['ttuv'][manter], ext
 for _ in range(int(os.environ.get('SUBDIV', '1'))): pc, pt, pu, pm = subdividir(pc, pt, pu, pm)
-np.savez(saida + '_corpo.npz', co=para_malha(pc).astype(np.float32), tri=pt.astype(np.int32), tuv=pu.astype(np.float32), mao=pm.astype(np.float32))
+np.savez(saida + '_corpo.npz', co=para_malha(pc).astype(np.float32), tri=pt.astype(np.int32), tuv=pu.astype(np.float32), mao=pm[:, 0].astype(np.float32), braco=pm[:, 1].astype(np.float32))
 print('para pintar: %d vértices, %d triângulos' % (len(pc), len(pt)))
 c = np.load(dec_cab + '_cabeca.npz')
 np.savez(saida + '_cabeca.npz', co=c['co'], tri=c['tri'], tuv=c['tuv'])

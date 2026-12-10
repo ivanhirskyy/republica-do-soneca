@@ -215,7 +215,14 @@ for c in cams:
         nc = len(partes['corpo']['tri'])
         tb = np.zeros(len(tri_all) + 1, bool)
         tb[:nc] = e_braco_f(co_all[tri_all[:nc]].mean(1))
+        if 'braco' in partes['corpo']: tb[:nc] = partes['corpo']['braco'][partes['corpo']['tri']].mean(1) > 0.5
         bm = tb[tidc] & (tidc >= 0)
+        if c['tipo'] == 'corpo' and 'braco' in partes['corpo']:
+            # malha-molde: os braços dela estão em pose A, não na das fotos; não tapam o tronco (z-buffer só do resto)
+            # nem entram na máscara dos braços da foto
+            sem = ~tb[:len(tri_all)]
+            zbufs[c['nome'] + '_tronco'], _, _ = rasterizar(xy[sem], z[sem], Wd, Hd)
+            bm = np.zeros_like(bm)
         if os.environ.get('BRACO_MALHA') and c['tipo'] == 'corpo':
             # os braços da malha densa (a que deu as câmaras) coincidem com os das fotos; os do molde nem sempre
             bmc = BRACO_M['co']; bmt = BRACO_M['tri']
@@ -223,6 +230,7 @@ for c in cams:
             tb2 = np.r_[e_braco_f(bmc[bmt].mean(1)), False]
             bm = bm | (tb2[tid2] & (tid2 >= 0))
         c['braco'] = ndimage.binary_dilation(bm, iterations=max(2, int(round(c['v'].k * 0.012))))
+        c['braco_suave'] = np.clip(2 * ndimage.gaussian_filter(c['braco'].astype(np.float32), c['v'].k * 0.01), 0, 1)   # sem corte seco
     print('z-buffer', c['nome'], f'{time.time() - t0:.0f} s', flush=True)
     # imagem com as cores estendidas para fora da silhueta (o fundo não vaza) e confiança perto da borda
     Me = ndimage.binary_erosion(c['M'], iterations=2)
@@ -245,6 +253,17 @@ for parte in ('corpo', 'cabeca'):
     e_braco_P = e_braco_f(P) if (JUNTAS is not None and parte == 'corpo') else None
     # malha-molde: as mãos têm outra pose que a das fotos; não se pintam com elas, enchem-se com a pele do pulso
     h_mao = (partes[parte]['mao'][tri[tt]] * bb).sum(1) if 'mao' in partes[parte] else np.zeros(len(P))
+    braco_s = None   # quanto é braço, de 0 a 1 (transição gradual: uma fronteira seca faz um corte na textura)
+    if e_braco_P is not None and 'braco' in partes[parte]:
+        import scipy.sparse as sp
+        _, sold = np.unique(np.round(co, 6), axis=0, return_inverse=True); sold = sold.ravel(); ts = sold[tri]
+        I_ = np.r_[ts[:, 0], ts[:, 1], ts[:, 2]]; J_ = np.r_[ts[:, 1], ts[:, 2], ts[:, 0]]; nsv = sold.max() + 1
+        A_ = sp.csr_matrix((np.ones(2 * len(I_)), (np.r_[I_, J_], np.r_[J_, I_])), shape=(nsv, nsv)); A_.data[:] = 1
+        An_ = sp.diags(1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1)) @ A_
+        bw = np.bincount(sold, partes[parte]['braco'], nsv) / np.maximum(np.bincount(sold, None, nsv), 1)
+        for _ in range(int(os.environ.get('BRACO_ALISA', '40'))): bw = An_ @ bw   # os pesos do molde saltam de 0 a 1 num triângulo
+        hb = (bw[ts[tt]] * bb).sum(1)   # malha-molde: o braço sai dos pesos
+        e_braco_P = hb > 0.5; braco_s = np.clip((hb - 0.5) / 0.4, 0, 1)
     if e_braco_P is not None: e_braco_P = e_braco_P | (h_mao > 0.2)
     for c in cams:
         v = c['v']; Hd, Wd = c['M'].shape
@@ -254,6 +273,10 @@ for parte in ('corpo', 'cabeca'):
         vis = np.zeros(len(P), bool)
         zb = zbufs[c['nome']]
         vis[dentro] = d[dentro] >= zb[qi[dentro, 1], qi[dentro, 0]] - 0.004
+        if c['nome'] + '_tronco' in zbufs and e_braco_P is not None:
+            zt = zbufs[c['nome'] + '_tronco']; vt = np.zeros(len(P), bool)
+            vt[dentro] = d[dentro] >= zt[qi[dentro, 1], qi[dentro, 0]] - 0.004
+            vis = np.where(e_braco_P, vis, vt)
         fac = np.abs(N @ v.dir())   # há triângulos com a normal ao contrário; a visibilidade já escolhe a superfície da frente
         if c['tipo'] == 'cab':
             peso = 4.0 if parte == 'cabeca' else 1.0
@@ -262,10 +285,20 @@ for parte in ('corpo', 'cabeca'):
             peso = 0.3 if parte == 'cabeca' else 1.0
             peso_z = 1.0
         w = vis * fac ** 3 * peso * peso_z * (fac > 0.25)   # de raspão a imagem estica e faz riscas
+        if parte == 'corpo' and c['nome'] in ('esquerda', 'direita'):
+            # na frente do tronco manda a foto de frente: as de lado veem as pregas (debaixo do peito) de perfil,
+            # como linhas nítidas, e projetam-nas onde a forma do molde já não lhes corresponde
+            frontal = (P[:, 1] < 0) * np.abs(N[:, 1])
+            if e_braco_P is not None: frontal = frontal * (~e_braco_P if braco_s is None else 1 - braco_s)
+            w = w * (1 - 0.95 * np.clip((frontal - float(os.environ.get('FRENTE_F', '0.35'))) / 0.2, 0, 1))
         if c['braco'] is not None and parte == 'corpo':
-            if c['braco_ok'] < 0.7: w = w * np.where(e_braco_P, 0.02, 1.0)   # braços desta foto noutra pose
+            if c['braco_ok'] < 0.7:   # braços desta foto noutra pose
+                w = w * (np.where(e_braco_P, 0.02, 1.0) if braco_s is None else 1 - 0.98 * braco_s)
             fora = ~e_braco_P
-            w = w * np.where(fora & c['braco'][np.clip(qi[:, 1], 0, Hd - 1), np.clip(qi[:, 0], 0, Wd - 1)], 0.01, 1.0)
+            fora_s = fora.astype(np.float32) if braco_s is None else 1 - braco_s
+            tapa = fora_s * c['braco_suave'][np.clip(qi[:, 1], 0, Hd - 1), np.clip(qi[:, 0], 0, Wd - 1)]
+            # o braço da foto à frente do tronco: a amostra é a cor do braço; nem como último recurso (a difusão enche)
+            w = w * (1 - 0.99 * tapa) * (tapa < 0.9)
         qc = np.clip(q, 0, [Wd - 1.001, Hd - 1.001]); fx, fy = np.floor(qc[:, 0]).astype(int), np.floor(qc[:, 1]).astype(int)
         ax_, ay_ = (qc[:, 0] - fx)[:, None], (qc[:, 1] - fy)[:, None]
         pad = c['pad']
@@ -346,12 +379,28 @@ for parte in ('corpo', 'cabeca'):
         med = (CS * W0[..., None]).sum(1) / (W0.sum(1, keepdims=True) + 1e-9)
         dif = np.linalg.norm(CS - med[:, None], axis=-1)
         W0 = W0 * np.exp(-(dif / 0.15) ** 2)
+    if parte == 'corpo' and int(os.environ.get('COSTURA_IT', '25')) > 0:
+        # costuras entre vistas: o expoente alto troca de foto em poucos texels e as fotos não têm o mesmo tom nem as
+        # mesmas sombras (fazia arestas retas no peito). Os pesos espalham-se pela malha (soldada nas costuras dos UV).
+        import scipy.sparse as sp
+        _, sl = np.unique(np.round(co, 6), axis=0, return_inverse=True); sl = sl.ravel(); ts_ = sl[tri]; nsl = sl.max() + 1
+        I_ = np.r_[ts_[:, 0], ts_[:, 1], ts_[:, 2]]; J_ = np.r_[ts_[:, 1], ts_[:, 2], ts_[:, 0]]
+        A_ = sp.csr_matrix((np.ones(2 * len(I_)), (np.r_[I_, J_], np.r_[J_, I_])), shape=(nsl, nsl)); A_.data[:] = 1
+        An_ = sp.diags(1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1)) @ A_
+        Wn0 = W0 / (W0.sum(1, keepdims=True) + 1e-12)
+        num = np.zeros((nsl, W0.shape[1])); den = np.zeros(nsl)
+        for k in range(3):
+            np.add.at(num, ts_[tt, k], Wn0 * bb[:, k:k + 1]); np.add.at(den, ts_[tt, k], bb[:, k])
+        wv = num / np.maximum(den, 1e-9)[:, None]
+        for _ in range(int(os.environ.get('COSTURA_IT', '25'))): wv = An_ @ wv
+        W0s = (wv[ts_[tt]] * bb[..., None]).sum(1) * np.clip(WS / (WS.max(1, keepdims=True) + 1e-12) / 0.15, 0, 1)   # vistas fracas aqui (braço da foto à frente, de raspão) continuam de fora
+        W0 = np.where((W0.sum(1) > 1e-5)[:, None], W0s + 1e-6 * W0, W0)
     wsum = W0.sum(1); ok = wsum > 1e-5
     col = np.zeros((len(P), 3), np.float32); col[ok] = (CS[ok] * W0[ok, :, None]).sum(1) / wsum[ok, None]
     # braços: o lado de dentro nunca se vê bem e apanha o calção ou sombras. Texels do braço muito mais escuros
     # que a pele do braço passam a ser preenchidos pela difusão.
     if JUNTAS is not None and parte == 'corpo':
-        e_braco = e_braco_f(P)
+        e_braco = e_braco_P
         lum = col @ np.array([0.3, 0.59, 0.11], np.float32)
         ref = np.median(lum[e_braco & ok & (wsum > np.percentile(wsum[ok], 50))])
         escuro = e_braco & (lum < float(os.environ.get('BRACO_ESCURO', '0')) * ref)   # (a votação pele/calção já trata disto)
