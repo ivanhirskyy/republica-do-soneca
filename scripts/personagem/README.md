@@ -33,13 +33,18 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
    - O que nenhuma vista vê é preenchido por difusão.
 6. `python juntas.py dec tex_cams.json 1.png juntas.json` — juntas do esqueleto: mediapipe na vista de frente e
    profundidade pela malha.
-7. `python pintar.py dec pasta_das_imagens tex 2048 juntas.json` — pinta outra vez, agora a saber onde estão os braços.
-   O lado de dentro do braço (que nenhuma foto mostra bem) é preenchido com pele e a anca já não apanha a cor do braço.
+7. `python pintar.py dec pasta_das_imagens tex 2048 juntas.json` — pinta outra vez, agora a saber onde estão os braços:
+   - cada vista afina a sua escala (as imagens geradas não têm todas o mesmo enquadramento); se os braços de uma foto
+     estiverem noutra pose (na de trás estavam mais abertos), essa vista ajusta-se sem os braços e não os pinta;
+   - pele ou calção: cada ponto vota pela cor que cada vista vê e só se misturam cores da classe vencedora (sem cintura
+     borrada nem faixas escuras debaixo do calção); pés, pernas abaixo do joelho, braços e peito são sempre pele;
+   - vistas de raspão não contam (faziam riscas); a passagem entre o que se vê e o que é preenchido é suave.
 8. `blender -b dec.blend -P rig.py -- antigo.glb juntas.json tex 1.60 personagem.glb` — o que este passo faz:
    - usa o esqueleto Mixamo de 52 ossos do modelo anterior, que os gestos do site usam, encaixado nas juntas novas;
    - calcula os pesos automáticos;
    - separa o braço do tronco em cada altura pela folga entre os dois, para que o braço não arraste o flanco;
-   - deixa a cabeça rígida;
+   - deixa a cabeça rígida, com o pescoço da cabeça e o do corpo a partilhar os mesmos pesos (sem gola ao virar a
+     cabeça) e um corte inclinado para o queixo seguir a cabeça;
    - exporta com 1,60 m.
 
    Grava também `personagem_marcos.json` (a posição da boca para o cigarro).

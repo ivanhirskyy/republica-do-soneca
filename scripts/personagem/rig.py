@@ -225,10 +225,20 @@ uv_v = {}
 for v in borda_v:
     if v.is_valid and v.link_loops: uv_v[v] = v.link_loops[0][uvl].uv.copy()
 novas = bmesh.ops.holes_fill(bm, edges=borda, sides=0)['faces']
+_img = bpy.data.images.load(f'{tex_pref}_corpo.png', check_existing=False)
+_W, _H = _img.size; _px = np.array(_img.pixels[:], np.float32).reshape(_H, _W, 4)[..., :3]
+def _cor(uv):
+    return _px[min(_H - 1, max(0, int(uv[1] * _H))), min(_W - 1, max(0, int(uv[0] * _W)))]
 for f in novas:
-    for l in f.loops:
-        if l.vert in uv_v: l[uvl].uv = uv_v[l.vert]
-print('buracos tapados', len(novas), 'arestas de borda', len(borda), 'bordas na malha', sum(1 for e in bm.edges if e.is_boundary), 'não-variedade', sum(1 for e in bm.edges if len(e.link_faces) > 2))
+    # um remendo pode ligar vértices de ilhas UV diferentes: fica todo com o UV de um só canto (cor uniforme),
+    # o canto com a cor mais perto da mediana dos cantos (nada de um texel solto mais claro ou mais escuro)
+    uvs = [uv_v[l.vert] for l in f.loops if l.vert in uv_v]
+    if not uvs: continue
+    cs = np.array([_cor(u) for u in uvs]); med_ = np.median(cs, 0)
+    uv0 = uvs[int(np.argmin(np.linalg.norm(cs - med_, axis=1)))]
+    for l in f.loops: l[uvl].uv = uv0
+bpy.data.images.remove(_img)
+print('buracos tapados', len(novas), 'faces', sum(len(f.verts) for f in novas), 'cantos', 'arestas de borda', len(borda), 'bordas na malha', sum(1 for e in bm.edges if e.is_boundary), 'não-variedade', sum(1 for e in bm.edges if len(e.link_faces) > 2))
 # bocados soltos pequenos
 bm.verts.ensure_lookup_table()
 vistos = set(); comps = []
@@ -275,19 +285,44 @@ print('ombros suavizados', len(mud))
 bpy.ops.object.select_all(action='DESELECT')
 cab.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active = arm
 bpy.ops.object.parent_set(type='ARMATURE_NAME')
-gh = cab.vertex_groups[nome('Head')]; gn = cab.vertex_groups[nome('Neck')]
-z0, z1 = H['Neck'].z + 0.01, H['Head'].z + 0.005
+# Cabeça rígida no osso Head; em baixo, o pescoço da cabeça copia os pesos do corpo que lhe fica por baixo, para as
+# duas superfícies se mexerem juntas (sem gola). O corte é inclinado: à frente (queixo, papada) é mais baixo, para
+# o queixo seguir a cabeça e não o pescoço.
+from mathutils.kdtree import KDTree
+nomes_corpo = {g.index: g.name for g in corpo.vertex_groups}
+kdc = KDTree(len(corpo.data.vertices))
+for v in corpo.data.vertices: kdc.insert(v.co, v.index)
+kdc.balance()
+z0, z1 = H['Neck'].z + 0.005, H['Head'].z - 0.01
+INCL_PESC = 0.9
+ny = H['Neck'].y
 for v in cab.data.vertices:
-    t = min(1, max(0, (v.co.z - z0) / (z1 - z0))); t = t * t * (3 - 2 * t)
-    gh.add([v.index], t, 'REPLACE'); gn.add([v.index], 1 - t, 'REPLACE')
-# o corpo perto do corte do pescoço segue o mesmo (sem rasgar na costura)
+    ze = v.co.z - INCL_PESC * min(0.0, v.co.y - ny)        # frente = -Y: à frente sobe
+    t = min(1, max(0, (ze - z0) / (z1 - z0))); t = t * t * (3 - 2 * t)
+    for g in list(v.groups): cab.vertex_groups[g.group].remove([v.index])
+    pesos = {nome('Head'): t}
+    if t < 1:
+        _, j, _ = kdc.find(v.co)
+        for g in corpo.data.vertices[j].groups:
+            n = nomes_corpo[g.group]; pesos[n] = pesos.get(n, 0) + (1 - t) * g.weight
+    for n, w in pesos.items():
+        if w > 1e-4: cab.vertex_groups[n].add([v.index], w, 'REPLACE')
+# o corpo à volta do pescoço usa a mesma regra (calor misturado com Head pelo mesmo t), para coincidir com a cabeça
+head_c = nome('Head')
+alterados = []
 for v in corpo.data.vertices:
-    if v.co.z > z0 - 0.01:
-        t = min(1, max(0, (v.co.z - z0) / (z1 - z0))); t = t * t * (3 - 2 * t)
-        for g in list(v.groups):
-            corpo.vertex_groups[g.group].remove([v.index])
-        corpo.vertex_groups[nome('Head')].add([v.index], t, 'REPLACE') if nome('Head') in corpo.vertex_groups else None
-        corpo.vertex_groups[nome('Neck')].add([v.index], 1 - t, 'REPLACE') if nome('Neck') in corpo.vertex_groups else None
+    ze = v.co.z - INCL_PESC * min(0.0, v.co.y - ny)
+    t = min(1, max(0, (ze - z0) / (z1 - z0))); t = t * t * (3 - 2 * t)
+    if t <= 0: continue
+    pesos = {}
+    for g in v.groups: pesos[nomes_corpo[g.group]] = (1 - t) * g.weight
+    pesos[head_c] = pesos.get(head_c, 0) + t
+    alterados.append((v.index, pesos))
+for i, pesos in alterados:
+    for g in list(corpo.data.vertices[i].groups): corpo.vertex_groups[g.group].remove([i])
+    for n, w in pesos.items():
+        if w > 1e-4: corpo.vertex_groups[n].add([i], w, 'REPLACE')
+print('pescoço: vértices do corpo ajustados', len(alterados))
 
 # ---------- materiais ----------
 for nm_, o in (('corpo', corpo), ('cabeca', cab)):

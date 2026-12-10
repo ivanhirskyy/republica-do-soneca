@@ -1,12 +1,13 @@
 # pinta o corpo e a cabeça (malhas reduzidas, com UV) com as imagens reais: 4 vistas do corpo + 5 grandes planos da cabeça.
 # Cada vista é uma câmara ortográfica com azimute conhecido; escala e centro ajustam-se pela silhueta.
-# uso: python pintar.py dec_prefixo pasta_imagens saida_prefixo [T] [juntas.json]
-import json, sys, time, numpy as np
+# uso: python pintar.py dec_prefixo pasta_imagens saida_prefixo [T]
+import json, os, sys, time, numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
 pref, pasta, saida = sys.argv[1:4]
 T = int(sys.argv[4]) if len(sys.argv) > 4 else 2048
+AXILA_R = float(os.environ.get('AXILA_R', '0'))   # alisamento das axilas (desligado: os remendos já têm cor uniforme)
 JUNTAS = json.load(open(sys.argv[5])) if len(sys.argv) > 5 else None   # opcional: juntas.json para limpar os braços
 partes = {k: dict(np.load(f'{pref}_{k}.npz')) for k in ('corpo', 'cabeca')}
 # malha toda (para a visibilidade e para as silhuetas)
@@ -102,7 +103,28 @@ def silhueta(v, co, Wd, Hd, red, zmin=None):
     return ndimage.binary_fill_holes(ndimage.binary_closing(s, iterations=2))
 
 
+def e_braco_f(P):
+    def dseg(X, a, b):
+        a, b = np.array(a), np.array(b); ab = b - a
+        t = np.clip(((X - a) @ ab) / (ab @ ab), 0, 1)
+        return np.linalg.norm(X - (a + t[:, None] * ab), axis=1)
+    J = JUNTAS
+    braco = np.full(len(P), np.inf); resto = np.full(len(P), np.inf)
+    for l in ('Left', 'Right'):
+        mao = (np.array(J[l + 'Indicador']) + np.array(J[l + 'Mindinho'])) / 2
+        for a_, b_ in ((J[l + 'Arm'], J[l + 'ForeArm']), (J[l + 'ForeArm'], J[l + 'Hand']), (J[l + 'Hand'], mao)):
+            braco = np.minimum(braco, dseg(P, a_, b_))
+        for a_, b_ in ((J[l + 'UpLeg'], J[l + 'Leg']), (J[l + 'Leg'], J[l + 'Foot'])):
+            resto = np.minimum(resto, dseg(P, a_, b_))
+    anca = (np.array(J['LeftUpLeg']) + np.array(J['RightUpLeg'])) / 2
+    pesc = (np.array(J['LeftArm']) + np.array(J['RightArm'])) / 2
+    resto = np.minimum(resto, dseg(P, anca, pesc) - 0.08)   # o tronco é largo
+    return braco < resto
+
+
 # ---------- ajustar as câmaras ----------
+# com as juntas, as vistas do corpo ajustam-se sem os braços (nas imagens geradas os braços nem sempre estão na mesma pose)
+co_sil = co_all[~e_braco_f(co_all)] if JUNTAS is not None else co_all
 t0 = time.time()
 cams = []
 K_CORPO = None   # as 4 vistas do corpo foram geradas com o mesmo enquadramento: a mesma escala
@@ -131,45 +153,49 @@ for nome, f, az, tipo in VISTAS:
         else:
             px = v.proj(co_all)[:, 0]; ut = (px.min() + px.max()) / 2
         return Vista(az + daz, k, meio - ut + dx, topo_px + k * ZTOPO + dy)
+    alvo = {'co': co_all, 'a': Mr}
     def score(x):
         v = cria(x)
-        s = silhueta(v, co_all, Wd, Hd, red, zmin)
-        a = Mr
+        s = silhueta(v, alvo['co'], Wd, Hd, red, zmin)
+        a = alvo['a']
         if zmin is not None:
             lim = int((v.cy - v.k * zmin) / red); a = a.copy(); a[max(lim, 0):] = False; s[max(lim, 0):] = False
         return (s & a).sum() / ((s | a).sum() + 1)
     if tipo == 'corpo' and K_CORPO is not None: k0 = K_CORPO
-    passos = [0.0 if (tipo == 'corpo' and K_CORPO is not None) else k0 * 0.04, Wd * 0.01, Hd * 0.01, 6.0 if az % 90 else (0.0 if tipo == 'corpo' else 3.0)]
+    # as imagens geradas por IA não têm todas exatamente o mesmo enquadramento: cada vista afina a sua escala
+    passos = [k0 * 0.015 if (tipo == 'corpo' and K_CORPO is not None) else k0 * 0.04, Wd * 0.01, Hd * 0.01, 6.0 if az % 90 else (0.0 if tipo == 'corpo' else 3.0)]
     sc, x = procura(score, [k0, 0.0, 0.0, 0.0], passos, voltas=4)
     v = cria(x)
+    if tipo == 'corpo' and JUNTAS is not None:
+        # braços da foto noutra pose? reajusta sem os braços, contra um alvo fixo (a silhueta da foto sem o que fica
+        # longe do tronco da malha), para não puxar para uma malha mais pequena
+        qa = np.round(v.proj(co_all[e_braco_f(co_all)])).astype(int)
+        dq = (qa[:, 0] >= 0) & (qa[:, 0] < Wd) & (qa[:, 1] >= 0) & (qa[:, 1] < Hd)
+        if ndimage.binary_erosion(M, iterations=3)[qa[dq, 1], qa[dq, 0]].mean() < 0.7:
+            alvo['co'] = co_sil
+            alvo['a'] = Mr & ndimage.binary_dilation(silhueta(v, co_sil, Wd, Hd, red), iterations=8)
+            sc, x = procura(score, x, [p_ * 0.5 for p_ in passos], voltas=4)
+            v = cria(x)
+            print(f'   {nome}: reajustada sem os braços')
     if tipo == 'corpo' and K_CORPO is None: K_CORPO = v.k
     print(f'{nome}: iou {sc:.3f} k {v.k:.0f} az {v.az:.1f}  ({time.time() - t0:.0f} s)', flush=True)
-    cams.append(dict(nome=nome, img=img, M=M, v=v, tipo=tipo))
+    braco_ok = 1.0
+    if tipo == 'corpo' and JUNTAS is not None:
+        qa = np.round(v.proj(co_all[e_braco_f(co_all)])).astype(int)
+        dentro_ = (qa[:, 0] >= 0) & (qa[:, 0] < Wd) & (qa[:, 1] >= 0) & (qa[:, 1] < Hd)
+        Me_ = ndimage.binary_erosion(M, iterations=3)
+        braco_ok = Me_[qa[dentro_, 1], qa[dentro_, 0]].mean()
+        print(f'   braços dentro da silhueta: {braco_ok:.2f}')
+    cams.append(dict(nome=nome, img=img, M=M, v=v, tipo=tipo, braco_ok=braco_ok))
     # verificação: silhueta da malha sobre a imagem
     chk = (img * 0.6).copy(); s = ndimage.zoom(silhueta(v, co_all, Wd, Hd, red, zmin), red, order=0)[:Hd, :Wd]
     chk[:s.shape[0], :s.shape[1]][s] = chk[:s.shape[0], :s.shape[1]][s] * 0.5 + np.array([0, 0.5, 0])
     Image.fromarray((np.clip(chk, 0, 1) * 255).astype(np.uint8)).resize((Wd // 3, Hd // 3)).save(f'{saida}_chk_{nome}.png')
 
 json.dump([{'nome': c['nome'], 'az': c['v'].az, 'k': c['v'].k, 'cx': c['v'].cx, 'cy': c['v'].cy} for c in cams], open(f'{saida}_cams.json', 'w'), indent=1)
+if os.environ.get('SO_CAMS'): sys.exit(0)
 
 # ---------- pintar cada parte ----------
-def e_braco_f(P):
-    def dseg(X, a, b):
-        a, b = np.array(a), np.array(b); ab = b - a
-        t = np.clip(((X - a) @ ab) / (ab @ ab), 0, 1)
-        return np.linalg.norm(X - (a + t[:, None] * ab), axis=1)
-    J = JUNTAS
-    braco = np.full(len(P), np.inf); resto = np.full(len(P), np.inf)
-    for l in ('Left', 'Right'):
-        mao = (np.array(J[l + 'Indicador']) + np.array(J[l + 'Mindinho'])) / 2
-        for a_, b_ in ((J[l + 'Arm'], J[l + 'ForeArm']), (J[l + 'ForeArm'], J[l + 'Hand']), (J[l + 'Hand'], mao)):
-            braco = np.minimum(braco, dseg(P, a_, b_))
-        for a_, b_ in ((J[l + 'UpLeg'], J[l + 'Leg']), (J[l + 'Leg'], J[l + 'Foot'])):
-            resto = np.minimum(resto, dseg(P, a_, b_))
-    anca = (np.array(J['LeftUpLeg']) + np.array(J['RightUpLeg'])) / 2
-    pesc = (np.array(J['LeftArm']) + np.array(J['RightArm'])) / 2
-    resto = np.minimum(resto, dseg(P, anca, pesc) - 0.08)   # o tronco é largo
-    return braco < resto
 
 
 vn_all = normais(co_all, tri_all)
@@ -219,18 +245,50 @@ for parte in ('corpo', 'cabeca'):
         else:
             peso = 0.3 if parte == 'cabeca' else 1.0
             peso_z = 1.0
-        w = vis * fac ** 3 * peso * peso_z
+        w = vis * fac ** 3 * peso * peso_z * (fac > 0.25)   # de raspão a imagem estica e faz riscas
         if c['braco'] is not None and parte == 'corpo':
+            if c['braco_ok'] < 0.7: w = w * np.where(e_braco_P, 0.02, 1.0)   # braços desta foto noutra pose
             fora = ~e_braco_P
             w = w * np.where(fora & c['braco'][np.clip(qi[:, 1], 0, Hd - 1), np.clip(qi[:, 0], 0, Wd - 1)], 0.01, 1.0)
         qc = np.clip(q, 0, [Wd - 1.001, Hd - 1.001]); fx, fy = np.floor(qc[:, 0]).astype(int), np.floor(qc[:, 1]).astype(int)
         ax_, ay_ = (qc[:, 0] - fx)[:, None], (qc[:, 1] - fy)[:, None]
         pad = c['pad']
         col = pad[fy, fx] * (1 - ax_) * (1 - ay_) + pad[fy, fx + 1] * ax_ * (1 - ay_) + pad[fy + 1, fx] * (1 - ax_) * ay_ + pad[fy + 1, fx + 1] * ax_ * ay_
-        w = w * (0.1 + 0.9 * c['borda'][fy, fx])
+        w = w * (0.01 + 0.99 * c['borda'][fy, fx])
         CS.append(col.astype(np.float32)); WS.append(w.astype(np.float32))
         print('   ', c['nome'], 'dentro %.2f vis %.2f fac>0 %.2f w>0 %.2f' % (dentro.mean(), vis.mean(), (fac > 0).mean(), (w > 0).mean()))
     CS = np.stack(CS, 1); WS = np.stack(WS, 1)
+    # pele ou calção: cada vista diz o que vê (pela cor), vota-se por texel (suavizado na malha) e só se misturam
+    # as amostras da classe vencedora. Pés, pernas abaixo do joelho, braços e peito são sempre pele.
+    pele_t = None
+    if JUNTAS is not None and parte == 'corpo':
+        J = JUNTAS
+        e_pele = lambda C: (C[..., 0] / (C[..., 2] + 0.03) > 1.18) & (C[..., 0] > 0.2)
+        pele_s = e_pele(CS)
+        Wn = WS ** 2   # peso absoluto: vistas fracas (de raspão, tapadas) quase não votam
+        Wn = Wn / np.percentile(Wn.max(1)[Wn.max(1) > 0], 50)
+        nvx = len(co); num = np.zeros(nvx); den = np.zeros(nvx)
+        sw = (Wn * pele_s).sum(1); wt = Wn.sum(1)
+        for k in range(3):
+            np.add.at(num, tri[tt, k], sw * bb[:, k]); np.add.at(den, tri[tt, k], wt * bb[:, k])
+        import scipy.sparse as sp
+        I_ = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2]]); J_ = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0]])
+        A_ = sp.csr_matrix((np.ones(2 * len(I_)), (np.r_[I_, J_], np.r_[J_, I_])), shape=(nvx, nvx)); A_.data[:] = 1
+        An_ = sp.diags(1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1)) @ A_
+        # o voto espalha-se pela malha com o peso: onde a evidência é fraca manda a vizinhança
+        for _ in range(40):
+            num = 0.5 * num + 0.5 * (An_ @ num); den = 0.5 * den + 0.5 * (An_ @ den)
+        sv = np.where(den > 1e-9, num / np.maximum(den, 1e-9), 0.5)
+        S_t = (sv[tri[tt]] * bb).sum(1)
+        joelho = (J['LeftLeg'][2] + J['RightLeg'][2]) / 2
+        anca = (J['LeftUpLeg'][2] + J['RightUpLeg'][2]) / 2; ombro = (J['LeftArm'][2] + J['RightArm'][2]) / 2
+        peito = anca + 0.45 * (ombro - anca)
+        forca = e_braco_P | (P[:, 2] < joelho) | (P[:, 2] > peito)
+        pele_t = (S_t > 0.5) | forca
+        lum_s = CS @ np.array([0.3, 0.59, 0.11], np.float32)
+        ref_p = np.median(lum_s[pele_s & (WS > 0)])
+        WS = WS * (pele_s == pele_t[:, None]) * ~(pele_t[:, None] & (lum_s < 0.5 * ref_p))
+        print('   pele: %.1f%% dos texels, %.1f%% forçados; amostras rejeitadas %.1f%%' % (100 * pele_t.mean(), 100 * forca.mean(), 100 * (1 - (WS > 0).sum() / max((Wn > 0).sum(), 1))))
     # nivelamento entre vistas: cada vista leva um campo de correção de cor suave para concordar com as outras
     import scipy.sparse as sp
     nv_ = len(co)
@@ -270,9 +328,18 @@ for parte in ('corpo', 'cabeca'):
         e_braco = e_braco_f(P)
         lum = col @ np.array([0.3, 0.59, 0.11], np.float32)
         ref = np.median(lum[e_braco & ok & (wsum > np.percentile(wsum[ok], 50))])
-        escuro = e_braco & (lum < 0.62 * ref)
+        escuro = e_braco & (lum < float(os.environ.get('BRACO_ESCURO', '0')) * ref)   # (a votação pele/calção já trata disto)
         print('   braço: texels %d, escuros apagados %d (ref %.2f)' % (e_braco.sum(), (escuro & ok).sum(), ref))
         ok = ok & ~escuro
+    # axilas: em repouso a dobra é minúscula e, com o braço no ar, estica muito; qualquer pormenor vira riscas.
+    # Perto da axila fica só o tom médio da pele à volta (cor muito suavizada pela malha).
+    axila_m = None
+    if JUNTAS is not None and parte == 'corpo':
+        mx = np.zeros(len(P))
+        for l, sg in (('Left', 1), ('Right', -1)):
+            A = np.array(J[l + 'Arm']) + np.array([-sg * 0.02, 0, -0.06])
+            mx = np.maximum(mx, np.clip((AXILA_R - np.linalg.norm(P - A, axis=1)) / 0.03, 0, 1))
+        axila_m = mx
     # o que nenhuma imagem vê: cor difundida pela malha
     _, solda = np.unique(np.round(co, 6), axis=0, return_inverse=True); solda = solda.ravel()
     tri = solda[tri]; nv = solda.max() + 1
@@ -285,10 +352,46 @@ for parte in ('corpo', 'cabeca'):
     J_ = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0], tri[:, 0], tri[:, 1], tri[:, 2]])
     A = sp.csr_matrix((np.ones(len(I_)), (I_, J_)), shape=(nv, nv)); A.data[:] = 1
     An = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
-    for _ in range(300):
-        nov = An @ vc
-        vc[~temv] = nov[~temv]
-    col[~ok] = (vc[tri[tt[~ok]]] * bb[~ok, :, None]).sum(1)
+    if pele_t is None:
+        for _ in range(300):
+            nov = An @ vc
+            vc[~temv] = nov[~temv]
+        col[~ok] = (vc[tri[tt[~ok]]] * bb[~ok, :, None]).sum(1)
+    else:
+        # cada classe preenche-se só com cor da mesma classe
+        cls = np.zeros(nv); cw = np.zeros(nv)
+        for k in range(3):
+            np.add.at(cls, tri[tt, k], pele_t * bb[:, k]); np.add.at(cw, tri[tt, k], bb[:, k])
+        pele_v = cls / np.maximum(cw, 1e-9) > 0.5
+        for classe in (True, False):
+            vcc = vc.copy(); conhecido = temv & (pele_v == classe)
+            if not conhecido.any(): continue
+            vcc[~conhecido] = vcc[conhecido].mean(0)
+            for _ in range(400):
+                nov = An @ vcc
+                vcc[~conhecido] = nov[~conhecido]
+            alvo = ~ok & (pele_t == classe)
+            col[alvo] = (vcc[tri[tt[alvo]]] * bb[alvo, :, None]).sum(1)
+    if pele_t is not None:
+        # transição suave entre o que as fotos veem e o que foi preenchido (sem degraus serrilhados)
+        sv_ = np.zeros(nv); sw_ = np.zeros(nv); vs_ = np.zeros((nv, 3))
+        for k in range(3):
+            np.add.at(sv_, tri[tt, k], ok * bb[:, k]); np.add.at(sw_, tri[tt, k], bb[:, k])
+            np.add.at(vs_, tri[tt, k], col * bb[:, k:k + 1])
+        sv_ /= np.maximum(sw_, 1e-9); vs_ /= np.maximum(sw_, 1e-9)[:, None]
+        for _ in range(6): sv_ = An @ sv_
+        for _ in range(25): vs_ = An @ vs_
+        a_ = np.clip(((sv_[tri[tt]] * bb).sum(1) - 0.25) / 0.6, 0, 1)[:, None]
+        col = col * a_ + (vs_[tri[tt]] * bb[..., None]).sum(1) * (1 - a_)
+    if axila_m is not None and (axila_m > 0).any():
+        vs = np.zeros((nv, 3)); vw2 = np.zeros(nv)
+        for k in range(3):
+            np.add.at(vs, tri[tt, k], col * bb[:, k:k + 1]); np.add.at(vw2, tri[tt, k], bb[:, k])
+        vs /= np.maximum(vw2, 1e-9)[:, None]
+        for _ in range(150): vs = An @ vs
+        liso = (vs[tri[tt]] * bb[..., None]).sum(1)
+        col = col * (1 - axila_m[:, None]) + liso * axila_m[:, None]
+        print('   axilas alisadas: %d texels' % (axila_m > 0).sum())
     tex = np.zeros((T, T, 3), np.float32); tex[cobre] = col
     idx = ndimage.distance_transform_edt(~cobre, return_distances=False, return_indices=True)
     tex = tex[idx[0], idx[1]]
