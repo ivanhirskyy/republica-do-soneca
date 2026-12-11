@@ -396,6 +396,90 @@ function ArmarioDiagonal({ p0, p1, p2, p3 }: { p0: [number, number]; p1: [number
   )
 }
 
+/** mesa da cozinha meia oval encostada à parede, com o pano de croché amarelo e três bancos por baixo */
+function MesaCozinha() {
+  const croche = useMemo(
+    () =>
+      textura(
+        256,
+        (c, n) => {
+          c.fillStyle = '#d6a01c'
+          c.fillRect(0, 0, n, n)
+          c.fillStyle = 'rgba(70,40,10,0.55)'
+          for (let y = 3; y < n; y += 8) for (let x = (y / 8) % 2 ? 7 : 3; x < n; x += 8) c.fillRect(x, y, 3, 3)
+          const q = n / 2
+          for (let i = 0; i < 2; i++)
+            for (let j = 0; j < 2; j++) {
+              if ((i + j) % 2) continue
+              const x = i * q + q * 0.18
+              const y = j * q + q * 0.18
+              c.fillStyle = '#f4efe2'
+              c.fillRect(x, y, q * 0.64, q * 0.64)
+              c.strokeStyle = 'rgba(180,170,150,0.6)'
+              c.beginPath()
+              c.moveTo(x, y)
+              c.lineTo(x + q * 0.64, y + q * 0.64)
+              c.moveTo(x + q * 0.64, y)
+              c.lineTo(x, y + q * 0.64)
+              c.stroke()
+              c.fillStyle = (i + j * 2) % 3 ? '#e57aa0' : '#4d9fd6'
+              c.fillRect(x + q * 0.25, y + q * 0.25, q * 0.14, q * 0.14)
+            }
+        },
+        4,
+      ),
+    [],
+  )
+  const [pano, aba] = useMemo(() => {
+    // a aba é meia volta à mesa com 27 cm de altura: os quadrados repetem-se ao longo dela sem esticar
+    const t = croche.clone()
+    t.repeat.set(9, 1.2)
+    t.needsUpdate = true
+    return [croche, t].map((m) => new THREE.MeshStandardMaterial({ map: m, roughness: 1, side: THREE.DoubleSide }))
+  }, [croche])
+  const madeira = mat('#3b2416', 0.5)
+  const [cx, cz, a, b] = [0.11, 2.8, 0.6, 0.66]
+  const bancos = [-0.9, 0, 0.9].map((t) => [cx + Math.cos(t) * (a - 0.05), cz + Math.sin(t) * (b - 0.02)])
+  return (
+    <group>
+      {/* tampo e pano (com a aba a cair à volta) */}
+      <mesh position={[cx, 0.74, cz]} scale={[a, 1, b]} material={madeira} castShadow>
+        <cylinderGeometry args={[1, 1, 0.03, 40, 1, false, 0, Math.PI]} />
+      </mesh>
+      <mesh position={[cx, 0.761, cz]} scale={[a + 0.02, 1, b + 0.02]} material={pano} castShadow receiveShadow>
+        <cylinderGeometry args={[1, 1, 0.012, 40, 1, false, 0, Math.PI]} />
+      </mesh>
+      <mesh position={[cx, 0.625, cz]} scale={[a + 0.03, 1, b + 0.03]} material={aba} castShadow>
+        <cylinderGeometry args={[1, 1.04, 0.27, 40, 1, true, 0, Math.PI]} />
+      </mesh>
+      {/* pernas finas de madeira escura com ponteira */}
+      {[-0.45, 0.45].map((dz) => (
+        <group key={dz} position={[cx + 0.42, 0, cz + dz]}>
+          <mesh position={[0, 0.3, 0]} rotation-x={dz * 0.12} material={madeira}>
+            <cylinderGeometry args={[0.022, 0.014, 0.6, 10]} />
+          </mesh>
+          <mesh position={[0, 0.015, dz * -0.07]} material={mat('#c9a24a', 0.3, { metalness: 0.8 })}>
+            <cylinderGeometry args={[0.015, 0.015, 0.03, 10]} />
+          </mesh>
+        </group>
+      ))}
+      {/* três bancos redondos encostados por baixo do pano */}
+      {bancos.map(([x, z]) => (
+        <group key={z} position={[x, 0, z]}>
+          <mesh position={[0, 0.445, 0]} material={mat('#6b4426', 0.6)} castShadow>
+            <cylinderGeometry args={[0.16, 0.16, 0.035, 20]} />
+          </mesh>
+          {[0, 2.1, 4.2].map((t) => (
+            <mesh key={t} position={[Math.cos(t) * 0.1, 0.21, Math.sin(t) * 0.1]} rotation={[Math.sin(t) * 0.12, 0, -Math.cos(t) * 0.12]} material={madeira}>
+              <cylinderGeometry args={[0.014, 0.016, 0.44, 8]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
 /** cozinha (foto): bancada em L com armários cor de mel e puxadores compridos, tampo de granito escuro,
  *  máquina de lavar debaixo da bancada, armários de cima com duas portas de vidro fosco */
 function Cozinha() {
@@ -969,6 +1053,7 @@ export function Mobilia() {
       <Sala />
       <Garagem />
       <Cozinha />
+      <MesaCozinha />
       <Rodapes />
     </>
   )
@@ -989,6 +1074,7 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [2.84, 2.74, 3.44, 3.94], // frigorífico e armário alto
   [2.84, 3.94, 3.44, 4.25], // balcão de 30 cm
   [0.08, 0.81, 1.8, 1.42], // placa, coluna do forno e armário de vidro
+  [0.11, 2.1, 0.8, 3.5], // mesa da cozinha e bancos
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15], // sofá da garagem
