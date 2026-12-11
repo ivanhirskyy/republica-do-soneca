@@ -666,42 +666,100 @@ function Nicho() {
   }, [])
   const X = 10.09
   const E = 10.39 - X
-  const [z0, z1, y0, y1] = [1.55, 2.85, 1.0, 2.05]
+  const [z0, z1, y1] = [1.55, 2.85, 2.05]
   const livros = ['#1f2a44', '#2f6f9e', '#3b8fc7', '#4aa0d8', '#d9532b', '#c23b22', '#e0662f']
   const preto = mat('#151517', 0.5)
+  const rodape = mat('#6b4421', 0.55)
+  const madeira = mat('#b9824a', 0.45, { clearcoat: 0.5 })
+  const escura = mat('#3b2414', 0.5)
+  const prato = mat('#f1efe8', 0.35)
   return (
     <group>
-      <B p={[X, 0, 0.81]} s={[E, y0, 4.84 - 0.81]} m={reboco} />
+      {/* parede engrossada à volta do nicho, que vai do chão até 2,05 m */}
       <B p={[X, y1, 0.81]} s={[E, PE_DIREITO - y1, 4.84 - 0.81]} m={reboco} />
-      <B p={[X, y0, 0.81]} s={[E, y1 - y0, z0 - 0.81]} m={reboco} />
-      <B p={[X, y0, z1]} s={[E, y1 - y0, 4.84 - z1]} m={reboco} />
-      <B p={[X, 1.5, z0]} s={[E, 0.03, z1 - z0]} m={reboco} />
-      <B p={[X - 0.015, 0, 0.81]} s={[0.015, 0.08, 4.84 - 0.81]} m={mat('#6b4421', 0.55)} />
+      <B p={[X, 0, 0.81]} s={[E, y1, z0 - 0.81]} m={reboco} />
+      <B p={[X, 0, z1]} s={[E, y1, 4.84 - z1]} m={reboco} />
+      {/* prateleiras: chão, 0,5, 1,0 e 1,5 m */}
+      <B p={[X, 0, z0]} s={[E, 0.05, z1 - z0]} m={reboco} />
+      {[0.47, 0.97, 1.47].map((y) => (
+        <B key={y} p={[X, y, z0]} s={[E, 0.03, z1 - z0]} m={reboco} />
+      ))}
+      <B p={[X - 0.015, 0, 0.81]} s={[0.015, 0.08, z0 - 0.81]} m={rodape} />
+      <B p={[X - 0.015, 0, z1]} s={[0.015, 0.08, 4.84 - z1]} m={rodape} />
       {/* prateleira de cima: livros, consola e comando */}
       {livros.map((c, i) => (
-        <B key={c} p={[10.15, 1.53, z0 + 0.06 + i * 0.035]} s={[0.2, 0.24 - (i % 3) * 0.02, 0.032]} m={mat(c, 0.7)} />
+        <B key={c} p={[10.15, 1.5, z0 + 0.06 + i * 0.035]} s={[0.2, 0.24 - (i % 3) * 0.02, 0.032]} m={mat(c, 0.7)} />
       ))}
-      <B p={[10.14, 1.53, 2.55]} s={[0.22, 0.06, 0.25]} m={mat('#d8d8d4', 0.5)} />
-      <B p={[10.12, 1.53, 2.25]} s={[0.16, 0.03, 0.3]} m={preto} />
-      <B p={[10.2, 1.53, 2.12]} s={[0.1, 0.04, 0.08]} m={mat('#2a8a4a', 0.5)} />
-      {/* prateleira de baixo: monitor, garrafas, jarro com sumo, copo e o skate encostado */}
-      <B p={[10.25, 1.0, 2.08]} s={[0.1, 0.012, 0.16]} m={preto} />
-      <B p={[10.29, 1.012, 2.14]} s={[0.025, 0.06, 0.04]} m={preto} />
-      <B p={[10.27, 1.06, 1.92]} s={[0.03, 0.3, 0.48]} m={preto} />
-      <B p={[10.268, 1.07, 1.935]} s={[0.002, 0.27, 0.45]} m={mat('#0d0f14', 0.1, { clearcoat: 1 })} />
+      <B p={[10.14, 1.5, 2.55]} s={[0.22, 0.06, 0.25]} m={mat('#d8d8d4', 0.5)} />
+      <B p={[10.12, 1.5, 2.25]} s={[0.16, 0.03, 0.3]} m={preto} />
+      <B p={[10.2, 1.5, 2.12]} s={[0.1, 0.04, 0.08]} m={mat('#2a8a4a', 0.5)} />
+      {/* a 1 m: garrafas, jarro com sumo, copo e o skate deitado */}
       <mesh position={[10.2, 1.15, 1.65]} material={mat('#5a1a14', 0.2, { transparent: true, opacity: 0.85 })}>
         <cylinderGeometry args={[0.04, 0.045, 0.3, 12]} />
       </mesh>
       <mesh position={[10.22, 1.1, 1.77]} material={mat('#c8243a', 0.15, { transparent: true, opacity: 0.75 })}>
         <cylinderGeometry args={[0.065, 0.06, 0.2, 16]} />
       </mesh>
-      <mesh position={[10.2, 1.06, 2.36]} material={mat('#e3b23c', 0.1, { transparent: true, opacity: 0.8 })}>
+      <mesh position={[10.2, 1.06, 1.9]} material={mat('#e3b23c', 0.1, { transparent: true, opacity: 0.8 })}>
         <cylinderGeometry args={[0.03, 0.028, 0.12, 12]} />
       </mesh>
-      <mesh position={[10.32, 1.17, 2.48]} rotation={[0.12, 0, 0]} material={preto}>
-        <boxGeometry args={[0.015, 0.33, 0.2]} />
-      </mesh>
-      <B p={[10.15, 1.0, 2.7]} s={[0.14, 0.2, 0.1]} m={mat('#24262e', 0.6)} />
+      <group position={[10.22, 1.0, 2.43]}>
+        <mesh position={[0, 0.075, 0]} material={preto} castShadow>
+          <boxGeometry args={[0.2, 0.014, 0.78]} />
+        </mesh>
+        {[-0.38, 0.38].map((z) => (
+          <mesh key={z} position={[0, 0.082, z]} rotation-x={z > 0 ? -0.25 : 0.25} material={preto}>
+            <boxGeometry args={[0.2, 0.014, 0.06]} />
+          </mesh>
+        ))}
+        {[-0.26, 0.26].map((z) => (
+          <group key={z}>
+            <B p={[-0.07, 0.045, z - 0.015]} s={[0.14, 0.02, 0.03]} m={mat('#9a9ea2', 0.3, { metalness: 0.7 })} />
+            {[-0.075, 0.075].map((x) => (
+              <mesh key={x} position={[x, 0.027, z]} rotation-z={Math.PI / 2} material={mat('#e9e2c8', 0.6)}>
+                <cylinderGeometry args={[0.027, 0.027, 0.03, 14]} />
+              </mesh>
+            ))}
+          </group>
+        ))}
+      </group>
+      {/* a 0,5 m: a viola deitada, braço para o lado da sala */}
+      <group position={[10.21, 0.5, 0]}>
+        <mesh position={[0, 0.05, 1.83]} material={madeira} castShadow>
+          <cylinderGeometry args={[0.18, 0.18, 0.09, 28]} />
+        </mesh>
+        <mesh position={[0, 0.05, 2.09]} material={madeira} castShadow>
+          <cylinderGeometry args={[0.14, 0.14, 0.09, 28]} />
+        </mesh>
+        <mesh position={[0, 0.096, 1.93]} material={escura}>
+          <cylinderGeometry args={[0.045, 0.045, 0.004, 20]} />
+        </mesh>
+        <B p={[-0.07, 0.095, 1.74]} s={[0.14, 0.008, 0.03]} m={escura} />
+        <B p={[-0.025, 0.07, 2.2]} s={[0.05, 0.03, 0.44]} m={escura} />
+        <B p={[-0.035, 0.07, 2.64]} s={[0.07, 0.025, 0.16]} m={escura} />
+      </group>
+      {/* no chão do nicho: pilha de pratos sujos com restos e um garfo */}
+      <group position={[10.23, 0.05, 1.8]}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <mesh key={i} position={[(i % 2) * 0.01, 0.01 + i * 0.022, (i % 3) * 0.008]} material={prato} castShadow>
+            <cylinderGeometry args={[0.12, 0.1, 0.018, 24]} />
+          </mesh>
+        ))}
+        {[
+          [0.03, 0.02, '#a0521d'],
+          [-0.04, -0.03, '#d9a441'],
+          [0.0, 0.05, '#7a3b16'],
+          [-0.02, 0.04, '#c96a2a'],
+        ].map(([x, z, c]) => (
+          <mesh key={c as string} position={[x as number, 0.175, z as number]} scale={[1, 0.4, 1]} material={mat(c as string, 0.8)}>
+            <sphereGeometry args={[0.03, 8, 6]} />
+          </mesh>
+        ))}
+        <B p={[-0.08, 0.17, -0.01]} s={[0.17, 0.006, 0.015]} m={mat('#b8bcc0', 0.3, { metalness: 0.8 })} />
+        <mesh position={[0.02, 0.06, 0.27]} material={prato}>
+          <cylinderGeometry args={[0.1, 0.085, 0.09, 20]} />
+        </mesh>
+      </group>
     </group>
   )
 }
@@ -738,7 +796,7 @@ function QuartoSoneca() {
         <B p={[9.34, 0.1, 1.22]} s={[0.66, 1.8, 0.01]} m={vidro} />
         <B p={[9.65, 0.1, 1.215]} s={[0.03, 1.8, 0.02]} m={caixilho} />
       </group>
-      {/* prateleiras embutidas na parede do pátio: um nicho rebocado por cima da cama, com duas prateleiras */}
+      {/* prateleiras embutidas na parede do pátio: nicho rebocado do chão até 2 m, com quatro prateleiras */}
       <Nicho />
       {/* secretária com estante por cima (madeira clara), junto à porta: torre do PC à esquerda, teclado RGB */}
       <Secretaria />
