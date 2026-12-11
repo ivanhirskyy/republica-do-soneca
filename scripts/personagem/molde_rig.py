@@ -45,6 +45,31 @@ for l in ('Left', 'Right'):
     # o osso da mão aponta para o nó do médio
     NT[i_h] = NH[nomes.index(l + 'HandMiddle1')]
 
+# mãos mais finas: o molde vem de um corpo gordo e as mãos eram almofadas (dedos de salsicha, palma inchada). Cada
+# falange encolhe à volta do seu osso; a palma achata-se na direção da normal, mais junto aos nós que no pulso.
+DEDO_F = float(os.environ.get('DEDO_F', '0.8')); PALMA_F = float(os.environ.get('PALMA_F', '0.78'))
+co_m = co_m.copy()
+desl = np.zeros_like(co_m)
+for l in ('Left', 'Right'):
+    for f in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky'):
+        for k in (1, 2, 3):
+            i = nomes.index(l + 'Hand' + f + str(k)); w = Wn[:, i]; s_ = w > 1e-3
+            a_, b_ = NH[i], NT[i]; ab = b_ - a_
+            t = np.clip(((co_m[s_] - a_) @ ab) / (ab @ ab), 0, 1)
+            eixo = a_ + t[:, None] * ab
+            desl[s_] += w[s_, None] * (eixo - co_m[s_]) * (1 - DEDO_F)
+    ih = nomes.index(l + 'Hand'); pulso = NH[ih]
+    nos = [NH[nomes.index(l + 'Hand' + f + '1')] for f in ('Index', 'Middle', 'Ring', 'Pinky')]
+    fd = np.mean(nos, 0) - pulso; Lp = np.linalg.norm(fd); fd /= Lp
+    lat = nos[0] - nos[3]; nrm = np.cross(fd, lat); nrm /= np.linalg.norm(nrm)
+    w = Wn[:, ih]; s_ = w > 1e-3
+    t = np.clip(((co_m[s_] - pulso) @ fd) / Lp, 0, 1)
+    rampa_ = np.clip(t / 0.6, 0, 1)                        # no pulso não mexe (o antebraço continua igual)
+    h = (co_m[s_] - pulso) @ nrm
+    desl[s_] += (w[s_] * rampa_ * h * (PALMA_F - 1))[:, None] * nrm
+co_m = co_m + desl
+print('mãos afinadas: dedos x%.2f, palma x%.2f' % (DEDO_F, PALMA_F))
+
 # cabeça gerada em metros (soldada, normais para fora); o corpo gerado sai
 cab = bpy.data.objects['cabeca']
 cab.data.transform(Matrix.Translation((0, 0, -base * S)) @ Matrix.Scale(S, 4))
@@ -70,7 +95,7 @@ for o in (arm, corpo):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for o in [x for x in bpy.data.objects if x.type == 'EMPTY']: bpy.data.objects.remove(o, do_unlink=True)
 # forma nova do molde
-co = mol['co']
+co = co_m
 corpo.data.vertices.foreach_set('co', co.astype(np.float32).ravel()); corpo.data.update()
 # ossos nas juntas novas
 bpy.context.view_layer.objects.active = arm
