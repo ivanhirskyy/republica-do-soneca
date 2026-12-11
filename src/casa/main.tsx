@@ -8,6 +8,7 @@ import { Casa, useCasa } from './Casa'
 import { Jogador, type Toque } from './Jogador'
 import { COLISOES_MOVEIS, Mobilia } from './Mobilia'
 import { COLISOES_PATIO, Patio } from './Patio'
+import { PortaEntrada, Rua } from './Entrada'
 import { colisoes } from './paredes'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
@@ -48,6 +49,8 @@ function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDi
       <Casa casa={casa} />
       <Mobilia />
       <Patio />
+      <PortaEntrada />
+      <Rua />
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
   )

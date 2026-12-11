@@ -3,6 +3,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { chao } from './rua'
 
 const OLHOS = 1.62
 const RAIO = 0.22
@@ -35,6 +36,7 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
   const ang = useRef({ yaw: inicio[2], pitch: inicio[3] ?? 0 })
   const pos = useRef(new THREE.Vector2(inicio[0], inicio[1]))
   const ultimo = useRef('')
+  const alt = useRef(chao(inicio[0], inicio[1]))
 
   useEffect(() => {
     const el = gl.domElement
@@ -92,7 +94,9 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     // passo: um balanço leve ao andar
     const andar = Math.min(1, Math.hypot(dx, dz) / (VEL * dt + 1e-6))
     const bal = Math.sin(performance.now() / 160) * 0.018 * andar
-    camera.position.set(p.x, OLHOS + bal, p.y)
+    // degraus e rampa lá fora: os olhos acompanham o chão com um pouco de suavidade
+    alt.current += (chao(p.x, p.y) - alt.current) * Math.min(1, dt * 10)
+    camera.position.set(p.x, OLHOS + alt.current + bal, p.y)
     eu.current.set(ang.current.pitch, yaw, 0)
     camera.quaternion.setFromEuler(eu.current)
     const chave = `${p.x.toFixed(1)},${p.y.toFixed(1)}`

@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { ABERTURAS, DIVISOES, altura } from './planta'
 import { gerarParedes, type Caixa } from './paredes'
+import { FACE } from './rua'
 import { METROS, repetida, texturas } from './texturas'
 
 const LAJE = 0.18
@@ -64,8 +65,9 @@ export function Casa({ casa }: { casa: ReturnType<typeof useCasa> }) {
   return (
     <group>
       {/* terreno */}
-      <mesh rotation-x={-Math.PI / 2} position={[8, -0.01, 5]} receiveShadow material={relva}>
-        <planeGeometry args={[60, 60]} />
+      {/* só até à fachada: à frente o passeio está mais abaixo (Rua) */}
+      <mesh rotation-x={-Math.PI / 2} position={[8, -0.01, (-25 + FACE) / 2]} receiveShadow material={relva}>
+        <planeGeometry args={[60, FACE + 25]} />
       </mesh>
       {pisos.map((p) => (
         <group key={p.k}>
