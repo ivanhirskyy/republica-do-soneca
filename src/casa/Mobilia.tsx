@@ -461,35 +461,40 @@ function Cozinha() {
       {/* máquina de café */}
       <B p={[2.95, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
       {/* parede do corredor, do pátio para a sala: porta, armário estreito de vidro na diagonal, frigorífico cinzento
-          embutido (nicho e armário por cima), armário alto e prateleiras abertas de canto redondo antes da bancada */}
-      <ArmarioDiagonal p0={[3.44, 2.2]} p1={[3.44, 1.8]} p2={[3.19, 1.8]} p3={[2.84, 2.2]} />
-      <B p={[2.84, 1.76, 2.2]} s={[0.6, 0.41, 0.7]} m={mel} />
-      <B p={[2.835, 1.78, 2.23]} s={[0.006, 0.2, 0.64]} m={mat('#2b2018', 0.9)} />
-      <mesh position={[3.0, 1.86, 2.5]} material={inox}>
+          embutido (nicho e armário por cima), armário alto, e o balcão que continua 30 cm (com prateleiras abertas
+          por baixo) antes de fazer a curva para a bancada da parede da sala */}
+      <ArmarioDiagonal p0={[3.44, 2.74]} p1={[3.44, 2.34]} p2={[3.19, 2.34]} p3={[2.84, 2.74]} />
+      <B p={[2.84, 1.76, 2.74]} s={[0.6, 0.41, 0.7]} m={mel} />
+      <B p={[2.835, 1.78, 2.77]} s={[0.006, 0.2, 0.64]} m={mat('#2b2018', 0.9)} />
+      <mesh position={[3.0, 1.86, 3.04]} material={inox}>
         <cylinderGeometry args={[0.07, 0.08, 0.16, 14]} />
       </mesh>
-      <B p={[2.835, 1.99, 2.21]} s={[0.006, 0.006, 0.68]} m={rodaPe} />
-      <B p={[2.86, 0.02, 2.21]} s={[0.58, 1.74, 0.68]} m={mat('#a9acae', 0.35, { metalness: 0.35 })} />
-      <B p={[2.855, 1.05, 2.22]} s={[0.006, 0.006, 0.66]} m={mat('#6d7072', 0.5)} />
-      <B p={[2.835, 0.55, 2.8]} s={[0.025, 0.4, 0.025]} m={inox} />
-      <B p={[2.835, 1.15, 2.8]} s={[0.025, 0.4, 0.025]} m={inox} />
-      <B p={[2.84, 0, 2.9]} s={[0.6, 2.17, 0.5]} m={mel} />
-      <B p={[2.835, 1.45, 2.91]} s={[0.006, 0.008, 0.48]} m={rodaPe} />
-      <B p={[2.82, 0.85, 2.95]} s={[0.02, 0.4, 0.018]} m={inox} />
-      <B p={[2.82, 1.55, 2.95]} s={[0.02, 0.3, 0.018]} m={inox} />
-      {[0.02, 0.45, 0.88, 1.3, 1.72, 2.12].map((y) => (
-        <mesh key={y} position={[3.44, y + 0.0125, 3.4]} material={mel} castShadow>
-          <cylinderGeometry args={[0.6, 0.6, 0.025, 20, 1, false, -Math.PI / 2, Math.PI / 2]} />
+      <B p={[2.835, 1.99, 2.75]} s={[0.006, 0.006, 0.68]} m={rodaPe} />
+      <B p={[2.86, 0.02, 2.75]} s={[0.58, 1.74, 0.68]} m={mat('#a9acae', 0.35, { metalness: 0.35 })} />
+      <B p={[2.855, 1.05, 2.76]} s={[0.006, 0.006, 0.66]} m={mat('#6d7072', 0.5)} />
+      <B p={[2.835, 0.55, 3.34]} s={[0.025, 0.4, 0.025]} m={inox} />
+      <B p={[2.835, 1.15, 3.34]} s={[0.025, 0.4, 0.025]} m={inox} />
+      <B p={[2.84, 0, 3.44]} s={[0.6, 2.17, 0.5]} m={mel} />
+      <B p={[2.835, 1.45, 3.45]} s={[0.006, 0.008, 0.48]} m={rodaPe} />
+      <B p={[2.82, 0.85, 3.49]} s={[0.02, 0.4, 0.018]} m={inox} />
+      <B p={[2.82, 1.55, 3.49]} s={[0.02, 0.3, 0.018]} m={inox} />
+      {/* os 30 cm de balcão com prateleiras abertas por baixo */}
+      <B p={[2.86, 0, 3.94]} s={[0.58, 0.86, 0.02]} m={mel} />
+      <B p={[2.86, 0, 3.96]} s={[0.02, 0.86, 0.29]} m={mel} />
+      {[0, 0.3, 0.58].map((y) => (
+        <B key={y} p={[2.86, y, 3.94]} s={[0.58, 0.025, 0.31]} m={mel} />
+      ))}
+      <B p={[2.8, 0.86, 3.92]} s={[0.64, 0.04, 0.33]} m={granito} />
+      {[3.0, 3.18].map((x) => (
+        <mesh key={x} position={[x, 0.36, 4.1]} material={mat('#f2f2ee', 0.4)}>
+          <cylinderGeometry args={[0.045, 0.036, 0.07, 14]} />
         </mesh>
       ))}
-      <mesh position={[3.12, 0.505, 3.5]} material={mat('#f2f2ee', 0.4)}>
-        <cylinderGeometry args={[0.05, 0.04, 0.08, 14]} />
+      <mesh position={[3.1, 0.62, 4.08]} material={mat('#f2f2ee', 0.4)}>
+        <cylinderGeometry args={[0.07, 0.06, 0.02, 18]} />
       </mesh>
-      <mesh position={[3.25, 0.505, 3.62]} material={mat('#f2f2ee', 0.4)}>
-        <cylinderGeometry args={[0.05, 0.04, 0.08, 14]} />
-      </mesh>
-      <mesh position={[3.2, 1.38, 3.5]} material={mat('#3a2a1e', 0.3, { transparent: true, opacity: 0.85 })}>
-        <cylinderGeometry args={[0.05, 0.05, 0.13, 14]} />
+      <mesh position={[3.15, 0.95, 4.08]} material={mat('#3a2a1e', 0.3, { transparent: true, opacity: 0.85 })}>
+        <cylinderGeometry args={[0.05, 0.05, 0.14, 14]} />
       </mesh>
       {/* armários de cima (parede da sala): duas portas, duas de vidro fosco ao meio, duas portas */}
       <B p={[0.11, 1.45, 4.51]} s={[3.0, 0.72, 0.33]} m={mel} />
@@ -980,9 +985,9 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [5.9, 6.1, 6.36, 8.3], // móvel da TV e estante
   [1.97, 4.97, 2.97, 5.97], // cadeirão
   [0.11, 4.2, 3.44, 4.84], // bancada da cozinha
-  [3.0, 1.8, 3.44, 2.2], // armário de vidro na diagonal
-  [2.84, 2.2, 3.44, 3.4], // frigorífico e armário alto
-  [3.0, 3.4, 3.44, 3.85], // prateleiras de canto
+  [3.0, 2.34, 3.44, 2.74], // armário de vidro na diagonal
+  [2.84, 2.74, 3.44, 3.94], // frigorífico e armário alto
+  [2.84, 3.94, 3.44, 4.25], // balcão de 30 cm
   [0.08, 0.81, 1.8, 1.42], // placa, coluna do forno e armário de vidro
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
