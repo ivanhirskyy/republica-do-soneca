@@ -412,7 +412,7 @@ function tricoTextura(bump: boolean) {
 
 /** mesa da cozinha oval, ao comprido junto à parede vazia, com o pano de tricô amarelo e três bancos por baixo */
 function MesaCozinha() {
-  const [cx, cz, a, b] = [0.6, 2.8, 0.46, 0.78]
+  const [cx, cz, a, b] = [0.665, 2.8, 0.52, 0.78]
   const T = 0.3 // um padrão (dois quadrados brancos) a cada 30 cm
   const { pano, aba, borda } = useMemo(() => {
     const [cor, relevo] = [tricoTextura(false), tricoTextura(true)]
@@ -466,7 +466,7 @@ function MesaCozinha() {
         <mesh geometry={borda} material={aba} castShadow receiveShadow />
       </group>
       {/* pernas finas de madeira escura com ponteira */}
-      {[-0.45, 0.45].flatMap((dz) => [-0.24, 0.24].map((dx) => [dx, dz])).map(([dx, dz]) => (
+      {[-0.45, 0.45].flatMap((dz) => [-0.28, 0.28].map((dx) => [dx, dz])).map(([dx, dz]) => (
         <group key={`${dx}${dz}`} position={[cx + dx, 0, cz + dz]}>
           <mesh position={[0, 0.3, 0]} rotation-x={dz * 0.12} material={madeira}>
             <cylinderGeometry args={[0.022, 0.014, 0.6, 10]} />
@@ -482,9 +482,10 @@ function MesaCozinha() {
           <mesh position={[0, 0.445, 0]} material={mat('#6b4426', 0.6)} castShadow>
             <cylinderGeometry args={[0.16, 0.16, 0.035, 20]} />
           </mesh>
+          {/* pernas direitas, a direito até ao chão */}
           {[0, 2.1, 4.2].map((t) => (
-            <mesh key={t} position={[Math.cos(t) * 0.1, 0.21, Math.sin(t) * 0.1]} rotation={[Math.sin(t) * 0.12, 0, -Math.cos(t) * 0.12]} material={madeira}>
-              <cylinderGeometry args={[0.014, 0.016, 0.44, 8]} />
+            <mesh key={t} position={[Math.cos(t) * 0.11, 0.214, Math.sin(t) * 0.11]} material={madeira}>
+              <cylinderGeometry args={[0.015, 0.015, 0.428, 8]} />
             </mesh>
           ))}
         </group>
@@ -1324,7 +1325,7 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [3.24, 2.74, 3.84, 3.94], // frigorífico e armário alto
   [3.24, 3.94, 3.84, 4.25], // balcão de 30 cm
   [0.08, 0.81, 1.97, 1.42], // placa, coluna do forno e armário de vidro
-  [0.11, 2.0, 1.15, 3.6], // mesa da cozinha e bancos
+  [0.11, 2.0, 1.3, 3.6], // mesa da cozinha e bancos
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15], // sofá da garagem
