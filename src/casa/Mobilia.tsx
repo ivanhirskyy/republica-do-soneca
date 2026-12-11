@@ -3,36 +3,8 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import quadroBebe from './img/quadro_bebe.jpg'
 import { ABERTURAS, DIVISOES, PE_DIREITO, divisaoEm, type Divisao } from './planta'
-
-type V3 = [number, number, number]
-
-const cacheMat = new Map<string, THREE.Material>()
-function mat(cor: string, rough = 0.7, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
-  const k = cor + rough + JSON.stringify(extra)
-  if (!cacheMat.has(k)) cacheMat.set(k, new THREE.MeshPhysicalMaterial({ color: cor, roughness: rough, ...extra }))
-  return cacheMat.get(k)!
-}
-
-/** caixa pelo canto de baixo (x, y, z mínimos) e tamanho */
-function B({ p, s, m, r = 0 }: { p: V3; s: V3; m: THREE.Material; r?: number }) {
-  return (
-    <mesh position={[p[0] + s[0] / 2, p[1] + s[1] / 2, p[2] + s[2] / 2]} rotation-y={r} material={m} castShadow receiveShadow>
-      <boxGeometry args={s} />
-    </mesh>
-  )
-}
-
-function textura(n: number, f: (c: CanvasRenderingContext2D, n: number) => void, rep = 1) {
-  const el = document.createElement('canvas')
-  el.width = el.height = n
-  f(el.getContext('2d')!, n)
-  const t = new THREE.CanvasTexture(el)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(rep, rep)
-  return t
-}
-const rnd = (a: number, b: number) => a + Math.random() * (b - a)
+import { B, mat, rnd, textura, type V3 } from './pecas'
+import { MesinhaSala, MovelTV, PlantasCanto } from './Sala'
 
 function useTexturas() {
   return useMemo(() => {
@@ -1156,54 +1128,10 @@ function Sala() {
     <group>
       {/* sofá grande (da mesma família do cadeirão) na parede da marquise, virado para a TV */}
       <Cadeirao lugares={3} position={[1.98, 0, 7.47]} rotation-y={-Math.PI / 2} />
-      {/* tapete e mesinha de centro com prateleira por baixo */}
-      <mesh rotation-x={-Math.PI / 2} position={[4.0, 0.006, 7.35]} material={tapete} receiveShadow>
-        <planeGeometry args={[1.5, 2.1]} />
-      </mesh>
-      <group>
-        <B p={[3.65, 0.4, 6.75]} s={[0.7, 0.05, 1.2]} m={madeira} />
-        <B p={[3.7, 0.12, 6.8]} s={[0.6, 0.03, 1.1]} m={madeira} />
-        {[
-          [3.67, 6.77],
-          [4.27, 6.77],
-          [3.67, 7.87],
-          [4.27, 7.87],
-        ].map(([x, z]) => (
-          <B key={`${x}${z}`} p={[x, 0, z]} s={[0.06, 0.4, 0.06]} m={madeira} />
-        ))}
-        {/* coisas em cima: pratos, garrafas, copos */}
-        <mesh position={[3.9, 0.46, 7.0]} material={mat('#f4f0e8', 0.3)}>
-          <cylinderGeometry args={[0.13, 0.11, 0.025, 20]} />
-        </mesh>
-        <mesh position={[4.1, 0.46, 7.55]} material={mat('#2e6fb7', 0.3)}>
-          <cylinderGeometry args={[0.12, 0.1, 0.025, 20]} />
-        </mesh>
-        <mesh position={[4.15, 0.55, 7.2]} material={mat('#d9e4e6', 0.05, { transparent: true, opacity: 0.5 })}>
-          <cylinderGeometry args={[0.04, 0.04, 0.24, 12]} />
-        </mesh>
-        <mesh position={[3.85, 0.5, 7.75]} material={mat('#e9f0f2', 0.05, { transparent: true, opacity: 0.45 })}>
-          <cylinderGeometry args={[0.035, 0.03, 0.1, 12]} />
-        </mesh>
-      </group>
-      {/* móvel branco com a TV, na parede do quarto da mãe; estante pequena ao lado */}
-      <group>
-        <B p={[5.92, 0, 6.6]} s={[0.42, 0.5, 1.7]} m={branco} />
-        {[6.65, 7.22, 7.79].map((z) => (
-          <B key={z} p={[5.9, 0.08, z]} s={[0.02, 0.34, 0.5]} m={mat('#d9d6cf', 0.6)} />
-        ))}
-        <B p={[6.2, 0.5, 7.15]} s={[0.12, 0.04, 0.6]} m={mat('#202022', 0.4)} />
-        <B p={[6.23, 0.54, 7.4]} s={[0.04, 0.12, 0.08]} m={mat('#202022', 0.4)} />
-        <B p={[6.22, 0.62, 6.88]} s={[0.05, 0.68, 1.15]} m={mat('#0d0d0f', 0.25)} />
-        <B p={[6.215, 0.645, 6.905]} s={[0.006, 0.63, 1.1]} m={mat('#111318', 0.1, { clearcoat: 1 })} />
-        <B p={[5.98, 0, 6.15]} s={[0.36, 1.45, 0.4]} m={branco} />
-        {[0.35, 0.7, 1.05].map((y) => (
-          <B key={y} p={[5.97, y, 6.17]} s={[0.02, 0.02, 0.36]} m={mat('#d9d6cf', 0.6)} />
-        ))}
-      </group>
-      {/* plantas junto à parede do corredor */}
-      <Planta p={[5.25, 0, 5.3]} alt={0.9} />
-      <Planta p={[5.7, 0, 5.25]} alt={1.35} larg={0.42} />
-      <Planta p={[6.1, 0, 5.4]} alt={0.7} larg={0.3} />
+      {/* mesinha de centro de mogno com naperons, o móvel de cubos com a TV e o canto das plantas (foto sala_tv) */}
+      <MesinhaSala p={[4.0, 0, 7.3]} />
+      <MovelTV />
+      <PlantasCanto />
       <group position={[2.2, 0, 9.55]}>
         <B p={[-0.15, 0, -0.15]} s={[0.3, 0.6, 0.3]} m={madeira} />
         <Planta p={[0, 0.6, 0]} alt={0.55} larg={0.3} />
@@ -1246,8 +1174,10 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [10.09, 0.81, 10.4, 4.84], // parede do nicho
   [7.36, 3.0, 7.96, 3.88], // secretária
   [1.97, 6.4, 2.9, 8.54], // sofá
-  [3.65, 6.75, 4.35, 7.95], // mesinha
-  [5.9, 6.1, 6.36, 8.3], // móvel da TV e estante
+  [3.66, 6.7, 4.34, 7.9], // mesinha
+  [5.95, 6.36, 6.36, 7.86], // móvel da TV
+  [5.85, 4.96, 6.36, 5.45], // suporte alto das plantas
+  [5.99, 5.82, 6.31, 6.14], // suporte do bambu
   [1.97, 4.97, 2.97, 5.97], // cadeirão
   [0.11, 4.2, 3.84, 4.84], // bancada da cozinha (com o gaveteiro)
   [3.4, 2.34, 3.84, 2.74], // armário de vidro na diagonal
