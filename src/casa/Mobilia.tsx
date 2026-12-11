@@ -396,7 +396,7 @@ function ArmarioDiagonal({ p0, p1, p2, p3 }: { p0: [number, number]; p1: [number
   )
 }
 
-/** mesa da cozinha meia oval encostada à parede, com o pano de croché amarelo e três bancos por baixo */
+/** mesa da cozinha oval, ao comprido junto à parede vazia, com o pano de croché amarelo e três bancos por baixo */
 function MesaCozinha() {
   const croche = useMemo(
     () =>
@@ -431,30 +431,30 @@ function MesaCozinha() {
     [],
   )
   const [pano, aba] = useMemo(() => {
-    // a aba é meia volta à mesa com 27 cm de altura: os quadrados repetem-se ao longo dela sem esticar
+    // a aba dá a volta toda à mesa com 27 cm de altura: os quadrados repetem-se ao longo dela sem esticar
     const t = croche.clone()
-    t.repeat.set(9, 1.2)
+    t.repeat.set(18, 1.2)
     t.needsUpdate = true
     return [croche, t].map((m) => new THREE.MeshStandardMaterial({ map: m, roughness: 1, side: THREE.DoubleSide }))
   }, [croche])
   const madeira = mat('#3b2416', 0.5)
-  const [cx, cz, a, b] = [0.11, 2.8, 0.6, 0.66]
+  const [cx, cz, a, b] = [0.6, 2.8, 0.46, 0.78]
   const bancos = [-0.9, 0, 0.9].map((t) => [cx + Math.cos(t) * (a - 0.05), cz + Math.sin(t) * (b - 0.02)])
   return (
     <group>
       {/* tampo e pano (com a aba a cair à volta) */}
       <mesh position={[cx, 0.74, cz]} scale={[a, 1, b]} material={madeira} castShadow>
-        <cylinderGeometry args={[1, 1, 0.03, 40, 1, false, 0, Math.PI]} />
+        <cylinderGeometry args={[1, 1, 0.03, 40, 1, false]} />
       </mesh>
       <mesh position={[cx, 0.761, cz]} scale={[a + 0.02, 1, b + 0.02]} material={pano} castShadow receiveShadow>
-        <cylinderGeometry args={[1, 1, 0.012, 40, 1, false, 0, Math.PI]} />
+        <cylinderGeometry args={[1, 1, 0.012, 48, 1, false]} />
       </mesh>
       <mesh position={[cx, 0.625, cz]} scale={[a + 0.03, 1, b + 0.03]} material={aba} castShadow>
-        <cylinderGeometry args={[1, 1.04, 0.27, 40, 1, true, 0, Math.PI]} />
+        <cylinderGeometry args={[1, 1.04, 0.27, 48, 1, true]} />
       </mesh>
       {/* pernas finas de madeira escura com ponteira */}
-      {[-0.45, 0.45].map((dz) => (
-        <group key={dz} position={[cx + 0.42, 0, cz + dz]}>
+      {[-0.45, 0.45].flatMap((dz) => [-0.24, 0.24].map((dx) => [dx, dz])).map(([dx, dz]) => (
+        <group key={`${dx}${dz}`} position={[cx + dx, 0, cz + dz]}>
           <mesh position={[0, 0.3, 0]} rotation-x={dz * 0.12} material={madeira}>
             <cylinderGeometry args={[0.022, 0.014, 0.6, 10]} />
           </mesh>
@@ -1074,7 +1074,7 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [2.84, 2.74, 3.44, 3.94], // frigorífico e armário alto
   [2.84, 3.94, 3.44, 4.25], // balcão de 30 cm
   [0.08, 0.81, 1.8, 1.42], // placa, coluna do forno e armário de vidro
-  [0.11, 2.1, 0.8, 3.5], // mesa da cozinha e bancos
+  [0.11, 2.0, 1.15, 3.6], // mesa da cozinha e bancos
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15], // sofá da garagem
