@@ -66,17 +66,17 @@ export function Patio() {
   return (
     <group>
       {/* muros cinzentos à volta do pátio */}
-      <B p={[-0.15, 0, -0.15]} s={[12.2, 2.0, 0.15]} m={muro} />
-      <B p={[-0.15, 0, 0]} s={[0.15, 2.0, 1.2]} m={muro} />
+      <B p={[-0.15, 0, -1.05]} s={[12.2, 2.0, 0.15]} m={muro} />
+      <B p={[-0.15, 0, -0.9]} s={[0.15, 2.0, 1.6]} m={muro} />
       {/* muro baixo com a cerca de madeira branca por cima, ao pé dos arrumos */}
-      <B p={[11.88, 0, -0.15]} s={[0.14, 1.2, 1.85]} m={muro} />
+      <B p={[11.88, 0, -1.05]} s={[0.14, 1.2, 2.75]} m={muro} />
       {[1.32, 1.72].map((y) => (
-        <B key={y} p={[11.9, y, -0.15]} s={[0.04, 0.06, 1.85]} m={branco} />
+        <B key={y} p={[11.9, y, -1.05]} s={[0.04, 0.06, 2.75]} m={branco} />
       ))}
-      {Array.from({ length: 12 }, (_, i) => (
+      {Array.from({ length: 18 }, (_, i) => (
         <group key={i}>
-          <B p={[11.94, 1.2, -0.1 + i * 0.15]} s={[0.025, 0.72, 0.09]} m={branco} />
-          <mesh position={[11.9525, 1.95, -0.055 + i * 0.15]} rotation-y={Math.PI / 4} material={branco}>
+          <B p={[11.94, 1.2, -1.0 + i * 0.15]} s={[0.025, 0.72, 0.09]} m={branco} />
+          <mesh position={[11.9525, 1.95, -0.955 + i * 0.15]} rotation-y={Math.PI / 4} material={branco}>
             <coneGeometry args={[0.064, 0.1, 4]} />
           </mesh>
         </group>
@@ -102,19 +102,19 @@ export function Patio() {
       <Chapa x0={12.4} x1={14.8} alt={2.2} />
       <Chapa x0={15.0} x1={15.8} alt={2.05} />
       {/* estendal ao longo das traseiras, com molas */}
-      <mesh position={[5.5, 1.95, 0.45]} rotation-z={Math.PI / 2} material={corda}>
+      <mesh position={[5.5, 1.95, -0.15]} rotation-z={Math.PI / 2} material={corda}>
         <cylinderGeometry args={[0.005, 0.005, 8, 4]} />
       </mesh>
       {[1.5, 9.5].map((x) => (
-        <B key={x} p={[x - 0.02, 1.9, 0]} s={[0.04, 0.06, 0.48]} m={muro} />
+        <B key={x} p={[x - 0.02, 1.9, -0.9]} s={[0.04, 0.06, 0.78]} m={muro} />
       ))}
       {Array.from({ length: 14 }, (_, i) => (
-        <mesh key={i} position={[2.2 + i * 0.5 + (i % 3) * 0.07, 1.93, 0.45]} material={new THREE.MeshStandardMaterial({ color: molas[i % molas.length], roughness: 0.5 })}>
+        <mesh key={i} position={[2.2 + i * 0.5 + (i % 3) * 0.07, 1.93, -0.15]} material={new THREE.MeshStandardMaterial({ color: molas[i % molas.length], roughness: 0.5 })}>
           <boxGeometry args={[0.015, 0.07, 0.012]} />
         </mesh>
       ))}
       {/* cadeira de plástico verde ao fundo */}
-      <group position={[1.1, 0, 0.6]} rotation-y={0.5}>
+      <group position={[1.1, 0, -0.2]} rotation-y={0.5}>
         <B p={[-0.22, 0.42, -0.22]} s={[0.44, 0.04, 0.44]} m={verde} />
         <mesh position={[0, 0.66, 0.2]} rotation-x={-0.18} material={verde} castShadow>
           <boxGeometry args={[0.44, 0.42, 0.03]} />
@@ -136,11 +136,11 @@ export function Patio() {
 
 /** muros, portões e cadeira (x0, z0, x1, z1) */
 export const COLISOES_PATIO: (readonly [number, number, number, number])[] = [
-  [-0.15, -0.15, 12.05, 0],
-  [-0.15, 0, 0, 1.2],
-  [11.88, -0.15, 12.02, 1.8],
+  [-0.15, -1.05, 12.05, -0.9],
+  [-0.15, -0.9, 0, 0.7],
+  [11.88, -1.05, 12.02, 1.8],
   [10.5, 9.8, 11.9, 10.0],
   [12.4, 9.8, 14.8, 10.0],
   [15.0, 9.8, 15.8, 10.0],
-  [0.85, 0.35, 1.35, 0.85],
+  [0.85, -0.45, 1.35, 0.05],
 ]

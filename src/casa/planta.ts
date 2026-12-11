@@ -1,4 +1,4 @@
-// Planta da Residência Oficial (metros). x ao longo da frente; y das traseiras (pátio, y = 0) para a frente.
+// Planta da Residência Oficial (metros). x ao longo da frente; y das traseiras (muro do pátio, y = -0,9) para a frente.
 // No 3D: X = x, Z = y, Y para cima.
 
 export type Piso = 'madeira' | 'mosaico' | 'azulejo' | 'cimento' | 'lajeado' | 'marquise' | 'tijoleira' | 'terracota' | 'granitado'
@@ -28,11 +28,11 @@ export interface Abertura {
 export const PE_DIREITO = 2.6
 
 export const DIVISOES: Divisao[] = [
-  { id: 'patio', nome: 'Pátio', rects: [[0, 0, 11.9, 1.2], [10.5, 1.2, 1.4, 8.7]], piso: 'lajeado', exterior: true },
-  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 1.2, 3.5, 3.7]], piso: 'terracota' },
-  { id: 'corredor', nome: 'Corredor', rects: [[3.5, 1.2, 1.8, 3.7], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
-  { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 1.2, 2.0, 2.5]], piso: 'azulejo' },
-  { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 1.2, 3.2, 3.7]], piso: 'tijoleira' },
+  { id: 'patio', nome: 'Pátio', rects: [[0, -0.9, 11.9, 1.6], [10.5, 0.7, 1.4, 9.2]], piso: 'lajeado', exterior: true },
+  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 0.7, 3.5, 4.2]], piso: 'terracota' },
+  { id: 'corredor', nome: 'Corredor', rects: [[3.5, 0.7, 1.8, 4.2], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
+  { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 0.7, 2.0, 3.0]], piso: 'azulejo' },
+  { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 0.7, 3.2, 4.2]], piso: 'tijoleira' },
   { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise' },
   { id: 'sala', nome: 'Sala', rects: [[1.9, 4.9, 4.5, 5.0]], piso: 'madeira' },
   { id: 'mae', nome: 'Quarto da mãe', rects: [[6.4, 4.9, 4.1, 5.0]], piso: 'madeira' },
@@ -41,7 +41,7 @@ export const DIVISOES: Divisao[] = [
 ]
 
 export const ABERTURAS: Abertura[] = [
-  { tipo: 'porta', o: 'h', em: 1.2, de: 1.4, larg: 0.8 }, // cozinha ↔ pátio
+  { tipo: 'porta', o: 'h', em: 0.7, de: 1.4, larg: 0.8 }, // cozinha ↔ pátio
   { tipo: 'porta', o: 'v', em: 3.5, de: 2.0, larg: 0.8 }, // cozinha ↔ corredor
   { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
   { tipo: 'porta', o: 'h', em: 3.7, de: 6.5, larg: 0.7 }, // wc
@@ -53,8 +53,8 @@ export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'v', em: 11.9, de: 4.4, larg: 0.8 }, // garagem ↔ pátio
   { tipo: 'portao', o: 'h', em: 9.9, de: 12.4, larg: 2.4 }, // portão da garagem (chapa)
   { tipo: 'porta', o: 'h', em: 9.9, de: 15.0, larg: 0.8 }, // portinha da garagem, ao lado do portão
-  { tipo: 'janela', o: 'h', em: 1.2, de: 4.0, larg: 0.6 }, // corredor → pátio
-  { tipo: 'janela', o: 'h', em: 1.2, de: 8.3, larg: 1.2 }, // quarto do Soneca → pátio
+  { tipo: 'janela', o: 'h', em: 0.7, de: 4.0, larg: 0.6 }, // corredor → pátio
+  { tipo: 'janela', o: 'h', em: 0.7, de: 8.3, larg: 1.2 }, // quarto do Soneca → pátio
   { tipo: 'janela', o: 'h', em: 9.9, de: 8.0, larg: 1.2 }, // quarto da mãe → frente
 ]
 
