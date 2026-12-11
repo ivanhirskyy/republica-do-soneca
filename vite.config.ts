@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     chunkSizeWarningLimit: 1200,
-    // duas páginas: o site e o Ministério das Senhas (CMS com palavra-passe)
-    rollupOptions: { input: { main: 'index.html', ministerio: 'ministerio.html' } },
+    // páginas: o site, o Ministério das Senhas (CMS com palavra-passe) e a visita à casa
+    rollupOptions: { input: { main: 'index.html', ministerio: 'ministerio.html', casa: 'casa.html' } },
   },
 })

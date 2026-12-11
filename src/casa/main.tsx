@@ -1,0 +1,140 @@
+// Visita à Residência Oficial do Soneca (página própria: casa.html)
+import { OrbitControls, Sky } from '@react-three/drei'
+import { Canvas } from '@react-three/fiber'
+import { StrictMode, useCallback, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import * as THREE from 'three'
+import { Casa, useCasa } from './Casa'
+import { Jogador, type Toque } from './Jogador'
+import { colisoes } from './paredes'
+import { DIVISOES, divisaoEm } from './planta'
+import './casa.css'
+
+const q = new URLSearchParams(location.search)
+const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d)
+// entrada: dentro da sala, junto à porta da rua, a olhar para dentro de casa
+const INICIO: [number, number, number] = [num('x', 4.05), num('z', 9.2), num('yaw', 0)]
+const CIMA = q.has('cima')
+
+function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void }) {
+  const casa = useCasa()
+  const cs = useRef(colisoes(casa.caixas))
+  const ultima = useRef('')
+  const posicao = useCallback(
+    (x: number, z: number) => {
+      const d = divisaoEm(x, z)
+      const n = d ? d.nome : 'Lá fora'
+      if (n !== ultima.current) {
+        ultima.current = n
+        onDivisao(n)
+      }
+    },
+    [onDivisao],
+  )
+  return (
+    <>
+      <Sky sunPosition={[30, 40, 20]} turbidity={6} rayleigh={1.2} />
+      <hemisphereLight args={['#eef2f6', '#a39276', 1.15]} />
+      <directionalLight position={[20, 26, 14]} intensity={2.2} color="#fff3e0" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}>
+        <orthographicCamera attach="shadow-camera" args={[-14, 14, 12, -12, 1, 70]} />
+      </directionalLight>
+      {/* luz de teto em cada divisão (quente, sem sombras) */}
+      {DIVISOES.filter((d) => !d.exterior).map((d) => {
+        const [x, y, w, h] = d.rects[0]
+        return <pointLight key={d.id} position={[x + w / 2, 1.9, y + h / 2]} intensity={1.1} distance={Math.max(w, h) * 1.8} decay={1.2} color="#ffe6c4" />
+      })}
+      <Casa casa={casa} />
+      {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
+    </>
+  )
+}
+
+/** joystick e olhar por toque */
+function Toques({ toque }: { toque: React.MutableRefObject<Toque> }) {
+  const [base, setBase] = useState<{ id: number; x: number; y: number; px: number; py: number } | null>(null)
+  const olhar = useRef<{ id: number; x: number; y: number } | null>(null)
+  const R = 55
+  return (
+    <div
+      className="toques"
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse') return
+        ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+        if (e.clientX < innerWidth / 2 && !base) setBase({ id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY })
+        else if (!olhar.current) olhar.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      }}
+      onPointerMove={(e) => {
+        if (base && e.pointerId === base.id) {
+          const dx = THREE.MathUtils.clamp((e.clientX - base.x) / R, -1, 1)
+          const dy = THREE.MathUtils.clamp((e.clientY - base.y) / R, -1, 1)
+          toque.current.mx = dx
+          toque.current.mz = dy
+          setBase({ ...base, px: base.x + dx * R, py: base.y + dy * R })
+        } else if (olhar.current && e.pointerId === olhar.current.id) {
+          toque.current.dx += e.clientX - olhar.current.x
+          toque.current.dy += e.clientY - olhar.current.y
+          olhar.current.x = e.clientX
+          olhar.current.y = e.clientY
+        }
+      }}
+      onPointerUp={(e) => {
+        if (base && e.pointerId === base.id) {
+          setBase(null)
+          toque.current.mx = toque.current.mz = 0
+        }
+        if (olhar.current && e.pointerId === olhar.current.id) olhar.current = null
+      }}
+      onPointerCancel={() => {
+        setBase(null)
+        olhar.current = null
+        toque.current.mx = toque.current.mz = 0
+      }}
+    >
+      {base && (
+        <>
+          <div className="joy-base" style={{ left: base.x, top: base.y }} />
+          <div className="joy-pega" style={{ left: base.px, top: base.py }} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function App() {
+  const toque = useRef<Toque>({ mx: 0, mz: 0, dx: 0, dy: 0 })
+  const [divisao, setDivisao] = useState('Sala')
+  const [preso, setPreso] = useState(false)
+  const toqueEcra = matchMedia('(pointer: coarse)').matches
+  useEffect(() => {
+    const f = () => setPreso(!!document.pointerLockElement)
+    document.addEventListener('pointerlockchange', f)
+    return () => document.removeEventListener('pointerlockchange', f)
+  }, [])
+  return (
+    <>
+      <Canvas shadows camera={{ fov: 70, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura') }}>
+        <Cena toque={toque} onDivisao={setDivisao} />
+      </Canvas>
+      {toqueEcra && <Toques toque={toque} />}
+      <div className="hud">
+        <a className="voltar" href={import.meta.env.BASE_URL}>
+          ← República
+        </a>
+        <div className="divisao">{divisao}</div>
+      </div>
+      {!preso && !toqueEcra && !CIMA && (
+        <div className="ajuda">
+          <strong>Residência Oficial do Soneca</strong>
+          <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · Esc para sair</span>
+        </div>
+      )}
+      {toqueEcra && <div className="ajuda ajuda-toque">Arrasta à esquerda para andar, à direita para olhar</div>}
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)

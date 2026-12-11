@@ -1,0 +1,62 @@
+// Planta da Residência Oficial (metros). x ao longo da frente; y das traseiras (pátio, y = 0) para a frente.
+// No 3D: X = x, Z = y, Y para cima.
+
+export type Piso = 'madeira' | 'mosaico' | 'azulejo' | 'cimento' | 'lajeado' | 'marquise'
+
+export interface Divisao {
+  id: string
+  nome: string
+  /** retângulos [x, y, largura, fundo]; o primeiro é o principal */
+  rects: [number, number, number, number][]
+  piso: Piso
+  /** ao ar livre: sem teto nem paredes próprias */
+  exterior?: boolean
+}
+
+/** abertura numa parede: porta (até ao chão) ou janela (com peitoril) */
+export interface Abertura {
+  tipo: 'porta' | 'janela' | 'portao'
+  /** parede horizontal (y constante) ou vertical (x constante) */
+  o: 'h' | 'v'
+  /** coordenada da parede (y se 'h', x se 'v') */
+  em: number
+  /** início e largura ao longo da parede */
+  de: number
+  larg: number
+}
+
+export const PE_DIREITO = 2.6
+
+export const DIVISOES: Divisao[] = [
+  { id: 'patio', nome: 'Pátio', rects: [[0, 0, 11.9, 1.2], [10.5, 1.2, 1.4, 8.7]], piso: 'lajeado', exterior: true },
+  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 1.2, 3.5, 3.7]], piso: 'mosaico' },
+  { id: 'corredor', nome: 'Corredor', rects: [[3.5, 1.2, 1.8, 3.7], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
+  { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 1.2, 2.0, 2.5]], piso: 'azulejo' },
+  { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 1.2, 3.2, 3.7]], piso: 'madeira' },
+  { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise' },
+  { id: 'sala', nome: 'Sala', rects: [[1.9, 4.9, 4.5, 5.0]], piso: 'madeira' },
+  { id: 'mae', nome: 'Quarto da mãe', rects: [[6.4, 4.9, 4.1, 5.0]], piso: 'madeira' },
+  { id: 'arrumos', nome: 'Arrumos', rects: [[11.9, 1.8, 4.2, 2.2]], piso: 'cimento' },
+  { id: 'garagem', nome: 'Garagem', rects: [[11.9, 4.0, 4.2, 5.9]], piso: 'cimento' },
+]
+
+export const ABERTURAS: Abertura[] = [
+  { tipo: 'porta', o: 'h', em: 1.2, de: 1.4, larg: 0.8 }, // cozinha ↔ pátio
+  { tipo: 'porta', o: 'v', em: 3.5, de: 2.0, larg: 0.8 }, // cozinha ↔ corredor
+  { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
+  { tipo: 'porta', o: 'h', em: 3.7, de: 6.5, larg: 0.7 }, // wc
+  { tipo: 'porta', o: 'v', em: 7.3, de: 3.9, larg: 0.8 }, // quarto do Soneca
+  { tipo: 'porta', o: 'h', em: 4.9, de: 6.5, larg: 0.7 }, // quarto da mãe
+  { tipo: 'porta', o: 'h', em: 9.9, de: 3.6, larg: 0.9 }, // entrada (sala)
+  { tipo: 'porta', o: 'v', em: 1.9, de: 8.6, larg: 0.8 }, // sala ↔ marquise
+  { tipo: 'porta', o: 'v', em: 11.9, de: 2.4, larg: 0.8 }, // arrumos ↔ pátio
+  { tipo: 'porta', o: 'v', em: 11.9, de: 4.4, larg: 0.8 }, // garagem ↔ pátio
+  { tipo: 'portao', o: 'h', em: 9.9, de: 12.9, larg: 2.4 }, // portão da garagem
+  { tipo: 'janela', o: 'h', em: 1.2, de: 4.0, larg: 0.6 }, // corredor → pátio
+  { tipo: 'janela', o: 'h', em: 1.2, de: 8.3, larg: 1.2 }, // quarto do Soneca → pátio
+  { tipo: 'janela', o: 'h', em: 9.9, de: 8.0, larg: 1.2 }, // quarto da mãe → frente
+]
+
+export function divisaoEm(x: number, y: number): Divisao | undefined {
+  return DIVISOES.find((d) => d.rects.some(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h))
+}

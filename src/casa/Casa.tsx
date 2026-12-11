@@ -1,0 +1,110 @@
+// A Residência Oficial em 3D: pisos, paredes com portas e janelas, tetos e o terreno à volta
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import { ABERTURAS, DIVISOES, PE_DIREITO } from './planta'
+import { gerarParedes, type Caixa } from './paredes'
+import { METROS, repetida, texturas } from './texturas'
+
+const LAJE = 0.18
+const SEM_TETO = new URLSearchParams(location.search).has('semteto')
+
+export function useCasa() {
+  return useMemo(() => {
+    const tx = texturas()
+    const { caixas } = gerarParedes()
+    return { tx, caixas }
+  }, [])
+}
+
+function Parede({ c, tx }: { c: Caixa; tx: ReturnType<typeof texturas> }) {
+  const mat = useMemo(() => {
+    const comp = Math.max(c.sx, c.sz)
+    const m = new THREE.MeshStandardMaterial({ map: repetida(tx.parede, comp, c.sy, METROS.parede), roughness: 0.92 })
+    if (!c.ext) return m
+    // a face larga do lado de fora leva o reboco da fachada (caixa: +x, -x, +y, -y, +z, -z)
+    const f = new THREE.MeshStandardMaterial({ map: repetida(tx.fachada, comp, c.sy, METROS.fachada), roughness: 0.95 })
+    const faces = [m, m, m, m, m, m]
+    faces[c.sx > c.sz ? (c.fora > 0 ? 4 : 5) : c.fora > 0 ? 0 : 1] = f
+    return faces
+  }, [c, tx])
+  return (
+    <mesh position={[c.cx, c.cy, c.cz]} material={mat} castShadow receiveShadow>
+      <boxGeometry args={[c.sx, c.sy, c.sz]} />
+    </mesh>
+  )
+}
+
+export function Casa({ casa }: { casa: ReturnType<typeof useCasa> }) {
+  const { tx, caixas } = casa
+  const pisos = useMemo(
+    () =>
+      DIVISOES.flatMap((d) =>
+        d.rects.map(([x, y, w, h], i) => ({
+          k: `${d.id}${i}`,
+          x: x + w / 2,
+          z: y + h / 2,
+          w,
+          h,
+          mat: new THREE.MeshStandardMaterial({ map: repetida(tx.piso[d.piso], w, h, METROS[d.piso]), roughness: d.piso === 'azulejo' || d.piso === 'mosaico' ? 0.45 : 0.75 }),
+          teto: !d.exterior,
+        })),
+      ),
+    [tx],
+  )
+  const tetoMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 1 }), [])
+  const telhado = useMemo(() => new THREE.MeshStandardMaterial({ color: '#8a5a44', roughness: 0.9 }), [])
+  const vidro = useMemo(() => new THREE.MeshPhysicalMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0, side: THREE.DoubleSide }), [])
+  const caixilho = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f2f2f0', roughness: 0.5 }), [])
+  const relva = useMemo(() => {
+    const t = repetida(tx.relva, 60, 60, 1.5)
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 1 })
+  }, [tx])
+
+  return (
+    <group>
+      {/* terreno */}
+      <mesh rotation-x={-Math.PI / 2} position={[8, -0.01, 5]} receiveShadow material={relva}>
+        <planeGeometry args={[60, 60]} />
+      </mesh>
+      {pisos.map((p) => (
+        <group key={p.k}>
+          <mesh rotation-x={-Math.PI / 2} position={[p.x, 0.001, p.z]} receiveShadow material={p.mat}>
+            <planeGeometry args={[p.w, p.h]} />
+          </mesh>
+          {p.teto && !SEM_TETO && (
+            <mesh position={[p.x, PE_DIREITO + LAJE / 2, p.z]} castShadow receiveShadow material={[telhado, telhado, telhado, tetoMat, telhado, telhado]}>
+              <boxGeometry args={[p.w + 0.22, LAJE, p.h + 0.22]} />
+            </mesh>
+          )}
+        </group>
+      ))}
+      {caixas.map((c, i) => (
+        <Parede key={i} c={c} tx={tx} />
+      ))}
+      {/* janelas: vidro e caixilho */}
+      {ABERTURAS.filter((a) => a.tipo === 'janela').map((a, i) => {
+        const meio = a.de + a.larg / 2
+        const pos: [number, number, number] = a.o === 'h' ? [meio, 1.55, a.em] : [a.em, 1.55, meio]
+        const rot = a.o === 'h' ? 0 : Math.PI / 2
+        return (
+          <group key={i} position={pos} rotation-y={rot}>
+            <mesh material={vidro}>
+              <planeGeometry args={[a.larg, 1.1]} />
+            </mesh>
+            {[
+              [0, 0.56, a.larg + 0.06, 0.05],
+              [0, -0.56, a.larg + 0.06, 0.05],
+              [-a.larg / 2, 0, 0.05, 1.1],
+              [a.larg / 2, 0, 0.05, 1.1],
+              [0, 0, 0.04, 1.1],
+            ].map(([x, y, w, h], j) => (
+              <mesh key={j} position={[x, y, 0]} material={caixilho}>
+                <boxGeometry args={[w, h, 0.07]} />
+              </mesh>
+            ))}
+          </group>
+        )
+      })}
+    </group>
+  )
+}
