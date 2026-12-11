@@ -358,6 +358,7 @@ function Cozinha() {
   const branco = mat('#f3f3f0', 0.35)
   const rodaPe = mat('#3a2a1c', 0.8)
   const fosco = mat('#d9dfe0', 0.4, { transparent: true, opacity: 0.85 })
+  const preto = mat('#151517', 0.5)
   // portas de baixo: [x0, x1] ao longo da parede da sala (z 4.24–4.84)
   const portasSul: [number, number][] = [
     [0.11, 0.5],
@@ -404,29 +405,18 @@ function Cozinha() {
       ))}
       {/* máquina de café */}
       <B p={[2.95, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
-      {/* bancada da parede do corredor, com placa e exaustor */}
-      <B p={[2.85, 0.1, 2.95]} s={[0.59, 0.76, 1.29]} m={mel} />
-      {[3.38, 3.8].map((z) => (
-        <B key={z} p={[2.844, 0.1, z]} s={[0.01, 0.76, 0.006]} m={rodaPe} />
-      ))}
-      {[3.32, 3.44, 3.74, 3.86].map((z) => (
+      {/* bancada da parede do corredor (com o micro-ondas) e frigorífico embutido numa coluna do móvel */}
+      <B p={[2.85, 0.1, 2.95]} s={[0.59, 0.76, 0.65]} m={mel} />
+      <B p={[2.844, 0.1, 3.27]} s={[0.01, 0.76, 0.006]} m={rodaPe} />
+      {[3.2, 3.34].map((z) => (
         <B key={z} p={[2.825, 0.45, z]} s={[0.02, 0.34, 0.018]} m={inox} />
       ))}
-      <B p={[2.9, 0, 2.95]} s={[0.54, 0.1, 1.29]} m={rodaPe} />
-      <B p={[2.8, 0.86, 2.93]} s={[0.64, 0.04, 1.31]} m={granito} />
-      <B p={[2.95, 0.9, 3.45]} s={[0.5, 0.008, 0.58]} m={mat('#0f1012', 0.1, { clearcoat: 1 })} />
-      {[
-        [3.08, 3.58],
-        [3.3, 3.58],
-        [3.08, 3.88],
-        [3.3, 3.88],
-      ].map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x + 0.0, 0.909, z]} rotation-x={-Math.PI / 2} material={mat('#3a3d42', 0.4)}>
-          <ringGeometry args={[0.06, 0.08, 24]} />
-        </mesh>
-      ))}
-      <B p={[3.1, 1.6, 3.43]} s={[0.34, 0.12, 0.62]} m={inox} />
-      <B p={[3.25, 1.72, 3.62]} s={[0.19, 0.6, 0.24]} m={inox} />
+      <B p={[2.9, 0, 2.95]} s={[0.54, 0.1, 0.65]} m={rodaPe} />
+      <B p={[2.8, 0.86, 2.93]} s={[0.64, 0.04, 0.67]} m={granito} />
+      <B p={[2.84, 0, 3.6]} s={[0.6, 2.17, 0.62]} m={mel} />
+      <B p={[2.835, 1.42, 3.61]} s={[0.006, 0.008, 0.6]} m={rodaPe} />
+      <B p={[2.815, 0.75, 3.64]} s={[0.02, 0.5, 0.018]} m={inox} />
+      <B p={[2.815, 1.5, 3.64]} s={[0.02, 0.3, 0.018]} m={inox} />
       {/* micro-ondas */}
       <B p={[2.9, 0.9, 2.98]} s={[0.36, 0.28, 0.46]} m={mat('#1d1e21', 0.35)} />
       <B p={[2.895, 0.94, 3.02]} s={[0.006, 0.2, 0.3]} m={mat('#0a0a0c', 0.1, { clearcoat: 1 })} />
@@ -447,15 +437,36 @@ function Cozinha() {
           <B p={[i % 2 ? a + 0.05 : b - 0.07, 1.5, 4.49]} s={[0.016, 0.22, 0.02]} m={inox} />
         </group>
       ))}
-      {/* armários de cima na parede do corredor (até ao exaustor) */}
-      <B p={[3.11, 1.45, 4.1]} s={[0.33, 0.72, 0.74]} m={mel} />
-      <B p={[3.11, 1.45, 2.95]} s={[0.33, 0.72, 0.46]} m={mel} />
-      <B p={[3.105, 1.45, 4.47]} s={[0.008, 0.72, 0.006]} m={rodaPe} />
-      {/* frigorífico ao pé da porta do pátio */}
-      <B p={[0.13, 0, 1.33]} s={[0.64, 1.8, 0.64]} m={mat('#e9eae7', 0.3)} />
-      <B p={[0.13, 1.18, 1.966]} s={[0.64, 0.008, 0.008]} m={mat('#b9bab6', 0.5)} />
-      <B p={[0.68, 0.7, 1.97]} s={[0.025, 0.35, 0.025]} m={inox} />
-      <B p={[0.68, 1.3, 1.97]} s={[0.025, 0.3, 0.025]} m={inox} />
+      {/* armários de cima na parede do corredor: por cima da bancada e no canto */}
+      <B p={[3.11, 1.45, 4.22]} s={[0.33, 0.72, 0.62]} m={mel} />
+      <B p={[3.11, 1.45, 2.95]} s={[0.33, 0.72, 0.65]} m={mel} />
+      <B p={[3.105, 1.45, 4.52]} s={[0.008, 0.72, 0.006]} m={rodaPe} />
+      {/* fogão a gás com forno ao pé da porta do pátio, exaustor por cima */}
+      <B p={[0.12, 0, 1.35]} s={[0.6, 0.86, 0.6]} m={mat('#efeeea', 0.35)} />
+      <B p={[0.12, 0.86, 1.35]} s={[0.6, 0.02, 0.6]} m={mat('#1a1b1d', 0.3, { clearcoat: 0.6 })} />
+      <B p={[0.721, 0.15, 1.42]} s={[0.006, 0.48, 0.46]} m={mat('#141518', 0.1, { clearcoat: 1 })} />
+      <B p={[0.73, 0.66, 1.45]} s={[0.025, 0.025, 0.4]} m={inox} />
+      {[1.43, 1.53, 1.63, 1.73, 1.83].map((z) => (
+        <mesh key={z} position={[0.725, 0.79, z]} rotation-z={Math.PI / 2} material={mat('#2a2b2e', 0.4)}>
+          <cylinderGeometry args={[0.022, 0.022, 0.02, 12]} />
+        </mesh>
+      ))}
+      {[
+        [0.28, 1.5],
+        [0.28, 1.8],
+        [0.56, 1.5],
+        [0.56, 1.8],
+      ].map(([x, z]) => (
+        <group key={`${x}${z}`} position={[x, 0.88, z]}>
+          <mesh position={[0, 0.012, 0]} material={mat('#3a3b3e', 0.5, { metalness: 0.5 })}>
+            <cylinderGeometry args={[0.045, 0.05, 0.025, 16]} />
+          </mesh>
+          <B p={[-0.1, 0.02, -0.006]} s={[0.2, 0.012, 0.012]} m={preto} />
+          <B p={[-0.006, 0.02, -0.1]} s={[0.012, 0.012, 0.2]} m={preto} />
+        </group>
+      ))}
+      <B p={[0.12, 1.6, 1.33]} s={[0.5, 0.12, 0.64]} m={mat('#c9ccce', 0.35, { metalness: 0.3 })} />
+      <B p={[0.12, 1.72, 1.53]} s={[0.22, 0.88, 0.24]} m={mat('#c9ccce', 0.35, { metalness: 0.3 })} />
     </group>
   )
 }
@@ -730,13 +741,15 @@ function Sala() {
       <Planta p={[5.25, 0, 5.3]} alt={0.9} />
       <Planta p={[5.7, 0, 5.25]} alt={1.35} larg={0.42} />
       <Planta p={[6.1, 0, 5.4]} alt={0.7} larg={0.3} />
-      <group position={[2.6, 0, 5.3]}>
+      <group position={[2.2, 0, 9.55]}>
         <B p={[-0.15, 0, -0.15]} s={[0.3, 0.6, 0.3]} m={madeira} />
         <Planta p={[0, 0.6, 0]} alt={0.55} larg={0.3} />
       </group>
-      {/* cadeirão pequeno no canto da frente, com o quadro do Soneca bebé encostado à parede */}
-      <Cadeirao position={[5.75, 0, 9.78]} />
-      <QuadroBebe position={[5.72, 1.13, 9.66]} rotation-x={0.16} />
+      {/* cadeirão pequeno ao lado do sofá, também virado para a TV, com o quadro do Soneca bebé encostado à parede */}
+      <Cadeirao position={[1.98, 0, 5.78]} rotation-y={-Math.PI / 2} />
+      <group position={[2.09, 1.13, 5.75]} rotation-y={-Math.PI / 2}>
+        <QuadroBebe rotation-x={0.16} />
+      </group>
       {/* moldura de gesso no teto */}
       {[
         [[1.96, 2.52, 4.96], [4.38, 0.08, 0.08]],
@@ -771,10 +784,10 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [1.98, 6.3, 2.88, 8.4], // sofá
   [3.65, 6.75, 4.35, 7.95], // mesinha
   [5.9, 6.1, 6.36, 8.3], // móvel da TV e estante
-  [5.27, 8.87, 6.23, 9.79], // cadeirão
+  [1.97, 5.3, 2.9, 6.26], // cadeirão
   [0.11, 4.2, 3.44, 4.84], // bancada da cozinha
   [2.8, 2.93, 3.44, 4.84], // bancada do lado do corredor
-  [0.13, 1.33, 0.77, 1.97], // frigorífico
+  [0.12, 1.33, 0.74, 1.97], // fogão
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15], // sofá da garagem
