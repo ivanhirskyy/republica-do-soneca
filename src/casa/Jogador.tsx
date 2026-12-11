@@ -29,10 +29,10 @@ function bate(x: number, z: number, cs: readonly Caixa2[]) {
   return false
 }
 
-export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly Caixa2[]; inicio: [number, number, number]; toque: React.MutableRefObject<Toque>; onPosicao: (x: number, z: number) => void }) {
+export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly Caixa2[]; inicio: [number, number, number, number?]; toque: React.MutableRefObject<Toque>; onPosicao: (x: number, z: number) => void }) {
   const { camera, gl } = useThree()
   const teclas = useRef(new Set<string>())
-  const ang = useRef({ yaw: inicio[2], pitch: 0 })
+  const ang = useRef({ yaw: inicio[2], pitch: inicio[3] ?? 0 })
   const pos = useRef(new THREE.Vector2(inicio[0], inicio[1]))
   const ultimo = useRef('')
 

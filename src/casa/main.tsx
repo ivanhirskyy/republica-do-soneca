@@ -15,7 +15,7 @@ import './casa.css'
 const q = new URLSearchParams(location.search)
 const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d)
 // entrada: dentro da sala, junto à porta da rua, a olhar para dentro de casa
-const INICIO: [number, number, number] = [num('x', 4.05), num('z', 9.2), num('yaw', 0)]
+const INICIO: [number, number, number, number] = [num('x', 4.05), num('z', 9.2), num('yaw', 0), num('pitch', 0)]
 const CIMA = q.has('cima')
 
 function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void }) {
