@@ -35,6 +35,7 @@ export const METROS: Record<Piso | 'parede' | 'fachada', number> = {
   cimento: 2,
   lajeado: 1.2,
   marquise: 0.9,
+  tijoleira: 0.9,
   parede: 2,
   fachada: 2,
 }
@@ -86,6 +87,27 @@ export function texturas() {
   const mosaico = ladrilho(() => `hsl(${rnd(30, 38)}, ${rnd(18, 26)}%, ${rnd(62, 70)}%)`, '#8d8273', 3, 2)
   const azulejo = ladrilho(() => `hsl(200, ${rnd(8, 14)}%, ${rnd(86, 92)}%)`, '#b9bcbd', 4, 1.5)
   const marquise = ladrilho(() => `hsl(${rnd(10, 18)}, ${rnd(38, 50)}%, ${rnd(40, 48)}%)`, '#5d4436', 3, 2)
+  // mosaico cerâmico castanho do quarto (~45 cm), com veios
+  const tijoleira = canvas(512, (c, n) => {
+    const t = n / 2
+    c.fillStyle = '#4a3326'
+    c.fillRect(0, 0, n, n)
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const g = c.createLinearGradient(i * t, j * t, i * t + t, j * t + t)
+      const h = rnd(18, 24)
+      g.addColorStop(0, `hsl(${h}, ${rnd(42, 52)}%, ${rnd(30, 36)}%)`)
+      g.addColorStop(1, `hsl(${h + 3}, ${rnd(40, 50)}%, ${rnd(36, 42)}%)`)
+      c.fillStyle = g
+      c.fillRect(i * t + 2, j * t + 2, t - 4, t - 4)
+      for (let k = 0; k < 25; k++) {
+        c.fillStyle = `rgba(${Math.random() < 0.5 ? '30,15,8' : '180,120,80'},${rnd(0.04, 0.1)})`
+        c.beginPath()
+        c.ellipse(i * t + rnd(0, t), j * t + rnd(0, t), rnd(10, 50), rnd(3, 12), rnd(0, 3), 0, 7)
+        c.fill()
+      }
+    }
+    grao(c, n, 10)
+  })
   const lajeado = canvas(512, (c, n) => {
     c.fillStyle = '#7d7a73'
     c.fillRect(0, 0, n, n)
@@ -116,7 +138,7 @@ export function texturas() {
       grao(c, n, a)
     })
   return {
-    piso: { madeira, mosaico, azulejo, marquise, lajeado, cimento } as Record<Piso, THREE.Texture>,
+    piso: { madeira, mosaico, azulejo, marquise, lajeado, cimento, tijoleira } as Record<Piso, THREE.Texture>,
     parede: reboco('#ece6da', 7),
     fachada: reboco('#e9dcc4', 16),
     relva: canvas(256, (c, n) => {

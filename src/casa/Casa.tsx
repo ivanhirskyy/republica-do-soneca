@@ -45,7 +45,7 @@ export function Casa({ casa }: { casa: ReturnType<typeof useCasa> }) {
           z: y + h / 2,
           w,
           h,
-          mat: new THREE.MeshStandardMaterial({ map: repetida(tx.piso[d.piso], w, h, METROS[d.piso]), roughness: d.piso === 'azulejo' || d.piso === 'mosaico' ? 0.45 : 0.75 }),
+          mat: new THREE.MeshStandardMaterial({ map: repetida(tx.piso[d.piso], w, h, METROS[d.piso]), roughness: d.piso === 'azulejo' || d.piso === 'mosaico' || d.piso === 'tijoleira' ? 0.35 : 0.75 }),
           teto: !d.exterior,
         })),
       ),

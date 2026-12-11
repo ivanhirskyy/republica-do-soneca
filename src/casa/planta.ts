@@ -1,7 +1,7 @@
 // Planta da Residência Oficial (metros). x ao longo da frente; y das traseiras (pátio, y = 0) para a frente.
 // No 3D: X = x, Z = y, Y para cima.
 
-export type Piso = 'madeira' | 'mosaico' | 'azulejo' | 'cimento' | 'lajeado' | 'marquise'
+export type Piso = 'madeira' | 'mosaico' | 'azulejo' | 'cimento' | 'lajeado' | 'marquise' | 'tijoleira'
 
 export interface Divisao {
   id: string
@@ -32,7 +32,7 @@ export const DIVISOES: Divisao[] = [
   { id: 'cozinha', nome: 'Cozinha', rects: [[0, 1.2, 3.5, 3.7]], piso: 'mosaico' },
   { id: 'corredor', nome: 'Corredor', rects: [[3.5, 1.2, 1.8, 3.7], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
   { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 1.2, 2.0, 2.5]], piso: 'azulejo' },
-  { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 1.2, 3.2, 3.7]], piso: 'madeira' },
+  { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 1.2, 3.2, 3.7]], piso: 'tijoleira' },
   { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise' },
   { id: 'sala', nome: 'Sala', rects: [[1.9, 4.9, 4.5, 5.0]], piso: 'madeira' },
   { id: 'mae', nome: 'Quarto da mãe', rects: [[6.4, 4.9, 4.1, 5.0]], piso: 'madeira' },
