@@ -131,7 +131,10 @@ function Planta({ p, alt, larg = 0.35 }: { p: V3; alt: number; larg?: number }) 
 
 /** cadeirão pequeno da sala (foto): tecido azul-marinho com pintinhas, costas em gomos, braços enrolados
  *  com frente de madeira entalhada e cordão; origem no meio das costas, no chão, virado para -z */
-function Cadeirao(g: JSX.IntrinsicElements['group']) {
+function Cadeirao({ lugares = 1, ...g }: { lugares?: number } & JSX.IntrinsicElements['group']) {
+  const S = 0.6 * lugares
+  const W = S + 0.34
+  const h = W / 2
   const tex = useMemo(
     () =>
       textura(
@@ -173,49 +176,54 @@ function Cadeirao(g: JSX.IntrinsicElements['group']) {
   const tecido = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }), [tex])
   const madeira = mat('#5e3820', 0.45, { clearcoat: 0.4 })
   const cordao = mat('#c9a77a', 0.6)
+  const lug = Array.from({ length: lugares }, (_, i) => -S / 2 + 0.3 + i * 0.6)
   return (
     <group {...g}>
       {/* base de madeira e pés */}
-      <B p={[-0.47, 0.05, -0.9]} s={[0.94, 0.1, 0.86]} m={madeira} />
-      {[-0.42, 0.38].map((x) =>
+      <B p={[-h, 0.05, -0.9]} s={[W, 0.1, 0.86]} m={madeira} />
+      {[-h + 0.05, h - 0.09].map((x) =>
         [-0.86, -0.12].map((z) => <B key={`${x}${z}`} p={[x, 0, z]} s={[0.05, 0.05, 0.05]} m={madeira} />),
       )}
       {/* frente do assento, com cordão */}
-      <B p={[-0.3, 0.15, -0.88]} s={[0.6, 0.28, 0.7]} m={tecido} />
-      <B p={[-0.3, 0.29, -0.885]} s={[0.6, 0.015, 0.01]} m={cordao} />
-      <B p={[-0.3, 0.15, -0.885]} s={[0.6, 0.015, 0.01]} m={cordao} />
-      {/* almofada do assento */}
-      <mesh position={[0, 0.49, -0.55]} material={tecido} castShadow receiveShadow>
-        <boxGeometry args={[0.6, 0.13, 0.66]} />
-      </mesh>
+      <B p={[-S / 2, 0.15, -0.88]} s={[S, 0.28, 0.7]} m={tecido} />
+      <B p={[-S / 2, 0.29, -0.885]} s={[S, 0.015, 0.01]} m={cordao} />
+      <B p={[-S / 2, 0.15, -0.885]} s={[S, 0.015, 0.01]} m={cordao} />
+      {/* almofadas do assento */}
+      {lug.map((x) => (
+        <mesh key={x} position={[x, 0.49, -0.55]} material={tecido} castShadow receiveShadow>
+          <boxGeometry args={[0.59, 0.13, 0.66]} />
+        </mesh>
+      ))}
       {/* braços enrolados, com a frente de madeira entalhada */}
       {[-1, 1].map((l) => (
         <group key={l}>
-          <B p={[l < 0 ? -0.47 : 0.3, 0.15, -0.86]} s={[0.17, 0.45, 0.76]} m={tecido} />
-          <mesh position={[l * 0.4, 0.62, -0.5]} rotation-x={Math.PI / 2} material={tecido} castShadow>
+          <B p={[l < 0 ? -h : h - 0.17, 0.15, -0.86]} s={[0.17, 0.45, 0.76]} m={tecido} />
+          <mesh position={[l * (h - 0.07), 0.62, -0.5]} rotation-x={Math.PI / 2} material={tecido} castShadow>
             <capsuleGeometry args={[0.105, 0.62, 6, 14]} />
           </mesh>
-          <mesh position={[l * 0.4, 0.42, -0.885]} material={madeira} castShadow>
+          <mesh position={[l * (h - 0.07), 0.42, -0.885]} material={madeira} castShadow>
             <boxGeometry args={[0.2, 0.55, 0.025]} />
           </mesh>
-          <mesh position={[l * 0.4, 0.62, -0.88]} rotation-x={Math.PI / 2} material={madeira}>
+          <mesh position={[l * (h - 0.07), 0.62, -0.88]} rotation-x={Math.PI / 2} material={madeira}>
             <cylinderGeometry args={[0.115, 0.115, 0.03, 20]} />
           </mesh>
-          <mesh position={[l * 0.4, 0.62, -0.897]} rotation-x={Math.PI / 2} material={cordao}>
+          <mesh position={[l * (h - 0.07), 0.62, -0.897]} rotation-x={Math.PI / 2} material={cordao}>
             <torusGeometry args={[0.095, 0.008, 6, 24]} />
           </mesh>
-          <B p={[l * 0.4 - 0.005, 0.18, -0.9]} s={[0.01, 0.34, 0.01]} m={cordao} />
+          <B p={[l * (h - 0.07) - 0.005, 0.18, -0.9]} s={[0.01, 0.34, 0.01]} m={cordao} />
         </group>
       ))}
-      {/* costas: painel e quatro gomos verticais */}
-      <B p={[-0.42, 0.42, -0.2]} s={[0.84, 0.62, 0.18]} m={tecido} />
-      {[-0.27, -0.09, 0.09, 0.27].map((x) => (
-        <mesh key={x} position={[x, 0.78, -0.22]} material={tecido} castShadow>
-          <capsuleGeometry args={[0.095, 0.42, 6, 14]} />
-        </mesh>
-      ))}
+      {/* costas: painel e quatro gomos verticais por lugar */}
+      <B p={[-(h - 0.05), 0.42, -0.2]} s={[W - 0.1, 0.62, 0.18]} m={tecido} />
+      {lug.flatMap((c) =>
+        [-0.27, -0.09, 0.09, 0.27].map((x) => (
+          <mesh key={c + x} position={[c + x, 0.78, -0.22]} material={tecido} castShadow>
+            <capsuleGeometry args={[0.095, 0.42, 6, 14]} />
+          </mesh>
+        )),
+      )}
       <mesh position={[0, 1.04, -0.13]} rotation-z={Math.PI / 2} material={tecido} castShadow>
-        <capsuleGeometry args={[0.1, 0.66, 6, 14]} />
+        <capsuleGeometry args={[0.1, W - 0.28, 6, 14]} />
       </mesh>
     </group>
   )
@@ -686,13 +694,11 @@ function Sala() {
   const tapete = useMemo(() => new THREE.MeshStandardMaterial({ map: tx.tapete, roughness: 1 }), [tx])
   const madeira = useMemo(() => new THREE.MeshStandardMaterial({ map: tx.madeira, roughness: 0.5 }), [tx])
   const branco = mat('#f3f1ec', 0.5)
-  const tecido = mat('#6f6a64', 0.95)
-  const tecido2 = mat('#5c5650', 0.95)
   const moldura = mat('#f6f4ef', 0.8)
   return (
     <group>
-      {/* sofá na parede da marquise, virado para a TV */}
-      <Sofa comp={2.1} m={tecido} m2={tecido2} position={[1.98, 0, 6.3]} />
+      {/* sofá grande (da mesma família do cadeirão) na parede da marquise, virado para a TV */}
+      <Cadeirao lugares={3} position={[1.98, 0, 7.47]} rotation-y={-Math.PI / 2} />
       {/* tapete e mesinha de centro com prateleira por baixo */}
       <mesh rotation-x={-Math.PI / 2} position={[4.0, 0.006, 7.35]} material={tapete} receiveShadow>
         <planeGeometry args={[1.5, 2.1]} />
@@ -745,10 +751,10 @@ function Sala() {
         <B p={[-0.15, 0, -0.15]} s={[0.3, 0.6, 0.3]} m={madeira} />
         <Planta p={[0, 0.6, 0]} alt={0.55} larg={0.3} />
       </group>
-      {/* cadeirão pequeno ao lado do sofá, também virado para a TV, com o quadro do Soneca bebé encostado à parede */}
-      <Cadeirao position={[1.98, 0, 5.78]} rotation-y={-Math.PI / 2} />
-      <group position={[2.09, 1.13, 5.75]} rotation-y={-Math.PI / 2}>
-        <QuadroBebe rotation-x={0.16} />
+      {/* cadeirão pequeno na diagonal, no canto ao lado do sofá, com o quadro do Soneca bebé encostado à parede */}
+      <Cadeirao position={[2.33, 0, 5.33]} rotation-y={(-3 * Math.PI) / 4} />
+      <group position={[2.365, 1.14, 5.365]} rotation-y={(-3 * Math.PI) / 4}>
+        <QuadroBebe rotation-x={0.33} />
       </group>
       {/* moldura de gesso no teto */}
       {[
@@ -781,10 +787,10 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [9.58, 1.31, 10.34, 1.75], // vitrine
   [10.04, 1.8, 10.4, 3.2], // estante
   [7.36, 3.0, 7.96, 3.88], // secretária
-  [1.98, 6.3, 2.88, 8.4], // sofá
+  [1.97, 6.4, 2.9, 8.54], // sofá
   [3.65, 6.75, 4.35, 7.95], // mesinha
   [5.9, 6.1, 6.36, 8.3], // móvel da TV e estante
-  [1.97, 5.3, 2.9, 6.26], // cadeirão
+  [1.97, 4.97, 2.97, 5.97], // cadeirão
   [0.11, 4.2, 3.44, 4.84], // bancada da cozinha
   [2.8, 2.93, 3.44, 4.84], // bancada do lado do corredor
   [0.12, 1.33, 0.74, 1.97], // fogão
