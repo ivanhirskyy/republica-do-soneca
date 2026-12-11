@@ -5,6 +5,7 @@ import quadroBebe from './img/quadro_bebe.jpg'
 import { ABERTURAS, DIVISOES, PE_DIREITO, divisaoEm, type Divisao } from './planta'
 import { B, mat, rnd, textura, type V3 } from './pecas'
 import { MesinhaSala, MovelTV, PlantasCanto } from './Sala'
+import { CamaSoneca } from './Cama'
 
 function useTexturas() {
   return useMemo(() => {
@@ -1127,26 +1128,17 @@ function ComodaCandeeiro() {
 }
 
 function QuartoSoneca() {
-  const tx = useTexturas()
-  const colcha = useMemo(() => new THREE.MeshStandardMaterial({ map: tx.animal, roughness: 0.95 }), [tx])
   const branco = mat('#f1efea', 0.6)
   const vidro = mat('#cfdde3', 0.05, { transparent: true, opacity: 0.25 })
   const caixilho = mat('#d9c9a8', 0.55)
   const vermelho = mat('#b51c22', 0.5)
   const preto = mat('#1b1b1d', 0.6)
-  const cama = mat('#5b3b26', 0.7)
   const cinza = mat('#666a71', 0.45, { metalness: 0.15 })
   const alu = mat('#f4f4f2', 0.4)
   return (
     <group>
       {/* cama de 1,35 atravessada: cabeceira na parede do corredor, entre a cómoda (ao pé da janela) e a secretária */}
-      <B p={[7.42, 0, 1.53]} s={[2.0, 0.3, 1.35]} m={cama} />
-      <B p={[7.44, 0.3, 1.55]} s={[1.96, 0.2, 1.31]} m={mat('#ece7dc', 0.9)} />
-      <B p={[7.85, 0.5, 1.49]} s={[1.61, 0.07, 1.42]} m={colcha} />
-      <mesh position={[7.66, 0.58, 2.205]} material={mat('#e9e2d4', 0.95)} castShadow>
-        <boxGeometry args={[0.36, 0.13, 1.1]} />
-      </mesh>
-      <B p={[7.36, 0, 1.53]} s={[0.06, 0.95, 1.35]} m={cama} />
+      <CamaSoneca x0={7.37} z0={1.53} />
       <ComodaCandeeiro />
       {/* vitrine (o «armário» do esboço) encostada à parede da janela, ao lado dela */}
       <group>
