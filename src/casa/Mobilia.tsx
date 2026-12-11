@@ -1,6 +1,8 @@
 // Mobília (formas simples com materiais): quarto do Soneca e sala, a partir das fotos
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import quadroBebe from './img/quadro_bebe.jpg'
+import { ABERTURAS, DIVISOES, PE_DIREITO, divisaoEm, type Divisao } from './planta'
 
 type V3 = [number, number, number]
 
@@ -123,6 +125,337 @@ function Planta({ p, alt, larg = 0.35 }: { p: V3; alt: number; larg?: number }) 
           <icosahedronGeometry args={[f.r, 1]} />
         </mesh>
       ))}
+    </group>
+  )
+}
+
+/** cadeirão pequeno da sala (foto): tecido azul-marinho com pintinhas, costas em gomos, braços enrolados
+ *  com frente de madeira entalhada e cordão; origem no meio das costas, no chão, virado para -z */
+function Cadeirao(g: JSX.IntrinsicElements['group']) {
+  const tex = useMemo(
+    () =>
+      textura(
+        256,
+        (c, n) => {
+          c.fillStyle = '#2c3549'
+          c.fillRect(0, 0, n, n)
+          // grega discreta em tom mais escuro
+          c.strokeStyle = 'rgba(15,20,32,0.55)'
+          c.lineWidth = 3
+          for (let y = 16; y < n; y += 64)
+            for (let x = 0; x < n; x += 32) {
+              c.beginPath()
+              c.moveTo(x, y + 16)
+              c.lineTo(x, y)
+              c.lineTo(x + 24, y)
+              c.lineTo(x + 24, y + 12)
+              c.lineTo(x + 10, y + 12)
+              c.lineTo(x + 10, y + 6)
+              c.stroke()
+            }
+          // pintinhas claras
+          c.fillStyle = '#9aa6bb'
+          for (let y = 0; y < n; y += 32)
+            for (let x = (y / 32) % 2 ? 16 : 0; x < n; x += 32) c.fillRect(x + 6, y + 6, 4, 3)
+          const img = c.getImageData(0, 0, n, n)
+          for (let i = 0; i < img.data.length; i += 4) {
+            const r = (Math.random() - 0.5) * 14
+            img.data[i] += r
+            img.data[i + 1] += r
+            img.data[i + 2] += r
+          }
+          c.putImageData(img, 0, 0)
+        },
+        3,
+      ),
+    [],
+  )
+  const tecido = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }), [tex])
+  const madeira = mat('#5e3820', 0.45, { clearcoat: 0.4 })
+  const cordao = mat('#c9a77a', 0.6)
+  return (
+    <group {...g}>
+      {/* base de madeira e pés */}
+      <B p={[-0.47, 0.05, -0.9]} s={[0.94, 0.1, 0.86]} m={madeira} />
+      {[-0.42, 0.38].map((x) =>
+        [-0.86, -0.12].map((z) => <B key={`${x}${z}`} p={[x, 0, z]} s={[0.05, 0.05, 0.05]} m={madeira} />),
+      )}
+      {/* frente do assento, com cordão */}
+      <B p={[-0.3, 0.15, -0.88]} s={[0.6, 0.28, 0.7]} m={tecido} />
+      <B p={[-0.3, 0.29, -0.885]} s={[0.6, 0.015, 0.01]} m={cordao} />
+      <B p={[-0.3, 0.15, -0.885]} s={[0.6, 0.015, 0.01]} m={cordao} />
+      {/* almofada do assento */}
+      <mesh position={[0, 0.49, -0.55]} material={tecido} castShadow receiveShadow>
+        <boxGeometry args={[0.6, 0.13, 0.66]} />
+      </mesh>
+      {/* braços enrolados, com a frente de madeira entalhada */}
+      {[-1, 1].map((l) => (
+        <group key={l}>
+          <B p={[l < 0 ? -0.47 : 0.3, 0.15, -0.86]} s={[0.17, 0.45, 0.76]} m={tecido} />
+          <mesh position={[l * 0.4, 0.62, -0.5]} rotation-x={Math.PI / 2} material={tecido} castShadow>
+            <capsuleGeometry args={[0.105, 0.62, 6, 14]} />
+          </mesh>
+          <mesh position={[l * 0.4, 0.42, -0.885]} material={madeira} castShadow>
+            <boxGeometry args={[0.2, 0.55, 0.025]} />
+          </mesh>
+          <mesh position={[l * 0.4, 0.62, -0.88]} rotation-x={Math.PI / 2} material={madeira}>
+            <cylinderGeometry args={[0.115, 0.115, 0.03, 20]} />
+          </mesh>
+          <mesh position={[l * 0.4, 0.62, -0.897]} rotation-x={Math.PI / 2} material={cordao}>
+            <torusGeometry args={[0.095, 0.008, 6, 24]} />
+          </mesh>
+          <B p={[l * 0.4 - 0.005, 0.18, -0.9]} s={[0.01, 0.34, 0.01]} m={cordao} />
+        </group>
+      ))}
+      {/* costas: painel e quatro gomos verticais */}
+      <B p={[-0.42, 0.42, -0.2]} s={[0.84, 0.62, 0.18]} m={tecido} />
+      {[-0.27, -0.09, 0.09, 0.27].map((x) => (
+        <mesh key={x} position={[x, 0.78, -0.22]} material={tecido} castShadow>
+          <capsuleGeometry args={[0.095, 0.42, 6, 14]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.04, -0.13]} rotation-z={Math.PI / 2} material={tecido} castShadow>
+        <capsuleGeometry args={[0.1, 0.66, 6, 14]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** o quadro do Soneca bebé, encostado à parede em cima das costas do cadeirão */
+function QuadroBebe(g: JSX.IntrinsicElements['group']) {
+  const foto = useMemo(() => {
+    const t = new THREE.TextureLoader().load(quadroBebe)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  const moldura = mat('#6c6e66', 0.55)
+  const W = 0.46
+  const H = 0.64
+  const f = 0.05
+  return (
+    <group {...g}>
+      <B p={[-W / 2, 0, -0.03]} s={[W, f, 0.03]} m={moldura} />
+      <B p={[-W / 2, H - f, -0.03]} s={[W, f, 0.03]} m={moldura} />
+      <B p={[-W / 2, 0, -0.03]} s={[f, H, 0.03]} m={moldura} />
+      <B p={[W / 2 - f, 0, -0.03]} s={[f, H, 0.03]} m={moldura} />
+      <B p={[-W / 2, 0, -0.01]} s={[W, H, 0.01]} m={mat('#1c1c22', 0.9)} />
+      <mesh position={[0, H / 2, -0.016]} rotation-y={Math.PI}>
+        <planeGeometry args={[W - 2 * f + 0.004, H - 2 * f + 0.004]} />
+        <meshStandardMaterial map={foto} roughness={0.35} />
+      </mesh>
+    </group>
+  )
+}
+
+/** troços de parede de cada divisão (sem portas nem paredes entre retângulos da mesma divisão) */
+function trocos(d: Divisao) {
+  const out: { o: 'h' | 'v'; em: number; a: number; b: number; dentro: number; meia: number }[] = []
+  const P = 0.05
+  for (const [rx, ry, w, h] of d.rects) {
+    const lados: ['h' | 'v', number, number, number, number][] = [
+      ['h', ry, rx, rx + w, 1],
+      ['h', ry + h, rx, rx + w, -1],
+      ['v', rx, ry, ry + h, 1],
+      ['v', rx + w, ry, ry + h, -1],
+    ]
+    for (const [o, em, a0, b0, dentro] of lados) {
+      let ini: number | null = null
+      let ext = false
+      const fecha = (s: number) => {
+        if (ini !== null && s - ini > 0.04) out.push({ o, em, a: ini, b: s, dentro, meia: ext ? 0.11 : 0.06 })
+        ini = null
+      }
+      for (let s = a0; s <= b0 + 1e-6; s += P) {
+        const m = Math.min(s + P / 2, b0)
+        const px = o === 'h' ? m : em - dentro * 0.02
+        const py = o === 'h' ? em - dentro * 0.02 : m
+        const outra = divisaoEm(px, py)
+        const porta = ABERTURAS.some((ab) => ab.tipo !== 'janela' && ab.o === o && Math.abs(ab.em - em) < 0.01 && m > ab.de && m < ab.de + ab.larg)
+        const parede = outra?.id !== d.id && !porta && s < b0 - 1e-6
+        const e = !outra || !!outra.exterior
+        if (parede && (ini === null || e !== ext)) {
+          fecha(s)
+          ini = s
+          ext = e
+        } else if (!parede) fecha(s)
+      }
+      fecha(b0)
+    }
+  }
+  return out
+}
+
+/** rodapés de madeira nas divisões com chão de madeira ou mosaico, azulejo até ao teto na cozinha e na casa de banho */
+function Rodapes() {
+  const rodape = mat('#6b4421', 0.55)
+  const azul = useMemo(
+    () =>
+      textura(256, (c, n) => {
+        c.fillStyle = '#c9cac6'
+        c.fillRect(0, 0, n, n)
+        const t = n / 4
+        for (let i = 0; i < 4; i++)
+          for (let j = 0; j < 4; j++) {
+            c.fillStyle = `hsl(45, 12%, ${rnd(91, 95)}%)`
+            c.fillRect(i * t + 1.5, j * t + 1.5, t - 3, t - 3)
+          }
+      }),
+    [],
+  )
+  const pecas = useMemo(() => {
+    const l: { pos: V3; s: V3; azulejo: boolean; comp: number }[] = []
+    for (const d of DIVISOES) {
+      if (d.exterior || d.piso === 'cimento') continue
+      const azulejo = d.id === 'cozinha' || d.id === 'wc'
+      const esp = azulejo ? 0.008 : 0.015
+      const alt = azulejo ? PE_DIREITO : 0.08
+      for (const t of trocos(d)) {
+        const c = (t.a + t.b) / 2
+        const comp = t.b - t.a + (azulejo ? 0 : 0.12)
+        const off = t.em + t.dentro * (t.meia + esp / 2)
+        l.push(
+          t.o === 'h'
+            ? { pos: [c, alt / 2, off], s: [comp, alt, esp], azulejo, comp }
+            : { pos: [off, alt / 2, c], s: [esp, alt, comp], azulejo, comp },
+        )
+      }
+    }
+    return l
+  }, [])
+  return (
+    <group>
+      {pecas.map((p, i) =>
+        p.azulejo ? (
+          <mesh key={i} position={p.pos} receiveShadow>
+            <boxGeometry args={p.s} />
+            <meshPhysicalMaterial
+              map={(() => {
+                const t = azul.clone()
+                t.needsUpdate = true
+                t.repeat.set(p.comp / 0.8, PE_DIREITO / 0.8)
+                return t
+              })()}
+              roughness={0.25}
+              clearcoat={0.5}
+            />
+          </mesh>
+        ) : (
+          <mesh key={i} position={p.pos} material={rodape} receiveShadow>
+            <boxGeometry args={p.s} />
+          </mesh>
+        ),
+      )}
+    </group>
+  )
+}
+
+/** cozinha (foto): bancada em L com armários cor de mel e puxadores compridos, tampo de granito escuro,
+ *  máquina de lavar debaixo da bancada, armários de cima com duas portas de vidro fosco */
+function Cozinha() {
+  const mel = mat('#b8783a', 0.5, { clearcoat: 0.3 })
+  const granito = mat('#2a2d2c', 0.25, { clearcoat: 0.6 })
+  const inox = mat('#c3c6c9', 0.3, { metalness: 0.85 })
+  const branco = mat('#f3f3f0', 0.35)
+  const rodaPe = mat('#3a2a1c', 0.8)
+  const fosco = mat('#d9dfe0', 0.4, { transparent: true, opacity: 0.85 })
+  // portas de baixo: [x0, x1] ao longo da parede da sala (z 4.24–4.84)
+  const portasSul: [number, number][] = [
+    [0.11, 0.5],
+    [0.5, 1.4],
+    [1.4, 1.95],
+    [2.6, 3.44],
+  ]
+  return (
+    <group>
+      {/* bancada ao longo da parede da sala */}
+      {portasSul.map(([a, b]) => (
+        <group key={a}>
+          <B p={[a, 0.1, 4.25]} s={[b - a, 0.76, 0.59]} m={mel} />
+          <B p={[a + 0.004, 0.1, 4.244]} s={[0.006, 0.76, 0.01]} m={rodaPe} />
+          {b - a > 0.6 && <B p={[(a + b) / 2, 0.1, 4.244]} s={[0.006, 0.76, 0.01]} m={rodaPe} />}
+          {(b - a > 0.6 ? [(a + b) / 2 - 0.06, (a + b) / 2 + 0.04] : [b - 0.07]).map((x) => (
+            <B key={x} p={[x, 0.45, 4.225]} s={[0.018, 0.34, 0.02]} m={inox} />
+          ))}
+        </group>
+      ))}
+      <B p={[0.11, 0, 4.3]} s={[3.33, 0.1, 0.54]} m={rodaPe} />
+      {/* máquina de lavar roupa */}
+      <B p={[1.97, 0.02, 4.26]} s={[0.6, 0.84, 0.58]} m={branco} />
+      <mesh position={[2.27, 0.38, 4.255]} material={branco}>
+        <torusGeometry args={[0.2, 0.035, 10, 32]} />
+      </mesh>
+      <mesh position={[2.27, 0.38, 4.258]} rotation-x={Math.PI / 2} material={mat('#24272b', 0.1, { clearcoat: 1 })}>
+        <cylinderGeometry args={[0.17, 0.17, 0.01, 32]} />
+      </mesh>
+      <B p={[1.99, 0.74, 4.255]} s={[0.56, 0.08, 0.01]} m={mat('#e2e2de', 0.4)} />
+      <B p={[0.08, 0.86, 4.2]} s={[3.36, 0.04, 0.64]} m={granito} />
+      {/* lava-loiça, torneira e escorredor com pratos */}
+      <B p={[0.6, 0.86, 4.32]} s={[0.75, 0.045, 0.44]} m={inox} />
+      <B p={[0.66, 0.75, 4.37]} s={[0.63, 0.12, 0.34]} m={mat('#8e9295', 0.35, { metalness: 0.8 })} />
+      <mesh position={[0.97, 1.03, 4.74]} material={inox}>
+        <cylinderGeometry args={[0.015, 0.02, 0.3, 10]} />
+      </mesh>
+      <B p={[0.955, 1.16, 4.55]} s={[0.03, 0.025, 0.2]} m={inox} />
+      <B p={[0.12, 0.9, 4.4]} s={[0.42, 0.02, 0.36]} m={inox} />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={i} position={[0.2 + i * 0.06, 1.02, 4.58]} rotation-z={Math.PI / 2} material={mat(i === 2 ? '#2e6fb7' : i === 4 ? '#b8262e' : '#ecebe6', 0.3)}>
+          <cylinderGeometry args={[0.11, 0.11, 0.015, 24]} />
+        </mesh>
+      ))}
+      {/* máquina de café */}
+      <B p={[2.95, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
+      {/* bancada da parede do corredor, com placa e exaustor */}
+      <B p={[2.85, 0.1, 2.95]} s={[0.59, 0.76, 1.29]} m={mel} />
+      {[3.38, 3.8].map((z) => (
+        <B key={z} p={[2.844, 0.1, z]} s={[0.01, 0.76, 0.006]} m={rodaPe} />
+      ))}
+      {[3.32, 3.44, 3.74, 3.86].map((z) => (
+        <B key={z} p={[2.825, 0.45, z]} s={[0.02, 0.34, 0.018]} m={inox} />
+      ))}
+      <B p={[2.9, 0, 2.95]} s={[0.54, 0.1, 1.29]} m={rodaPe} />
+      <B p={[2.8, 0.86, 2.93]} s={[0.64, 0.04, 1.31]} m={granito} />
+      <B p={[2.95, 0.9, 3.45]} s={[0.5, 0.008, 0.58]} m={mat('#0f1012', 0.1, { clearcoat: 1 })} />
+      {[
+        [3.08, 3.58],
+        [3.3, 3.58],
+        [3.08, 3.88],
+        [3.3, 3.88],
+      ].map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x + 0.0, 0.909, z]} rotation-x={-Math.PI / 2} material={mat('#3a3d42', 0.4)}>
+          <ringGeometry args={[0.06, 0.08, 24]} />
+        </mesh>
+      ))}
+      <B p={[3.1, 1.6, 3.43]} s={[0.34, 0.12, 0.62]} m={inox} />
+      <B p={[3.25, 1.72, 3.62]} s={[0.19, 0.6, 0.24]} m={inox} />
+      {/* micro-ondas */}
+      <B p={[2.9, 0.9, 2.98]} s={[0.36, 0.28, 0.46]} m={mat('#1d1e21', 0.35)} />
+      <B p={[2.895, 0.94, 3.02]} s={[0.006, 0.2, 0.3]} m={mat('#0a0a0c', 0.1, { clearcoat: 1 })} />
+      {/* armários de cima (parede da sala), duas portas de vidro fosco ao meio */}
+      {[
+        [0.11, 0.55],
+        [0.55, 1.0],
+        [1.0, 1.45],
+        [1.45, 1.85],
+        [1.85, 2.25],
+        [2.25, 2.7],
+        [2.7, 3.11],
+      ].map(([a, b], i) => (
+        <group key={a}>
+          <B p={[a, 1.45, 4.51]} s={[b - a, 0.72, 0.33]} m={i === 3 || i === 4 ? mel : mel} />
+          {(i === 3 || i === 4) && <B p={[a + 0.06, 1.51, 4.505]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
+          <B p={[a, 1.45, 4.505]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
+          <B p={[i % 2 ? a + 0.05 : b - 0.07, 1.5, 4.49]} s={[0.016, 0.22, 0.02]} m={inox} />
+        </group>
+      ))}
+      {/* armários de cima na parede do corredor (até ao exaustor) */}
+      <B p={[3.11, 1.45, 4.1]} s={[0.33, 0.72, 0.74]} m={mel} />
+      <B p={[3.11, 1.45, 2.95]} s={[0.33, 0.72, 0.46]} m={mel} />
+      <B p={[3.105, 1.45, 4.47]} s={[0.008, 0.72, 0.006]} m={rodaPe} />
+      {/* frigorífico ao pé da porta do pátio */}
+      <B p={[0.13, 0, 1.33]} s={[0.64, 1.8, 0.64]} m={mat('#e9eae7', 0.3)} />
+      <B p={[0.13, 1.18, 1.966]} s={[0.64, 0.008, 0.008]} m={mat('#b9bab6', 0.5)} />
+      <B p={[0.68, 0.7, 1.97]} s={[0.025, 0.35, 0.025]} m={inox} />
+      <B p={[0.68, 1.3, 1.97]} s={[0.025, 0.3, 0.025]} m={inox} />
     </group>
   )
 }
@@ -401,13 +734,9 @@ function Sala() {
         <B p={[-0.15, 0, -0.15]} s={[0.3, 0.6, 0.3]} m={madeira} />
         <Planta p={[0, 0.6, 0]} alt={0.55} larg={0.3} />
       </group>
-      {/* poltrona do lado da rua, virada para a mesinha */}
-      <group position={[5.35, 0, 9.1]} rotation-y={Math.PI - 0.7}>
-        <B p={[-0.42, 0, -0.4]} s={[0.84, 0.42, 0.8]} m={tecido2} />
-        <B p={[-0.42, 0.42, 0.22]} s={[0.84, 0.48, 0.18]} m={tecido} />
-        <B p={[-0.42, 0.42, -0.4]} s={[0.14, 0.24, 0.8]} m={tecido} />
-        <B p={[0.28, 0.42, -0.4]} s={[0.14, 0.24, 0.8]} m={tecido} />
-      </group>
+      {/* cadeirão pequeno no canto da frente, com o quadro do Soneca bebé encostado à parede */}
+      <Cadeirao position={[5.75, 0, 9.78]} />
+      <QuadroBebe position={[5.72, 1.13, 9.66]} rotation-x={0.16} />
       {/* moldura de gesso no teto */}
       {[
         [[1.96, 2.52, 4.96], [4.38, 0.08, 0.08]],
@@ -427,6 +756,8 @@ export function Mobilia() {
       <QuartoSoneca />
       <Sala />
       <Garagem />
+      <Cozinha />
+      <Rodapes />
     </>
   )
 }
@@ -440,7 +771,10 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [1.98, 6.3, 2.88, 8.4], // sofá
   [3.65, 6.75, 4.35, 7.95], // mesinha
   [5.9, 6.1, 6.36, 8.3], // móvel da TV e estante
-  [4.85, 8.6, 5.85, 9.6], // poltrona
+  [5.27, 8.87, 6.23, 9.79], // cadeirão
+  [0.11, 4.2, 3.44, 4.84], // bancada da cozinha
+  [2.8, 2.93, 3.44, 4.84], // bancada do lado do corredor
+  [0.13, 1.33, 0.77, 1.97], // frigorífico
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15], // sofá da garagem

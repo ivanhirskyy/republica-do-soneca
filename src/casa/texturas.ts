@@ -49,8 +49,8 @@ export function texturas() {
       const off = rnd(0, n)
       let y = 0
       while (y < n) {
-        const comp = Math.min(rnd(0.35, 0.7) * n, n - y)
-        c.fillStyle = `hsl(${rnd(27, 31)}, ${rnd(36, 42)}%, ${rnd(44, 50)}%)`
+        const comp = Math.min(rnd(0.5, 1.0) * n, n - y)
+        c.fillStyle = `hsl(${rnd(27, 30)}, ${rnd(46, 52)}%, ${rnd(40, 44)}%)`
         for (const dy of [0, -n]) {
           const y0 = ((y + off) % n) + dy
           c.fillRect(i * t, y0, t, comp)
@@ -139,7 +139,7 @@ export function texturas() {
     })
   return {
     piso: { madeira, mosaico, azulejo, marquise, lajeado, cimento, tijoleira } as Record<Piso, THREE.Texture>,
-    parede: reboco('#ece6da', 7),
+    parede: reboco('#efdec0', 7),
     fachada: reboco('#e9dcc4', 16),
     relva: canvas(256, (c, n) => {
       c.fillStyle = '#6b6a45'
