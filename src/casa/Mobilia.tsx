@@ -917,7 +917,8 @@ function Nicho() {
   const X = 10.09
   const E = 10.39 - X
   // o nicho fica a meio da parede do lado da garagem (foto quarto_ultrawide); o recheio foi feito para z 1,55–2,85
-  const DZ = 0.63
+  const DZ = 0.88
+  const FUNDO = 5.34 // face da parede do quarto da mãe
   const [z0, z1, y1] = [1.55 + DZ, 2.85 + DZ, 2.05]
   const livros = ['#1f2a44', '#2f6f9e', '#3b8fc7', '#4aa0d8', '#d9532b', '#c23b22', '#e0662f']
   const preto = mat('#151517', 0.5)
@@ -946,16 +947,16 @@ function Nicho() {
   return (
     <group>
       {/* parede engrossada à volta do nicho, que vai do chão até 2,05 m */}
-      <B p={[X, y1, 0.81]} s={[E, PE_DIREITO - y1, 4.84 - 0.81]} m={reboco} />
+      <B p={[X, y1, 0.81]} s={[E, PE_DIREITO - y1, FUNDO - 0.81]} m={reboco} />
       <B p={[X, 0, 0.81]} s={[E, y1, z0 - 0.81]} m={reboco} />
-      <B p={[X, 0, z1]} s={[E, y1, 4.84 - z1]} m={reboco} />
+      <B p={[X, 0, z1]} s={[E, y1, FUNDO - z1]} m={reboco} />
       {/* prateleiras: chão, 0,5, 1,0 e 1,5 m */}
       <B p={[X, 0, z0]} s={[E, 0.05, z1 - z0]} m={reboco} />
       {[0.47, 0.97, 1.47].map((y) => (
         <B key={y} p={[X, y, z0]} s={[E, 0.03, z1 - z0]} m={reboco} />
       ))}
       <B p={[X - 0.015, 0, 0.81]} s={[0.015, 0.08, z0 - 0.81]} m={rodape} />
-      <B p={[X - 0.015, 0, z1]} s={[0.015, 0.08, 4.84 - z1]} m={rodape} />
+      <B p={[X - 0.015, 0, z1]} s={[0.015, 0.08, FUNDO - z1]} m={rodape} />
       <group position-z={DZ}>
       {/* prateleira de cima: livros, consola e comando */}
       {livros.map((c, i) => (
@@ -1099,7 +1100,7 @@ function ComodaCandeeiro() {
     return new THREE.LatheGeometry(pts, 24)
   }, [])
   const junta = mat('#8a6a45', 0.8)
-  const [x0, z0, L, P, H] = [7.36, 0.82, 0.44, 0.42, 0.8]
+  const [x0, z0, L, P, H] = [7.21, 0.82, 0.44, 0.42, 0.8]
   return (
     <group>
       <B p={[x0, 0, z0]} s={[P, H, L]} m={carvalho} />
@@ -1138,7 +1139,7 @@ function QuartoSoneca() {
   return (
     <group>
       {/* cama de 1,35 atravessada: cabeceira na parede do corredor, entre a cómoda (ao pé da janela) e a secretária */}
-      <CamaSoneca x0={7.37} z0={1.53} />
+      <CamaSoneca x0={7.22} z0={1.53} />
       <ComodaCandeeiro />
       {/* vitrine (o «armário» do esboço) encostada à parede da janela, ao lado dela */}
       <group>
@@ -1156,8 +1157,10 @@ function QuartoSoneca() {
       {/* prateleiras embutidas na parede do pátio: nicho rebocado do chão até 2 m, com quatro prateleiras */}
       <Nicho />
       {/* secretária com estante por cima (madeira clara), junto à porta: torre do PC à esquerda, teclado RGB */}
-      <Secretaria />
-      <group position={[8.35, 0, 3.42]} rotation-y={Math.PI / 2 - 0.2}>
+      <group position-x={-0.15}>
+        <Secretaria />
+      </group>
+      <group position={[8.2, 0, 3.42]} rotation-y={Math.PI / 2 - 0.2}>
         <mesh position={[0, 0.05, 0]} material={preto}>
           <cylinderGeometry args={[0.3, 0.3, 0.04, 5]} />
         </mesh>
@@ -1171,9 +1174,9 @@ function QuartoSoneca() {
         <B p={[0.26, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
       </group>
       {/* mochila no chão, encostada à parede do quarto da mãe */}
-      <B p={[8.85, 0, 4.55]} s={[0.32, 0.38, 0.2]} m={preto} r={0.2} />
+      <B p={[8.85, 0, 5.05]} s={[0.32, 0.38, 0.2]} m={preto} r={0.2} />
       {/* roupeiro cinzento de duas portas a seguir ao nicho, até ao canto; escadote branco encostado e roupa pendurada */}
-      <group>
+      <group position-z={0.5}>
         <B p={[9.53, 0, 3.54]} s={[0.56, 1.95, 1.3]} m={cinza} />
         <B p={[9.52, 1.9, 3.53]} s={[0.58, 0.06, 1.32]} m={preto} />
         <B p={[9.524, 0.04, 4.188]} s={[0.008, 1.84, 0.006]} m={mat('#2a2c30', 0.5)} />
@@ -1187,7 +1190,7 @@ function QuartoSoneca() {
         <B p={[9.46, 0.85, 4.42]} s={[0.04, 0.4, 0.26]} m={mat('#1f7fc4', 0.9)} />
         <B p={[9.475, 1.35, 4.62]} s={[0.04, 0.35, 0.09]} m={mat('#55595d', 0.95)} r={-0.2} />
       </group>
-      <group position={[9.36, 0, 3.78]} rotation-z={-0.1}>
+      <group position={[9.36, 0, 4.28]} rotation-z={-0.1}>
         {[-0.22, 0.22].map((z) => (
           <B key={z} p={[-0.02, 0, z - 0.015]} s={[0.04, 1.62, 0.03]} m={alu} />
         ))}
@@ -1317,12 +1320,12 @@ export function Mobilia() {
 
 /** caixas de colisão dos móveis grandes (x0, z0, x1, z1) */
 export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
-  [7.36, 1.49, 9.46, 2.91], // cama
-  [7.36, 0.81, 7.84, 1.27], // cómoda com o candeeiro
+  [7.21, 1.49, 9.31, 2.91], // cama
+  [7.21, 0.81, 7.69, 1.27], // cómoda com o candeeiro
   [9.3, 0.81, 10.06, 1.25], // vitrine
-  [10.09, 0.81, 10.4, 4.84], // parede do nicho
-  [9.3, 3.54, 10.09, 4.84], // roupeiro cinzento e escadote
-  [7.36, 3.0, 7.96, 3.88], // secretária
+  [10.09, 0.81, 10.4, 5.34], // parede do nicho
+  [9.3, 4.04, 10.09, 5.34], // roupeiro cinzento e escadote
+  [7.21, 3.0, 7.81, 3.88], // secretária
   [1.97, 6.4, 2.9, 8.54], // sofá
   [3.66, 6.7, 4.34, 7.9], // mesinha
   [5.95, 6.36, 6.36, 7.86], // móvel da TV
