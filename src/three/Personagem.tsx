@@ -65,6 +65,13 @@ const vb = new THREE.Vector3()
 const vc = new THREE.Vector3()
 const vd = new THREE.Vector3()
 const m4 = new THREE.Matrix4()
+const qd = new THREE.Quaternion()
+const ve = new THREE.Vector3()
+const vf = new THREE.Vector3()
+/** dobra máxima do pulso (rad) */
+const PULSO_MAX = 1.0
+/** fração da torção do pulso que levam o antebraço e os ossos de torção 1 e 2 (o resto fica no pulso) */
+const TORCAO_F = [0.2, 0.5, 0.8]
 
 const ss = THREE.MathUtils.smoothstep
 const clamp = THREE.MathUtils.clamp
@@ -144,6 +151,8 @@ function lerPos(d: Int16Array, c: Clipe, f: number, out: THREE.Vector3) {
 
 type Lado = 'Left' | 'Right'
 const DEDOS = ['Index', 'Middle', 'Ring', 'Pinky']
+/** quanto dobra cada falange (da base para a ponta) */
+const FALANGE = [0.8, 1, 0.7]
 
 export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['group'] & Props>(function Personagem({ onMomento, ...props }, ref) {
   const gltf = useLoader(GLTFLoader, URL_MODELO)
@@ -225,10 +234,24 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     const bocalNaMao = new THREE.Vector3().setFromMatrixPosition(bocal.matrixWorld).applyMatrix4(ossos.RightHand.bone.matrixWorld.clone().invert())
     prender(cig, ossos.RightHandIndex1.bone)
 
-    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, peitoRestInv, peitoRestQInv, PES }
+    // rotação local de descanso das mãos (para repartir a torção do pulso com o antebraço)
+    const maoRest = { Left: ossos.LeftHand.bone.quaternion.clone(), Right: ossos.RightHand.bone.quaternion.clone() } as Record<Lado, THREE.Quaternion>
+    // ossos de torção do antebraço (filhos do antebraço, só mexem na pele): com a fração da torção que cada um leva
+    const torcao = {} as Record<Lado, { bone: THREE.Bone; rest: THREE.Quaternion; f: number }[]>
+    for (const l of ['Left', 'Right'] as Lado[])
+      torcao[l] = (
+        [
+          ['Torcao1', TORCAO_F[1]],
+          ['Torcao2', TORCAO_F[2]],
+        ] as const
+      )
+        .filter(([n]) => ossos[l + 'ForeArm' + n])
+        .map(([n, f]) => ({ bone: ossos[l + 'ForeArm' + n].bone, rest: ossos[l + 'ForeArm' + n].bone.quaternion.clone(), f }))
+
+    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, peitoRestInv, peitoRestQInv, PES }
   }, [gltf])
 
-  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, peitoRestInv, peitoRestQInv, PES } = rig
+  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, peitoRestInv, peitoRestQInv, PES } = rig
 
   // ---------- fumo ----------
   const fumo = useMemo(() => {
@@ -288,6 +311,12 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       hp: new THREE.Vector3(),
       tq: new THREE.Quaternion(),
       tq2: new THREE.Quaternion(),
+      fS: new THREE.Vector3(),
+      fE: new THREE.Vector3(),
+      fW: new THREE.Vector3(),
+      ded: new THREE.Vector3(),
+      palmaC: new THREE.Vector3(),
+      cot: new THREE.Vector3(),
     }),
     [],
   )
@@ -304,6 +333,16 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     qb.copy(T.pq).invert().multiply(q).multiply(T.pq)
     b.quaternion.premultiply(qb)
     b.updateMatrixWorld(true)
+  }
+  /** onde fica a articulação do meio de uma IK de dois ossos (a mesma conta de ik2, sem mexer nos ossos) */
+  const meioIK = (pS: THREE.Vector3, a: number, b: number, alvo: THREE.Vector3, polo: THREE.Vector3, out: THREE.Vector3) => {
+    const u = T.u.copy(alvo).sub(pS)
+    const d = clamp(u.length(), Math.abs(a - b) + 0.01, (a + b) * 0.995)
+    u.normalize()
+    const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)
+    const v = T.v.copy(polo).normalize()
+    v.addScaledVector(u, -v.dot(u)).normalize()
+    return out.copy(pS).addScaledVector(u, a * cosA).addScaledVector(v, a * Math.sqrt(1 - cosA * cosA))
   }
   /** IK de dois ossos (pose completa): a ponta vai a `alvo`, a articulação do meio puxa para `polo` */
   const ik2 = (A: THREE.Bone, F: THREE.Bone, H: THREE.Bone, alvo: THREE.Vector3, polo: THREE.Vector3) => {
@@ -343,6 +382,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     if (qMao) {
       ossosB[2].getWorldQuaternion(T.qCur)
       rodarMundo(ossosB[2], qc.copy(qMao).multiply(T.qCur.invert()))
+      limitarPulso(lado)
     }
     if (w < 0.999) {
       ossosB.forEach((b, i) => b.quaternion.copy(T.q0[i].slerp(T.q1[i].copy(b.quaternion), w)))
@@ -351,10 +391,51 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       if (ang) rodarMundo(ossosB[0], qc.setFromAxisAngle(dirPeito(0, 0, 1, vc), lado === 'Left' ? ang : -ang))
     }
   }
+  /** o pulso não dobra mais que PULSO_MAX em relação ao antebraço (a mão endireita-se o que for preciso) */
+  const limitarPulso = (lado: Lado) => {
+    const F = ossos[lado + 'ForeArm'].bone
+    const H = ossos[lado + 'Hand'].bone
+    const ant = ve.setFromMatrixPosition(H.matrixWorld).sub(va.setFromMatrixPosition(F.matrixWorld)).normalize()
+    const ded = vf.setFromMatrixPosition(ossos[lado + 'HandMiddle1'].bone.matrixWorld).sub(va.setFromMatrixPosition(H.matrixWorld)).normalize()
+    const ang = Math.acos(clamp(ant.dot(ded), -1, 1))
+    if (ang <= PULSO_MAX) return
+    qc.setFromUnitVectors(ded, ant)
+    rodarMundo(H, qd.copy(ID).slerp(qc, (ang - PULSO_MAX) / ang))
+  }
+  /**
+   * a torção do pulso (rodar a mão à volta do antebraço) não fica toda no osso da mão: reparte-se pelo antebraço e
+   * pelos ossos de torção dele, como o rádio faz (sem isto a pele do pulso torce-se como um rebuçado). Sem ossos de
+   * torção (modelo antigo), metade vai para o antebraço.
+   */
+  const repartirTorcao = (lado: Lado) => {
+    const tor = torcao[lado]
+    for (const x of tor) x.bone.quaternion.copy(x.rest)
+    const f = tor.length ? TORCAO_F[0] : 0.5
+    const F = ossos[lado + 'ForeArm'].bone
+    const H = ossos[lado + 'Hand'].bone
+    const eixo = va.copy(H.position).normalize()
+    const D = qb.copy(H.quaternion).multiply(qc.copy(maoRest[lado]).invert())
+    const p = D.x * eixo.x + D.y * eixo.y + D.z * eixo.z
+    const tw = qd.set(eixo.x * p, eixo.y * p, eixo.z * p, D.w)
+    if (tw.lengthSq() < 1e-8) return
+    tw.normalize()
+    const meia = qc.copy(ID).slerp(tw, f)
+    F.quaternion.multiply(meia)
+    H.quaternion.premultiply(meia.invert())
+    // os ossos de torção rodam à volta do mesmo eixo (no espaço do antebraço), pelo que falta até à sua fração
+    for (const x of tor) x.bone.quaternion.premultiply(qa.copy(ID).slerp(tw, x.f - f))
+    F.updateMatrixWorld(true)
+  }
   /** dobra os dedos (0 = abertos como em descanso, 1,5 = punho) */
   const fechar = (lado: Lado, ang: number, dedos = DEDOS, falanges = [1, 2, 3]) => {
     const sg = lado === 'Left' ? -1 : 1
-    for (const d of dedos) for (const k of falanges) torcer(`${lado}Hand${d}${k}`, Z, sg * ang * (k === 1 ? 0.8 : 1))
+    for (const d of dedos) for (const k of falanges) torcer(`${lado}Hand${d}${k}`, Z, sg * ang * FALANGE[k - 1])
+  }
+  /** mão relaxada: cada dedo dobra um pouco mais que o anterior (indicador → mindinho); o polegar chega-se à palma */
+  const relaxar = (lado: Lado, angs: number[], polegar: number) => {
+    DEDOS.forEach((d, i) => fechar(lado, angs[i], [d]))
+    torcer(lado + 'HandThumb1', Y, (lado === 'Left' ? -1 : 1) * polegar)
+    torcer(lado + 'HandThumb2', Z, (lado === 'Left' ? -1 : 1) * polegar * 0.5)
   }
   /** ponto/direção dados no espaço de descanso, presos ao peito tal como está agora */
   const noPeito = (x: number, y: number, z: number, out: THREE.Vector3) =>
@@ -431,9 +512,10 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     torcer('Head', Y, lx * 0.6)
     torcer('Neck', X, -ly * 0.4)
     torcer('Head', X, -ly * 0.6)
-    // dedos que seguram o cigarro: anelar e mindinho fechados, indicador e médio a apertar
-    fechar('Right', 0.95, ['Ring', 'Pinky'])
-    fechar('Right', 0.35, ['Index', 'Middle'], [1, 2])
+    // dedos que seguram o cigarro: indicador e médio quase direitos a apertá-lo, anelar e mindinho dobrados sem garra;
+    // a mão livre fica relaxada
+    relaxar('Right', [0.28, 0.3, 0.62, 0.78], 0.35)
+    relaxar('Left', [0.16, 0.24, 0.32, 0.4], 0.25)
 
     if (ac) {
       torcer('Spine1', Z, -0.05 * ac.w)
@@ -552,10 +634,26 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         [2.05, 1],
         [2.75, 0],
       ])
-      const qm = maoPara('Right', dirPeito(0.35, 1, 0.1, f1), dirPeito(0.2, 0, -1, f2), T.qMao)
-      boca.getWorldPosition(alvo)
-      alvo.sub(va.copy(bocalNaMao).applyQuaternion(qm))
-      braco('Right', alvo, dirPeito(-1, -0.9, -0.2, polo), qm, sobe * fu.w, 0.12)
+      // o antebraço sobe do cotovelo (em baixo, à frente e um pouco para fora) até à boca e a mão segue-o, com o pulso
+      // só um pouco para trás: a direção dos dedos sai do cotovelo previsto, e o alvo do pulso do bocal na boca
+      const qm = T.qMao
+      const { fS, fE, fW, ded, palmaC, cot } = T
+      ossos.RightArm.bone.getWorldPosition(fS)
+      ossos.RightForeArm.bone.getWorldPosition(fE)
+      ossos.RightHand.bone.getWorldPosition(fW)
+      const la = fE.distanceTo(fS)
+      const lb = fW.distanceTo(fE)
+      dirPeito(-0.55, -1, 0.45, polo)
+      dirPeito(0.45, 1, 0.2, ded)
+      dirPeito(0.15, 0, -1, palmaC)
+      for (let it = 0; it < 4; it++) {
+        maoPara('Right', f1.copy(ded), f2.copy(palmaC), qm)
+        boca.getWorldPosition(alvo)
+        alvo.sub(va.copy(bocalNaMao).applyQuaternion(qm))
+        meioIK(fS, la, lb, alvo, polo, cot)
+        ded.copy(alvo).sub(cot).normalize().addScaledVector(palmaC, -0.3).normalize()
+      }
+      braco('Right', alvo, polo, qm, sobe * fu.w, 0.12)
     }
 
     // braço esquerdo: na dança bomba também, com o punho fechado
@@ -621,6 +719,9 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         K.quaternion.setFromRotationMatrix(m4)
       }
     } else if (kebab.current) kebab.current.visible = false
+
+    repartirTorcao('Left')
+    repartirTorcao('Right')
 
     // ---- fumo: fio fino da brasa e as baforadas ----
     if (grupoFumo.current && Math.random() < dt * 9) {

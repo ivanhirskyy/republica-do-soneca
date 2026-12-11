@@ -335,9 +335,38 @@ for parte in ('corpo', 'cabeca'):
         A_ = sp.csr_matrix((np.ones(2 * len(I_)), (np.r_[I_, J_], np.r_[J_, I_])), shape=(nvx, nvx)); A_.data[:] = 1
         An_ = sp.diags(1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1)) @ A_
         # o voto espalha-se pela malha com o peso: onde a evidência é fraca manda a vizinhança
+        den0 = den.copy()
         for _ in range(40):
             num = 0.5 * num + 0.5 * (An_ @ num); den = 0.5 * den + 0.5 * (An_ @ den)
         sv = np.where(den > 1e-9, num / np.maximum(den, 1e-9), 0.5)
+        if 'braco' in partes[parte] and os.environ.get('CINTA', '1') == '1':
+            # cintura onde nenhuma foto vê (de lado, tapada pelo braço): o voto espalhado fazia uma faixa cinzenta
+            # esborratada. Aí o cós segue a altura a que está nas fotos, interpolada à volta do corpo.
+            anca_ = (J['LeftUpLeg'][2] + J['RightUpLeg'][2]) / 2
+            cv_ = co; bv_ = partes[parte]['braco']
+            faixa_ = (cv_[:, 2] > anca_ - 0.06) & (cv_[:, 2] < anca_ + 0.2) & (bv_ < 0.3)
+            thr_ = 0.08 * np.median(den0[den0 > 0])
+            conf_ = den0 > thr_
+            ar_ = np.r_[tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]
+            fr_ = ar_[conf_[ar_].all(1) & faixa_[ar_].all(1) & ((sv[ar_[:, 0]] - 0.5) * (sv[ar_[:, 1]] - 0.5) < 0)]
+            if len(fr_) > 20:
+                u_ = (0.5 - sv[fr_[:, 0]]) / (sv[fr_[:, 1]] - sv[fr_[:, 0]])
+                pz = cv_[fr_[:, 0]] + (cv_[fr_[:, 1]] - cv_[fr_[:, 0]]) * u_[:, None]
+                th = np.arctan2(pz[:, 1], pz[:, 0]); nb = 36
+                kb = ((th + np.pi) / (2 * np.pi) * nb).astype(int) % nb
+                hz = np.full(nb, np.nan)
+                for k in range(nb):
+                    if (kb == k).sum() >= 3: hz[k] = np.median(pz[kb == k, 2])
+                okb = ~np.isnan(hz)
+                if okb.sum() >= 4:
+                    xs = np.nonzero(okb)[0]
+                    hz = np.interp(np.arange(nb), np.r_[xs - nb, xs, xs + nb], np.r_[hz[xs], hz[xs], hz[xs]])
+                    tv = (np.arctan2(cv_[:, 1], cv_[:, 0]) + np.pi) / (2 * np.pi) * nb - 0.5
+                    hv = np.interp(tv, np.arange(-1, nb + 1), np.r_[hz[-1], hz, hz[0]])
+                    sv_h = np.clip(0.5 + (cv_[:, 2] - hv) / 0.006, 0, 1)
+                    c_ = np.clip(den0 / thr_, 0, 1) * faixa_ + (~faixa_)
+                    sv = c_ * sv + (1 - c_) * sv_h
+                    print('   cintura: cós a %d alturas, %d vértices sem evidência' % (okb.sum(), ((c_ < 0.5) & faixa_).sum()))
         S_t = (sv[tri[tt]] * bb).sum(1)
         joelho = (J['LeftLeg'][2] + J['RightLeg'][2]) / 2
         anca = (J['LeftUpLeg'][2] + J['RightUpLeg'][2]) / 2; ombro = (J['LeftArm'][2] + J['RightArm'][2]) / 2
@@ -442,6 +471,19 @@ for parte in ('corpo', 'cabeca'):
             vcc = vc.copy(); conhecido = temv & (pele_v == classe)
             if not conhecido.any(): continue
             vcc[~conhecido] = vcc[conhecido].mean(0)
+            if classe and 'mao' in partes[parte]:
+                # mãos (nenhuma foto as pinta): começam com a cor do pulso do mesmo lado, não com a média do corpo
+                # (a difusão não chega ao fundo da mão e ficavam mais pálidas que o antebraço)
+                mv = np.zeros(nv); np.maximum.at(mv, solda, partes[parte]['mao'])
+                cw_ = np.zeros((nv, 3)); cw_[solda] = co
+                for sg in (-1, 1):
+                    lado_ = np.sign(cw_[:, 0]) == sg
+                    anel = lado_ & (mv > 0.3) & (mv < 0.6)
+                    if anel.sum() < 5: continue
+                    c0 = cw_[anel].mean(0)
+                    # a pele do antebraço junto ao pulso (até ~13 cm), a que as fotos pintaram
+                    pulso_ = conhecido & lado_ & (mv < 0.3) & (np.linalg.norm(cw_ - c0, axis=1) < 0.08)
+                    if pulso_.sum() > 5: vcc[~conhecido & lado_ & (mv >= 0.3)] = np.median(vcc[pulso_], axis=0)
             for _ in range(400):
                 nov = An @ vcc
                 vcc[~conhecido] = nov[~conhecido]
@@ -449,15 +491,41 @@ for parte in ('corpo', 'cabeca'):
             col[alvo] = (vcc[tri[tt[alvo]]] * bb[alvo, :, None]).sum(1)
     if pele_t is not None:
         # transição suave entre o que as fotos veem e o que foi preenchido (sem degraus serrilhados)
-        sv_ = np.zeros(nv); sw_ = np.zeros(nv); vs_ = np.zeros((nv, 3))
+        # (a versão desfocada é por classe: pele com pele, calção com calção; misturadas faziam a mancha cinzenta na cintura)
+        sv_ = np.zeros(nv); sw_ = np.zeros(nv)
         for k in range(3):
             np.add.at(sv_, tri[tt, k], ok * bb[:, k]); np.add.at(sw_, tri[tt, k], bb[:, k])
-            np.add.at(vs_, tri[tt, k], col * bb[:, k:k + 1])
-        sv_ /= np.maximum(sw_, 1e-9); vs_ /= np.maximum(sw_, 1e-9)[:, None]
-        for _ in range(6): sv_ = An @ sv_
-        for _ in range(25): vs_ = An @ vs_
-        a_ = np.clip(((sv_[tri[tt]] * bb).sum(1) - 0.25) / 0.6, 0, 1)[:, None]
-        col = col * a_ + (vs_[tri[tt]] * bb[..., None]).sum(1) * (1 - a_)
+        sv_ /= np.maximum(sw_, 1e-9)
+        for _ in range(int(os.environ.get('TRANS_IT', '30'))): sv_ = An @ sv_   # largo: com o braço no ar a axila (que nenhuma foto vê) fica à mostra
+        borr = np.zeros_like(col)
+        for classe in (True, False):
+            m_ = (pele_t == classe).astype(np.float64)
+            vs_ = np.zeros((nv, 3)); ws_ = np.zeros(nv)
+            for k in range(3):
+                np.add.at(vs_, tri[tt, k], col * (m_ * bb[:, k])[:, None]); np.add.at(ws_, tri[tt, k], m_ * bb[:, k])
+            for _ in range(25): vs_ = An @ vs_; ws_ = An @ ws_
+            vb_ = vs_ / np.maximum(ws_, 1e-9)[:, None]
+            sel = pele_t == classe
+            borr[sel] = (vb_[tri[tt[sel]]] * bb[sel, :, None]).sum(1)
+        a_ = np.clip(((sv_[tri[tt]] * bb).sum(1) - 0.3) / 0.65, 0, 1)[:, None]
+        a_ = np.minimum(a_, np.clip((0.55 - h_mao) / 0.5, 0, 1)[:, None])   # o pulso passa devagar da foto para a cor da mão
+        col = col * a_ + borr * (1 - a_)
+    if 'mao' in partes[parte] and (h_mao > 0.3).any():
+        # mãos: só cor de preenchimento, ficavam lisas como uma luva. Escurecem-se as concavidades da malha (entre os
+        # dedos, nas pregas, junto às unhas) e clareiam-se um pouco os nós, como faria a luz ambiente
+        cw_ = np.zeros((nv, 3)); cw_[tri.ravel()] = co[partes[parte]['tri'].ravel()]
+        nr_ = np.zeros((nv, 3)); e1 = cw_[tri[:, 1]] - cw_[tri[:, 0]]; e2 = cw_[tri[:, 2]] - cw_[tri[:, 0]]; fn = np.cross(e1, e2)
+        for k in range(3): np.add.at(nr_, tri[:, k], fn)
+        nr_ /= np.linalg.norm(nr_, axis=1, keepdims=True) + 1e-12
+        cv = ((An @ cw_ - cw_) * nr_).sum(1)
+        for _ in range(2): cv = An @ cv
+        mv_ = np.zeros(nv); np.maximum.at(mv_, tri.ravel(), partes[parte]['mao'][partes[parte]['tri'].ravel()])
+        ref_ = np.percentile(np.abs(cv[mv_ > 0.3]), 90) + 1e-12
+        cvt = (cv[tri[tt]] * bb).sum(1) / ref_
+        som = np.clip(1 - float(os.environ.get('MAO_AO', '0.22')) * np.clip(cvt, -0.6, 1.5), 0.6, 1.12)
+        hm = np.clip((h_mao - 0.3) / 0.3, 0, 1)
+        col = col * (1 + hm * (som - 1))[:, None]
+        print('   mãos: sombreado das concavidades em %d texels' % (hm > 0).sum())
     if axila_m is not None and (axila_m > 0).any():
         vs = np.zeros((nv, 3)); vw2 = np.zeros(nv)
         for k in range(3):
@@ -470,6 +538,24 @@ for parte in ('corpo', 'cabeca'):
     tex = np.zeros((T, T, 3), np.float32); tex[cobre] = col
     idx = ndimage.distance_transform_edt(~cobre, return_distances=False, return_indices=True)
     tex = tex[idx[0], idx[1]]
+    if pele_t is not None and os.environ.get('TRAMA', '1') == '1':
+        # calção que nenhuma foto vê (de lado, atrás do braço): a difusão dá a cor certa mas lisa, uma mancha no meio
+        # do tecido. Ganha o pormenor fino (passa-alto) de um pedaço do calção bem visto, em mosaico.
+        vis_c = np.zeros((T, T), bool); vis_c[cobre] = ok & ~pele_t
+        cego = np.zeros((T, T), np.float32); cego[cobre] = (~pele_t) * (1 - a_[:, 0])   # a_: quanto a foto conta (bloco da transição)
+        dist_v = ndimage.distance_transform_edt(vis_c)
+        r_ = int(min(dist_v.max(), 160))
+        if r_ > 24 and (cego > 0.05).any():
+            cy_, cx_ = np.unravel_index(np.argmax(dist_v), dist_v.shape)
+            rr = int(r_ / 1.5)
+            patch = tex[cy_ - rr:cy_ + rr, cx_ - rr:cx_ + rr]
+            hp = patch - ndimage.gaussian_filter(patch, (5, 5, 0))
+            ph, pw = hp.shape[:2]
+            yy, xx = np.mgrid[0:T, 0:T]
+            det = hp[yy % ph, xx % pw]
+            mcego = ndimage.gaussian_filter(cego, 3)[..., None]
+            tex = tex + det * np.clip(mcego * 1.5, 0, 1)
+            print('   calção às cegas: trama de um pedaço %dx%d em %d texels' % (pw, ph, (cego > 0.05).sum()))
     Image.fromarray((np.clip(tex, 0, 1) * 255).astype(np.uint8)).save(f'{saida}_{parte}.png')
     print(parte, 'feito', 'sem vista: %.1f%%' % (100 * (~ok).mean()), f'{time.time() - t0:.0f} s', flush=True)
     desloc += len(co)

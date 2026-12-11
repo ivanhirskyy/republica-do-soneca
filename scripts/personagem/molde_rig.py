@@ -51,6 +51,18 @@ for b_ in arm.data.edit_bones:
 for b_ in arm.data.edit_bones:
     n = b_.name.replace('mixamorig:', ''); i = nomes.index(n)
     b_.head = Vector(din['nh'][i]); b_.tail = Vector(din['nt'][i])
+# ossos de torção do antebraço (dois por lado, filhos do antebraço): a rotação do pulso à volta do antebraço espalha-se
+# pela pele do cotovelo ao pulso, como faz o rádio, em vez de torcer a pele toda num sítio (o pulso em rebuçado)
+TORCAO = [('Torcao1', 0.45), ('Torcao2', 0.8)]
+pref_ = 'mixamorig:' if any(b_.name.startswith('mixamorig:') for b_ in arm.data.edit_bones) else ''
+for l in ('Left', 'Right'):
+    fa = arm.data.edit_bones[pref_ + l + 'ForeArm']
+    for nm_t, tk in TORCAO:
+        bt = arm.data.edit_bones.new(pref_ + l + 'ForeArm' + nm_t)
+        bt.head = fa.head + (fa.tail - fa.head) * tk
+        bt.tail = fa.tail + (fa.tail - fa.head) * 0.2
+        bt.align_roll(fa.z_axis)
+        bt.parent = fa; bt.use_connect = False; bt.use_deform = True
 bpy.ops.object.mode_set(mode='OBJECT')
 H = {n: Vector(din['nh'][i]) for i, n in enumerate(nomes)}
 # tirar a cabeça do molde
@@ -65,7 +77,64 @@ for md in corpo.modifiers:
 if not any(md.type == 'ARMATURE' for md in corpo.modifiers):
     md = corpo.modifiers.new('Armature', 'ARMATURE'); md.object = arm
 for p in corpo.data.polygons: p.use_smooth = True
+# ombro e axila: no molde o peso passa do peito para o braço numa só aresta e, com o braço levantado, o peito faz
+# um vinco a direito. Alisam-se os pesos nessa zona (peito, ombro, braço; o antebraço e a mão ficam como estão).
+ALISA_OMBRO = int(os.environ.get('ALISA_OMBRO', '12'))
+if ALISA_OMBRO > 0:
+    gn = [g.name for g in corpo.vertex_groups]; nvx = len(corpo.data.vertices)
+    Wd = np.zeros((nvx, len(gn)))
+    for v in corpo.data.vertices:
+        for g in v.groups: Wd[v.index, g.group] = g.weight
+    gi = lambda suf: [k for k, n in enumerate(gn) if n.replace('mixamorig:', '') in suf]
+    ombro_b = gi(['LeftShoulder', 'RightShoulder', 'LeftArm', 'RightArm'])
+    longe = gi(['LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'Neck', 'Head'])
+    zona = (Wd[:, ombro_b].sum(1) > 0.01) & (Wd[:, ombro_b].sum(1) < 0.97) & (Wd[:, longe].sum(1) < 0.01)
+    ed = np.array([e.vertices[:] for e in corpo.data.edges])
+    I_, J_ = np.r_[ed[:, 0], ed[:, 1]], np.r_[ed[:, 1], ed[:, 0]]
+    gr_ = np.maximum(np.bincount(I_, minlength=nvx), 1)
+    class _Viz:   # média dos vizinhos (o Python do Blender não tem scipy)
+        def __matmul__(self, X):
+            out = np.zeros_like(X); np.add.at(out, I_, X[J_]); return out / (gr_[:, None] if X.ndim == 2 else gr_)
+    An_ = _Viz()
+    m_ = zona.astype(float)
+    for _ in range(2): m_ = np.maximum(m_, (An_ @ m_) * 0.6)   # orla suave
+    m_ = m_ * (Wd[:, longe].sum(1) < 0.01)
+    W0_ = Wd.copy()
+    for _ in range(ALISA_OMBRO): Wd = Wd + 0.6 * m_[:, None] * (An_ @ Wd - Wd)
+    Wd[m_ == 0] = W0_[m_ == 0]
+    Wd[Wd < 0.01] = 0
+    Wd /= np.maximum(Wd.sum(1, keepdims=True), 1e-9)
+    mud = np.nonzero(np.abs(Wd - W0_).max(1) > 1e-4)[0]
+    for i in mud:
+        for g in list(corpo.data.vertices[i].groups): corpo.vertex_groups[g.group].remove([int(i)])
+        for k in np.nonzero(Wd[i] > 0)[0]: corpo.vertex_groups[int(k)].add([int(i)], float(Wd[i, k]), 'REPLACE')
+    print('ombros: pesos alisados em', len(mud), 'vértices')
 print('molde', len(corpo.data.vertices), 'vértices')
+
+# pesos dos ossos de torção: a parte do antebraço passa, ao longo dele, do antebraço ao Torcao1 e ao Torcao2
+nvx = len(corpo.data.vertices)
+for l in ('Left', 'Right'):
+    ia, ib = nomes.index(l + 'ForeArm'), nomes.index(l + 'Hand')
+    A_, B_ = np.array(din['nh'][ia]), np.array(din['nh'][ib]); AB = B_ - A_
+    g_fa = corpo.vertex_groups[pref_ + l + 'ForeArm']
+    g_t = [corpo.vertex_groups.new(name=pref_ + l + 'ForeArm' + nm_t) for nm_t, _ in TORCAO]
+    nos = [0.15] + [tk for _, tk in TORCAO]   # nós: antebraço puro até 0,15; Torcao1 a 0,45; Torcao2 a partir de 0,8
+    nmud = 0
+    for v in corpo.data.vertices:
+        w_f = next((g.weight for g in v.groups if g.group == g_fa.index), 0.0)
+        if w_f <= 1e-4: continue
+        t = float((np.array(v.co[:]) - A_) @ AB / (AB @ AB))
+        hat = np.zeros(3)   # antebraço, Torcao1, Torcao2
+        if t <= nos[0]: hat[0] = 1
+        elif t >= nos[2]: hat[2] = 1
+        else:
+            k = 0 if t < nos[1] else 1; u = (t - nos[k]) / (nos[k + 1] - nos[k]); hat[k] = 1 - u; hat[k + 1] = u
+        if hat[0] >= 0.9999: continue
+        g_fa.add([v.index], w_f * hat[0], 'REPLACE') if hat[0] > 1e-4 else g_fa.remove([v.index])
+        for k in range(2):
+            if hat[k + 1] > 1e-4: g_t[k].add([v.index], w_f * hat[k + 1], 'REPLACE')
+        nmud += 1
+    print('torção', l, 'vértices repartidos', nmud)
 
 # cabeça: rígida no Head; em baixo copia os pesos do molde (o pescoço mexe-se junto, sem gola); corte inclinado
 nome = lambda n: 'mixamorig:' + n

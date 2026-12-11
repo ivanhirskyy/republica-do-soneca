@@ -145,6 +145,14 @@ print('pescoço alisado: %d vértices' % zona_p.sum())
 x = x0.copy()
 peso_base = np.ones(nv)
 peso_base[e_mao] = 0.0                  # o alvo tem as mãos em bloco: as do molde ficam com a sua forma
+# o antebraço do alvo é grosso até ao pulso (os braços gerados são blocos) e a mão do molde é fina: na metade de baixo
+# do antebraço o alvo vai perdendo força e o molde afina sozinho até ao pulso (sem degrau nem anel)
+for l in ('Left', 'Right'):
+    a_, b_ = nh[B[l + 'ForeArm']], nh[B[l + 'Hand']]
+    t_ = ((x0 - a_) @ (b_ - a_)) / ((b_ - a_) @ (b_ - a_))
+    do_lado = parte_t == (1 if l == 'Left' else 2)
+    peso_base[do_lado] *= np.clip((float(os.environ.get('PULSO_T', '0.8')) - t_[do_lado]) / 0.6, 0, 1)
+ancora_w = np.where(np.isin(parte_t, [1, 2]), float(os.environ.get('ANCORA', '0.3')) * (1 - peso_base), 0.0)
 peso_base[cabeca_w > 0.6] = 0.0         # a cabeça é a gerada
 topo_corpo = aco[:, 2].max()
 for alfa, voltas in [(a_, v_) for a_, v_ in ((40, 3), (15, 3), (6, 3), (3, 4), (1.5, 4)) if a_ >= float(os.environ.get("ALFA_MIN", "3"))]:
@@ -173,6 +181,11 @@ for alfa, voltas in [(a_, v_) for a_, v_ in ((40, 3), (15, 3), (6, 3), (3, 4), (
         tem = cnt > 0
         alvo_p[tem] = (alvo_p[tem] * w[tem, None] + acc[tem] / cnt[tem, None] * 0.5) / (w[tem, None] + 0.5)
         w[tem] = w[tem] + 0.5
+        # braços onde o alvo perdeu força (fim do antebraço, mãos): presos de leve à forma do molde no esqueleto novo;
+        # soltos, o laplaciano prolongava o deslocamento em linha reta e a mão fugia 15 cm
+        anc = ancora_w
+        alvo_p = (alvo_p * w[:, None] + x0 * anc[:, None]) / np.maximum(w + anc, 1e-9)[:, None]
+        w = w + anc
         M = alfa * LtL + sp.diags(w)
         rhs = alfa * (LtL @ x0) + w[:, None] * alvo_p
         fac = spl.factorized(M.tocsc())
@@ -195,6 +208,15 @@ umb = (parte_t == 0) & (np.abs(x[:, 0]) < 0.04) & (x[:, 1] < -0.05) & (x[:, 2] >
 mu = umb.astype(float)[:, None]
 for _ in range(30): x = x * (1 - 0.6 * mu) + (An @ x) * 0.6 * mu
 print('umbigo: %d vértices' % umb.sum())
+# antebraço e mão: o registo acaba no pulso (as mãos do alvo estão em bloco) e o antebraço gordo do alvo terminava
+# num degrau antes da mão fina do molde. O deslocamento do registo alisa-se do cotovelo aos dedos: afina sem degrau.
+Wsd = W[solda]
+ant_m = sum(Wsd[:, B[n]] for n in nomes if n.replace('Left', '').replace('Right', '').startswith(('ForeArm', 'Hand')))
+zona_a = np.clip((ant_m - 0.2) / 0.5, 0, 1)[:, None]
+Da = x - x0
+for _ in range(int(os.environ.get('ALISA_ANTEBRACO', '0'))): Da = Da + 0.7 * zona_a * (An @ Da - Da)
+x = x0 + Da
+print('antebraço: deslocamento alisado em %d vértices' % (zona_a[:, 0] > 0.05).sum())
 # peito: o mamilo e a prega por baixo do peito do molde não coincidem com os da foto; a projeção estica-os numa
 # crista com sombra. Alisamento de Taubin (não encolhe) numa zona suave à frente do peito.
 PZ = [float(v) for v in os.environ.get('PEITO_Z', '1.02,1.27').split(',')]

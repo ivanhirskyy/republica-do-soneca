@@ -50,7 +50,8 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
      - o deslocamento é alisado no tronco (sem isso a mistura de ossos fazia pregas no peito e na barriga);
      - registo não rígido: cada vértice é puxado para a superfície da mesma parte do corpo (braço para braço, perna
        para perna), com um termo laplaciano que guarda a forma do molde; a rigidez desce aos poucos;
-     - as mãos do molde ficam com a sua forma (as geradas são blocos);
+     - as mãos do molde ficam com a sua forma (as geradas são blocos) e, no fim do antebraço, o alvo vai perdendo
+       força: o molde afina até ao pulso, preso de leve à sua forma (solto, a mão fugia);
      - o pescoço agarra-se ao pescoço da cabeça gerada e o molde é cortado por um plano paralelo à base dela, um pouco
        acima, para o rebordo ficar escondido lá dentro.
    - `CAMS=tex_cams.json BRACO_MALHA=dec python pintar.py mol pasta_das_imagens tex_m 2048 juntas.json` — pinta o
@@ -59,7 +60,9 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
    - `blender -b dec.blend -P molde_rig.py -- antigo.glb juntas.json molde_in.npz mol_molde.npz tex_m 1.60 personagem.glb`
      — junta o molde (com os pesos dele) à cabeça gerada, rígida no osso da cabeça, com o pescoço da cabeça e o do
      corpo a partilhar os mesmos pesos (sem gola ao virar a cabeça). Grava também `personagem_marcos.json` (a posição
-     da boca para o cigarro).
+     da boca para o cigarro). Acrescenta dois ossos de torção a cada antebraço (`ForeArmTorcao1/2`): o site reparte
+     por eles a rotação da mão à volta do antebraço, como faz o rádio, e o pulso não se torce como um rebuçado.
+     Alisa também os pesos do ombro (o peito não faz vinco com o braço levantado).
 
    `rig.py` é a versão anterior, que anima a própria malha gerada com pesos automáticos (sem dedos).
 9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`
