@@ -33,9 +33,11 @@ export const METROS: Record<Piso | 'parede' | 'fachada', number> = {
   mosaico: 0.9,
   azulejo: 0.6,
   cimento: 2,
-  lajeado: 1.2,
+  lajeado: 2.4,
   marquise: 0.9,
   tijoleira: 0.9,
+  terracota: 0.99,
+  granitado: 0.8,
   parede: 2,
   fachada: 2,
 }
@@ -108,17 +110,77 @@ export function texturas() {
     }
     grao(c, n, 10)
   })
+  // pátio: lajes de granito irregulares (opus incertum), em mosaico que repete sem costura
   const lajeado = canvas(512, (c, n) => {
-    c.fillStyle = '#7d7a73'
-    c.fillRect(0, 0, n, n)
+    const pts = Array.from({ length: 36 }, () => [rnd(0, n), rnd(0, n), rnd(58, 72), rnd(4, 9), rnd(28, 45)])
+    const img = c.createImageData(n, n)
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        let d1 = 1e9
+        let d2 = 1e9
+        let k = 0
+        for (let i = 0; i < pts.length; i++) {
+          let dx = Math.abs(x - pts[i][0])
+          let dy = Math.abs(y - pts[i][1])
+          if (dx > n / 2) dx = n - dx
+          if (dy > n / 2) dy = n - dy
+          const d = Math.sqrt(dx * dx + dy * dy)
+          if (d < d1) {
+            d2 = d1
+            d1 = d
+            k = i
+          } else if (d < d2) d2 = d
+        }
+        const o = (y * n + x) * 4
+        let v: number
+        if (d2 - d1 < 3.2) v = 112
+        else {
+          const r = Math.random()
+          v = pts[k][2] * 2.2 + (r < 0.08 ? -55 : r > 0.95 ? 30 : (Math.random() - 0.5) * 26)
+        }
+        img.data[o] = v + 6
+        img.data[o + 1] = v + 3
+        img.data[o + 2] = v - 2
+        img.data[o + 3] = 255
+      }
+    c.putImageData(img, 0, 0)
+  })
+  // cozinha: tijoleira de barro (≈33 cm) com juntas claras
+  const terracota = canvas(512, (c, n) => {
     const t = n / 3
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 6; j++) {
-      const x = (j % 2) * t * 0.5 + i * t
-      c.fillStyle = `hsl(${rnd(30, 45)}, ${rnd(4, 10)}%, ${rnd(58, 68)}%)`
-      c.fillRect(x + 3, (j * t) / 2 + 3, t - 6, t / 2 - 6)
-      c.fillRect(x + 3 - n, (j * t) / 2 + 3, t - 6, t / 2 - 6)
-    }
-    grao(c, n, 22)
+    c.fillStyle = '#c4b49a'
+    c.fillRect(0, 0, n, n)
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) {
+        const g = c.createLinearGradient(i * t, j * t, i * t + t, j * t + t)
+        const h = rnd(17, 22)
+        g.addColorStop(0, `hsl(${h}, ${rnd(48, 56)}%, ${rnd(40, 45)}%)`)
+        g.addColorStop(1, `hsl(${h}, ${rnd(46, 54)}%, ${rnd(36, 41)}%)`)
+        c.fillStyle = g
+        c.fillRect(i * t + 2, j * t + 2, t - 4, t - 4)
+      }
+    grao(c, n, 14)
+  })
+  // garagem: ladrilho granitado de 20 cm, cantos redondos, juntas escuras
+  const granitado = canvas(512, (c, n) => {
+    const t = n / 4
+    c.fillStyle = '#353738'
+    c.fillRect(0, 0, n, n)
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        c.save()
+        c.beginPath()
+        c.roundRect(i * t + 6, j * t + 6, t - 12, t - 12, 14)
+        c.clip()
+        c.fillStyle = `hsl(150, 2%, ${rnd(40, 46)}%)`
+        c.fillRect(i * t, j * t, t, t)
+        for (let k = 0; k < 900; k++) {
+          const r = Math.random()
+          c.fillStyle = r < 0.45 ? '#1e1f20' : r < 0.8 ? '#d6d4cc' : '#8c8a84'
+          c.fillRect(i * t + rnd(0, t), j * t + rnd(0, t), rnd(1, 3), rnd(1, 3))
+        }
+        c.restore()
+      }
   })
   const cimento = canvas(512, (c, n) => {
     c.fillStyle = '#9a968f'
@@ -138,9 +200,9 @@ export function texturas() {
       grao(c, n, a)
     })
   return {
-    piso: { madeira, mosaico, azulejo, marquise, lajeado, cimento, tijoleira } as Record<Piso, THREE.Texture>,
+    piso: { madeira, mosaico, azulejo, marquise, lajeado, cimento, tijoleira, terracota, granitado } as Record<Piso, THREE.Texture>,
     parede: reboco('#efdec0', 7),
-    fachada: reboco('#e9dcc4', 16),
+    fachada: reboco('#959aa0', 12),
     relva: canvas(256, (c, n) => {
       c.fillStyle = '#6b6a45'
       c.fillRect(0, 0, n, n)

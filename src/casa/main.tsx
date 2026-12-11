@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { Casa, useCasa } from './Casa'
 import { Jogador, type Toque } from './Jogador'
 import { COLISOES_MOVEIS, Mobilia } from './Mobilia'
+import { COLISOES_PATIO, Patio } from './Patio'
 import { colisoes } from './paredes'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
@@ -19,7 +20,7 @@ const CIMA = q.has('cima')
 
 function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void }) {
   const casa = useCasa()
-  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS])
+  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO])
   const ultima = useRef('')
   const posicao = useCallback(
     (x: number, z: number) => {
@@ -46,6 +47,7 @@ function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDi
       })}
       <Casa casa={casa} />
       <Mobilia />
+      <Patio />
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
   )
