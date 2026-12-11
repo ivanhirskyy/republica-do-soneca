@@ -141,6 +141,42 @@ if ALISA_OMBRO > 0:
         for k in np.nonzero(Wd[i] > 0)[0]: corpo.vertex_groups[int(k)].add([int(i)], float(Wd[i, k]), 'REPLACE')
     print('ombros: pesos alisados em', len(mud), 'vértices')
 print('molde', len(corpo.data.vertices), 'vértices')
+# pulso: o peso passa do antebraço para a mão numa só aresta e, com o pulso dobrado, a pele faz um vinco a direito
+# (linha de luva). Alisam-se os pesos antebraço/mão numa faixa à volta do pulso; os dedos ficam como estão.
+ALISA_PULSO = int(os.environ.get('ALISA_PULSO', '10'))
+if ALISA_PULSO > 0:
+    gn = [g.name for g in corpo.vertex_groups]; nvx = len(corpo.data.vertices)
+    Wd = np.zeros((nvx, len(gn)))
+    for v in corpo.data.vertices:
+        for g in v.groups: Wd[v.index, g.group] = g.weight
+    ed = np.array([e.vertices[:] for e in corpo.data.edges])
+    I_, J_ = np.r_[ed[:, 0], ed[:, 1]], np.r_[ed[:, 1], ed[:, 0]]
+    gr_ = np.maximum(np.bincount(I_, minlength=nvx), 1)
+    def viz(X):
+        o = np.zeros_like(X); np.add.at(o, I_, X[J_]); return o / (gr_[:, None] if X.ndim == 2 else gr_)
+    # a importação parte os vértices nas costuras dos UV: os pesos dos gémeos têm de ficar iguais
+    cov = np.array([v.co[:] for v in corpo.data.vertices])
+    _, sold_ = np.unique(np.round(cov, 5), axis=0, return_inverse=True); sold_ = sold_.ravel()
+    cnt_ = np.bincount(sold_)
+    def soldar(X):
+        s_ = np.zeros((cnt_.size, X.shape[1])); np.add.at(s_, sold_, X); return (s_ / cnt_[:, None])[sold_]
+    for l in ('Left', 'Right'):
+        ifa, ih = gn.index(pref_ + l + 'ForeArm'), gn.index(pref_ + l + 'Hand')
+        dedos_c = [k for k, n in enumerate(gn) if n.startswith(pref_ + l + 'Hand') and n != pref_ + l + 'Hand']
+        fa_, mh_ = Wd[:, ifa], Wd[:, ih]
+        zona = ((fa_ > 0.01) & (mh_ > 0.01)).astype(float)
+        for _ in range(3): zona = np.maximum(zona, np.minimum(1, viz(zona) * 3))
+        zona = zona * (Wd[:, dedos_c].sum(1) < 0.01) * ((fa_ + mh_) > 0.9)
+        cols = [ifa, ih]
+        Ws = Wd[:, cols].copy(); tot = Ws.sum(1, keepdims=True)
+        for _ in range(ALISA_PULSO): Ws = soldar(Ws + 0.6 * zona[:, None] * (viz(Ws) - Ws))
+        Ws = Ws / np.maximum(Ws.sum(1, keepdims=True), 1e-9) * tot
+        mud = np.nonzero((zona > 0) & (np.abs(Ws - Wd[:, cols]).max(1) > 1e-4))[0]
+        for i in mud:
+            for c_, k in enumerate(cols):
+                if Ws[i, c_] > 1e-3: corpo.vertex_groups[k].add([int(i)], float(Ws[i, c_]), 'REPLACE')
+                else: corpo.vertex_groups[k].remove([int(i)])
+        print('pulso', l, 'pesos alisados em', len(mud), 'vértices')
 
 # pesos dos ossos de torção: a parte do antebraço passa, ao longo dele, do antebraço ao Torcao1 e ao Torcao2
 nvx = len(corpo.data.vertices)

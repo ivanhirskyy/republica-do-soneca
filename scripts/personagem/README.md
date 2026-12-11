@@ -65,7 +65,10 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
      Alisa também os pesos do ombro (o peito não faz vinco com o braço levantado). O esqueleto do corpo-molde tinha o
      pulso e os nós dos dedos 3 a 5 cm fora da malha (os dedos amarrotavam-se ao fechar): cada junta da mão vai para o
      centro do anel de vértices onde o peso passa de um osso para o seguinte. Depois de mexer no esqueleto, refazer o
-     passo 9.
+     passo 9. Os pesos antebraço/mão também se alisam à volta do pulso (`ALISA_PULSO`), senão o pulso dobrado faz um
+     vinco de luva. No `pintar.py` a passagem da foto para a mão segue o peso da mão alisado pela malha (`MAO_ALISA`)
+     e a mão ganha o pormenor fino de um pedaço de pele do antebraço (`MAO_PELE`); no `molde_ajustar.py` o pulso
+     leva um Taubin (`PULSO_IT`).
 
    `rig.py` é a versão anterior, que anima a própria malha gerada com pesos automáticos (sem dedos).
 9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`

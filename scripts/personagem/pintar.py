@@ -253,6 +253,7 @@ for parte in ('corpo', 'cabeca'):
     e_braco_P = e_braco_f(P) if (JUNTAS is not None and parte == 'corpo') else None
     # malha-molde: as mãos têm outra pose que a das fotos; não se pintam com elas, enchem-se com a pele do pulso
     h_mao = (partes[parte]['mao'][tri[tt]] * bb).sum(1) if 'mao' in partes[parte] else np.zeros(len(P))
+    h_suave = h_mao
     braco_s = None   # quanto é braço, de 0 a 1 (transição gradual: uma fronteira seca faz um corte na textura)
     if e_braco_P is not None and 'braco' in partes[parte]:
         import scipy.sparse as sp
@@ -264,6 +265,11 @@ for parte in ('corpo', 'cabeca'):
         for _ in range(int(os.environ.get('BRACO_ALISA', '40'))): bw = An_ @ bw   # os pesos do molde saltam de 0 a 1 num triângulo
         hb = (bw[ts[tt]] * bb).sum(1)   # malha-molde: o braço sai dos pesos
         e_braco_P = hb > 0.5; braco_s = np.clip((hb - 0.5) / 0.4, 0, 1)
+        # a mão alisada pela malha: o peso da mão do molde salta de 0 a 1 em um ou dois anéis e a passagem da foto
+        # para a cor da mão fazia uma linha de luva no pulso
+        hsw = np.zeros(nsv); np.maximum.at(hsw, sold, partes[parte]['mao'])
+        for _ in range(int(os.environ.get('MAO_ALISA', '30'))): hsw = An_ @ hsw
+        h_suave = (hsw[ts[tt]] * bb).sum(1)
     if e_braco_P is not None: e_braco_P = e_braco_P | (h_mao > 0.2)
     for c in cams:
         v = c['v']; Hd, Wd = c['M'].shape
@@ -304,7 +310,7 @@ for parte in ('corpo', 'cabeca'):
         pad = c['pad']
         col = pad[fy, fx] * (1 - ax_) * (1 - ay_) + pad[fy, fx + 1] * ax_ * (1 - ay_) + pad[fy + 1, fx] * (1 - ax_) * ay_ + pad[fy + 1, fx + 1] * ax_ * ay_
         w = w * (0.01 + 0.99 * c['borda'][fy, fx])
-        w = w * np.clip((0.6 - h_mao) / 0.4, 0, 1)
+        w = w * np.clip((0.6 - h_mao) / 0.4, 0, 1) * np.clip((0.5 - h_suave) / 0.35, 0, 1)
         CS.append(col.astype(np.float32)); WS.append(w.astype(np.float32))
         print('   ', c['nome'], 'dentro %.2f vis %.2f fac>0 %.2f w>0 %.2f' % (dentro.mean(), vis.mean(), (fac > 0).mean(), (w > 0).mean()))
     CS = np.stack(CS, 1); WS = np.stack(WS, 1)
@@ -508,7 +514,7 @@ for parte in ('corpo', 'cabeca'):
             sel = pele_t == classe
             borr[sel] = (vb_[tri[tt[sel]]] * bb[sel, :, None]).sum(1)
         a_ = np.clip(((sv_[tri[tt]] * bb).sum(1) - 0.3) / 0.65, 0, 1)[:, None]
-        a_ = np.minimum(a_, np.clip((0.55 - h_mao) / 0.5, 0, 1)[:, None])   # o pulso passa devagar da foto para a cor da mão
+        a_ = np.minimum(a_, np.clip((0.5 - h_suave) / 0.35, 0, 1)[:, None])   # o pulso passa devagar da foto para a cor da mão
         col = col * a_ + borr * (1 - a_)
     if 'mao' in partes[parte] and (h_mao > 0.3).any():
         # mãos: só cor de preenchimento, ficavam lisas como uma luva. Escurecem-se as concavidades da malha (entre os
@@ -538,6 +544,28 @@ for parte in ('corpo', 'cabeca'):
     tex = np.zeros((T, T, 3), np.float32); tex[cobre] = col
     idx = ndimage.distance_transform_edt(~cobre, return_distances=False, return_indices=True)
     tex = tex[idx[0], idx[1]]
+    if pele_t is not None and 'mao' in partes[parte] and float(os.environ.get('MAO_PELE', '0.9')) > 0:
+        # mãos: a cor de preenchimento é lisa como borracha. Ganham o pormenor fino (poros, pelos, manchas) de um
+        # pedaço de pele do antebraço bem visto, em mosaico, na medida em que não vêm da foto
+        bom = ok & pele_t & (h_suave < 0.02) & (wsum > np.percentile(wsum[ok], 60))
+        if e_braco_P is not None: bom &= e_braco_P
+        vis_m = np.zeros((T, T), bool); vis_m[cobre] = bom
+        dist_m = ndimage.distance_transform_edt(vis_m)
+        r_ = int(min(dist_m.max(), 120))
+        if r_ > 12:
+            cy_, cx_ = np.unravel_index(np.argmax(dist_m), dist_m.shape); rr = int(r_ / 1.5)
+            patch = tex[cy_ - rr:cy_ + rr, cx_ - rr:cx_ + rr]
+            hp = patch - ndimage.gaussian_filter(patch, (4, 4, 0))
+            hp -= hp.mean((0, 1))
+            ph, pw = hp.shape[:2]
+            # mosaico em espelho (sem costuras entre ladrilhos)
+            hp2 = np.concatenate([hp, hp[::-1]], 0); hp2 = np.concatenate([hp2, hp2[:, ::-1]], 1)
+            yy, xx = np.mgrid[0:T, 0:T]
+            det = hp2[yy % (2 * ph), xx % (2 * pw)]
+            mh = np.zeros((T, T), np.float32); mh[cobre] = pele_t * (1 - a_[:, 0]) * np.clip(h_suave / 0.15, 0, 1)
+            mh = ndimage.gaussian_filter(mh, 2)[..., None]
+            tex = tex + det * mh * float(os.environ.get('MAO_PELE', '0.9'))
+            print('   mãos: pele de um pedaço do antebraço %dx%d em %d texels' % (pw, ph, (mh[..., 0] > 0.05).sum()))
     if pele_t is not None and os.environ.get('TRAMA', '1') == '1':
         # calção que nenhuma foto vê (de lado, atrás do braço): a difusão dá a cor certa mas lisa, uma mancha no meio
         # do tecido. Ganha o pormenor fino (passa-alto) de um pedaço do calção bem visto, em mosaico.

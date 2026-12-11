@@ -178,7 +178,7 @@ const SEGURA: FormaMao = {
     [0.8, 1.05, 0.6],
     [0.9, 1.1, 0.6],
   ],
-  junta: 0.95,
+  junta: 0.75,
   polegar: [0.35, 0.3],
 }
 /** a mão livre, relaxada: cada dedo um pouco mais dobrado que o anterior */

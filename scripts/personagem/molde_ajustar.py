@@ -227,6 +227,19 @@ for _ in range(int(os.environ.get('PEITO_IT', '40'))):
     x = x + 0.5 * mp * (An @ x - x)
     x = x - 0.53 * mp * (An @ x - x)
 print('peito alisado: %d vértices' % (mp[:, 0] > 0.05).sum())
+# pulso: o antebraço (do alvo) acabava num rebordo por cima da mão (do molde), uma linha de luva. Taubin numa faixa
+# à volta do pulso (onde o peso passa do antebraço para a mão, mais uns anéis para cada lado; os dedos não)
+fa_w = Wsd[:, B['LeftForeArm']] + Wsd[:, B['RightForeArm']]
+mao_w = Wsd[:, B['LeftHand']] + Wsd[:, B['RightHand']]
+dedo_w = sum(Wsd[:, B[n]] for n in nomes if n.startswith(('LeftHand', 'RightHand')) and n not in ('LeftHand', 'RightHand'))
+mw = ((fa_w > 0.02) & (mao_w > 0.02)).astype(float)
+for _ in range(int(os.environ.get('PULSO_ANEIS', '4'))): mw = np.maximum(mw, np.minimum(1, A @ mw))
+for _ in range(2): mw = An @ mw
+mw = (mw * np.clip(1 - dedo_w / 0.3, 0, 1))[:, None]
+for _ in range(int(os.environ.get('PULSO_IT', '30'))):
+    x = x + 0.5 * mw * (An @ x - x)
+    x = x - 0.53 * mw * (An @ x - x)
+print('pulso alisado: %d vértices' % (mw[:, 0] > 0.05).sum())
 print('covas alisadas: %d vértices, zona %d' % (cova.sum(), (mz > 0.05).sum()))
 
 # ---------- 3. cortar a cabeça do molde ----------
