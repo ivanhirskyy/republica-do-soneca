@@ -367,36 +367,44 @@ function Cozinha() {
   const rodaPe = mat('#3a2a1c', 0.8)
   const fosco = mat('#d9dfe0', 0.4, { transparent: true, opacity: 0.85 })
   const preto = mat('#151517', 0.5)
-  // portas de baixo: [x0, x1] ao longo da parede da sala (z 4.24–4.84)
-  const portasSul: [number, number][] = [
-    [0.11, 0.5],
-    [0.5, 1.4],
-    [1.4, 1.95],
-    [2.6, 3.44],
+  // parede da sala, de nascente (canto do frigorífico) para poente (parede do azulejo); puxador do lado 'e' ou 'o'
+  // em baixo: porta do canto, porta, máquina de lavar, e duas portas grandes debaixo do lava-loiça
+  const portasBaixo: [number, number, 'e' | 'o'][] = [
+    [2.84, 3.44, 'o'],
+    [2.34, 2.84, 'o'],
+    [0.925, 1.74, 'o'],
+    [0.11, 0.925, 'e'],
+  ]
+  // em cima: duas portas, duas de vidro fosco, duas portas (o armário pequeno do canto fica na parede do corredor)
+  const portasCima: [number, number, 'e' | 'o', boolean][] = [
+    [2.61, 3.11, 'o', false],
+    [2.11, 2.61, 'e', false],
+    [1.61, 2.11, 'o', true],
+    [1.11, 1.61, 'e', true],
+    [0.61, 1.11, 'o', false],
+    [0.11, 0.61, 'e', false],
   ]
   return (
     <group>
       {/* bancada ao longo da parede da sala */}
-      {portasSul.map(([a, b]) => (
+      <B p={[2.34, 0.1, 4.25]} s={[1.1, 0.76, 0.59]} m={mel} />
+      <B p={[0.11, 0.1, 4.25]} s={[1.63, 0.76, 0.59]} m={mel} />
+      {portasBaixo.map(([a, b, l]) => (
         <group key={a}>
-          <B p={[a, 0.1, 4.25]} s={[b - a, 0.76, 0.59]} m={mel} />
-          <B p={[a + 0.004, 0.1, 4.244]} s={[0.006, 0.76, 0.01]} m={rodaPe} />
-          {b - a > 0.6 && <B p={[(a + b) / 2, 0.1, 4.244]} s={[0.006, 0.76, 0.01]} m={rodaPe} />}
-          {(b - a > 0.6 ? [(a + b) / 2 - 0.06, (a + b) / 2 + 0.04] : [b - 0.07]).map((x) => (
-            <B key={x} p={[x, 0.45, 4.225]} s={[0.018, 0.34, 0.02]} m={inox} />
-          ))}
+          <B p={[a + 0.003, 0.1, 4.244]} s={[0.006, 0.76, 0.01]} m={rodaPe} />
+          <B p={[l === 'o' ? a + 0.05 : b - 0.068, 0.42, 4.225]} s={[0.018, 0.38, 0.02]} m={inox} />
         </group>
       ))}
       <B p={[0.11, 0, 4.3]} s={[3.33, 0.1, 0.54]} m={rodaPe} />
       {/* máquina de lavar roupa */}
-      <B p={[1.97, 0.02, 4.26]} s={[0.6, 0.84, 0.58]} m={branco} />
-      <mesh position={[2.27, 0.38, 4.255]} material={branco}>
+      <B p={[1.74, 0.02, 4.26]} s={[0.6, 0.84, 0.58]} m={branco} />
+      <mesh position={[2.04, 0.38, 4.255]} material={branco}>
         <torusGeometry args={[0.2, 0.035, 10, 32]} />
       </mesh>
-      <mesh position={[2.27, 0.38, 4.258]} rotation-x={Math.PI / 2} material={mat('#24272b', 0.1, { clearcoat: 1 })}>
+      <mesh position={[2.04, 0.38, 4.258]} rotation-x={Math.PI / 2} material={mat('#24272b', 0.1, { clearcoat: 1 })}>
         <cylinderGeometry args={[0.17, 0.17, 0.01, 32]} />
       </mesh>
-      <B p={[1.99, 0.74, 4.255]} s={[0.56, 0.08, 0.01]} m={mat('#e2e2de', 0.4)} />
+      <B p={[1.76, 0.74, 4.255]} s={[0.56, 0.08, 0.01]} m={mat('#e2e2de', 0.4)} />
       <B p={[0.08, 0.86, 4.2]} s={[3.36, 0.04, 0.64]} m={granito} />
       {/* lava-loiça, torneira e escorredor com pratos */}
       <B p={[0.6, 0.86, 4.32]} s={[0.75, 0.045, 0.44]} m={inox} />
@@ -435,24 +443,16 @@ function Cozinha() {
       <B p={[2.855, 1.05, 3.53]} s={[0.006, 0.006, 0.66]} m={mat('#6d7072', 0.5)} />
       <B p={[2.835, 0.55, 4.12]} s={[0.025, 0.4, 0.025]} m={inox} />
       <B p={[2.835, 1.15, 4.12]} s={[0.025, 0.4, 0.025]} m={inox} />
-      {/* armários de cima (parede da sala), duas portas de vidro fosco ao meio */}
-      {[
-        [0.11, 0.55],
-        [0.55, 1.0],
-        [1.0, 1.45],
-        [1.45, 1.85],
-        [1.85, 2.25],
-        [2.25, 2.7],
-        [2.7, 3.11],
-      ].map(([a, b], i) => (
+      {/* armários de cima (parede da sala): duas portas, duas de vidro fosco ao meio, duas portas */}
+      <B p={[0.11, 1.45, 4.51]} s={[3.0, 0.72, 0.33]} m={mel} />
+      {portasCima.map(([a, b, l, vidro]) => (
         <group key={a}>
-          <B p={[a, 1.45, 4.51]} s={[b - a, 0.72, 0.33]} m={i === 3 || i === 4 ? mel : mel} />
-          {(i === 3 || i === 4) && <B p={[a + 0.06, 1.51, 4.505]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
-          <B p={[a, 1.45, 4.505]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
-          <B p={[i % 2 ? a + 0.05 : b - 0.07, 1.5, 4.49]} s={[0.016, 0.22, 0.02]} m={inox} />
+          {vidro && <B p={[a + 0.06, 1.51, 4.505]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
+          <B p={[a + 0.003, 1.45, 4.505]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
+          <B p={[l === 'o' ? a + 0.05 : b - 0.066, 1.5, 4.49]} s={[0.016, 0.22, 0.02]} m={inox} />
         </group>
       ))}
-      {/* armário de cima no canto da parede do corredor */}
+      {/* armário pequeno de cima, perpendicular, no canto da parede do corredor antes do frigorífico */}
       <B p={[3.11, 1.45, 4.22]} s={[0.33, 0.72, 0.62]} m={mel} />
       <B p={[3.105, 1.45, 4.52]} s={[0.008, 0.72, 0.006]} m={rodaPe} />
       {/* canto do pátio: bancada com placa a gás embutida e exaustor fino debaixo do armário, prateleiras abertas,
