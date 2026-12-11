@@ -497,19 +497,18 @@ function Cozinha() {
         <cylinderGeometry args={[0.05, 0.05, 0.14, 14]} />
       </mesh>
       {/* armários de cima (parede da sala): duas portas, duas de vidro fosco ao meio, duas portas */}
-      <B p={[0.11, 1.45, 4.51]} s={[2.0, 0.72, 0.33]} m={mel} />
-      {/* por cima da máquina de lavar os armários são mais fundos, quase até à frente do balcão */}
-      <B p={[2.11, 1.45, 4.29]} s={[1.33, 0.72, 0.55]} m={mel} />
+      {/* armários de cima fundos (55 cm), quase até à frente do balcão */}
+      <B p={[0.11, 1.45, 4.29]} s={[3.33, 0.72, 0.55]} m={mel} />
       {portasCima.map(([a, b, l, vidro]) => (
         <group key={a}>
-          {vidro && <B p={[a + 0.06, 1.51, 4.505]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
-          <B p={[a + 0.003, 1.45, a >= 2.1 ? 4.285 : 4.505]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
-          <B p={[l === 'o' ? a + 0.05 : b - 0.066, 1.5, a >= 2.1 ? 4.27 : 4.49]} s={[0.016, 0.22, 0.02]} m={inox} />
+          {vidro && <B p={[a + 0.06, 1.51, 4.285]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
+          <B p={[a + 0.003, 1.45, 4.285]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
+          <B p={[l === 'o' ? a + 0.05 : b - 0.066, 1.5, 4.27]} s={[0.016, 0.22, 0.02]} m={inox} />
         </group>
       ))}
       {/* armário pequeno de cima, perpendicular, encostado ao armário alto ao lado do frigorífico */}
-      <B p={[2.89, 1.45, 3.94]} s={[0.55, 0.72, 0.35]} m={mel} />
-      <B p={[2.87, 1.5, 4.2]} s={[0.02, 0.22, 0.016]} m={inox} />
+      <B p={[3.04, 1.45, 3.94]} s={[0.4, 0.72, 0.35]} m={mel} />
+      <B p={[3.02, 1.5, 4.2]} s={[0.02, 0.22, 0.016]} m={inox} />
       {/* canto do pátio: bancada com placa a gás embutida e exaustor fino debaixo do armário, prateleiras abertas,
           e a coluna com gavetas, forno, nicho do micro-ondas e armário por cima */}
       <B p={[0.12, 0.1, 0.82]} s={[0.68, 0.76, 0.58]} m={mel} />
