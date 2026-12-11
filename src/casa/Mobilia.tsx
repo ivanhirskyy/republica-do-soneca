@@ -762,6 +762,24 @@ function Nicho() {
   const madeira = mat('#b9824a', 0.45, { clearcoat: 0.5 })
   const escura = mat('#3b2414', 0.5)
   const prato = mat('#f1efe8', 0.35)
+  const ketchup = mat('#b3150f', 0.25, { clearcoat: 0.6 })
+  const molho = mat('#8e0d08', 0.1, { clearcoat: 1 })
+  const prancha = useMemo(() => {
+    const meio = new THREE.Shape()
+    meio.moveTo(-0.1, -0.28)
+    meio.lineTo(0.1, -0.28)
+    meio.lineTo(0.1, 0.28)
+    meio.lineTo(-0.1, 0.28)
+    meio.closePath()
+    const ponta = new THREE.Shape()
+    ponta.moveTo(-0.1, 0)
+    ponta.lineTo(0.1, 0)
+    ponta.lineTo(0.1, 0.01)
+    ponta.absarc(0, 0.01, 0.1, 0, Math.PI, false)
+    ponta.closePath()
+    const o = { depth: 0.014, bevelEnabled: false }
+    return [new THREE.ExtrudeGeometry(meio, o), new THREE.ExtrudeGeometry(ponta, o)]
+  }, [])
   return (
     <group>
       {/* parede engrossada à volta do nicho, que vai do chão até 2,05 m */}
@@ -782,28 +800,30 @@ function Nicho() {
       <B p={[10.14, 1.5, 2.55]} s={[0.22, 0.06, 0.25]} m={mat('#d8d8d4', 0.5)} />
       <B p={[10.12, 1.5, 2.25]} s={[0.16, 0.03, 0.3]} m={preto} />
       <B p={[10.2, 1.5, 2.12]} s={[0.1, 0.04, 0.08]} m={mat('#2a8a4a', 0.5)} />
-      {/* a 1 m: garrafas, jarro com sumo, copo e o skate deitado */}
-      <mesh position={[10.2, 1.15, 1.65]} material={mat('#5a1a14', 0.2, { transparent: true, opacity: 0.85 })}>
+      {/* a 1 m: garrafas, jarro com sumo e copo à frente do skate */}
+      <mesh position={[10.15, 1.15, 1.65]} material={mat('#5a1a14', 0.2, { transparent: true, opacity: 0.85 })}>
         <cylinderGeometry args={[0.04, 0.045, 0.3, 12]} />
       </mesh>
-      <mesh position={[10.22, 1.1, 1.77]} material={mat('#c8243a', 0.15, { transparent: true, opacity: 0.75 })}>
+      <mesh position={[10.16, 1.1, 1.79]} material={mat('#c8243a', 0.15, { transparent: true, opacity: 0.75 })}>
         <cylinderGeometry args={[0.065, 0.06, 0.2, 16]} />
       </mesh>
-      <mesh position={[10.2, 1.06, 1.9]} material={mat('#e3b23c', 0.1, { transparent: true, opacity: 0.8 })}>
+      <mesh position={[10.15, 1.06, 1.93]} material={mat('#e3b23c', 0.1, { transparent: true, opacity: 0.8 })}>
         <cylinderGeometry args={[0.03, 0.028, 0.12, 12]} />
       </mesh>
-      <group position={[10.22, 1.0, 2.43]}>
-        <mesh position={[0, 0.075, 0]} material={preto} castShadow>
-          <boxGeometry args={[0.2, 0.014, 0.78]} />
-        </mesh>
-        {[-0.38, 0.38].map((z) => (
-          <mesh key={z} position={[0, 0.082, z]} rotation-x={z > 0 ? -0.25 : 0.25} material={preto}>
-            <boxGeometry args={[0.2, 0.014, 0.06]} />
-          </mesh>
+      {/* o skate de lado, encostado à parede do fundo, rodas para fora; a prancha tem as pontas redondas e levantadas */}
+      <group position={[10.285, 1.1, 1.99]} rotation-z={-Math.PI / 2}>
+        <mesh geometry={prancha[0]} position={[0, 0.082, 0]} rotation-x={Math.PI / 2} material={preto} castShadow />
+        {[0, Math.PI].map((r) => (
+          <group key={r} rotation-y={r}>
+            <group position={[0, 0.082, 0.28]} rotation-x={-0.22}>
+              <mesh geometry={prancha[1]} rotation-x={Math.PI / 2} material={preto} castShadow />
+            </group>
+          </group>
         ))}
-        {[-0.26, 0.26].map((z) => (
+        {[-0.2, 0.2].map((z) => (
           <group key={z}>
             <B p={[-0.07, 0.045, z - 0.015]} s={[0.14, 0.02, 0.03]} m={mat('#9a9ea2', 0.3, { metalness: 0.7 })} />
+            <B p={[-0.015, 0.06, z - 0.02]} s={[0.03, 0.015, 0.04]} m={mat('#9a9ea2', 0.3, { metalness: 0.7 })} />
             {[-0.075, 0.075].map((x) => (
               <mesh key={x} position={[x, 0.027, z]} rotation-z={Math.PI / 2} material={mat('#e9e2c8', 0.6)}>
                 <cylinderGeometry args={[0.027, 0.027, 0.03, 14]} />
@@ -812,23 +832,8 @@ function Nicho() {
           </group>
         ))}
       </group>
-      {/* a 0,5 m: a viola deitada, braço para o lado da sala */}
-      <group position={[10.21, 0.5, 0]}>
-        <mesh position={[0, 0.05, 1.83]} material={madeira} castShadow>
-          <cylinderGeometry args={[0.18, 0.18, 0.09, 28]} />
-        </mesh>
-        <mesh position={[0, 0.05, 2.09]} material={madeira} castShadow>
-          <cylinderGeometry args={[0.14, 0.14, 0.09, 28]} />
-        </mesh>
-        <mesh position={[0, 0.096, 1.93]} material={escura}>
-          <cylinderGeometry args={[0.045, 0.045, 0.004, 20]} />
-        </mesh>
-        <B p={[-0.07, 0.095, 1.74]} s={[0.14, 0.008, 0.03]} m={escura} />
-        <B p={[-0.025, 0.07, 2.2]} s={[0.05, 0.03, 0.44]} m={escura} />
-        <B p={[-0.035, 0.07, 2.64]} s={[0.07, 0.025, 0.16]} m={escura} />
-      </group>
-      {/* no chão do nicho: pilha de pratos sujos com restos e um garfo */}
-      <group position={[10.23, 0.05, 1.8]}>
+      {/* ao lado do skate: a pilha de pratos sujos com restos e um garfo */}
+      <group position={[10.23, 1.0, 2.64]}>
         {Array.from({ length: 7 }, (_, i) => (
           <mesh key={i} position={[(i % 2) * 0.01, 0.01 + i * 0.022, (i % 3) * 0.008]} material={prato} castShadow>
             <cylinderGeometry args={[0.12, 0.1, 0.018, 24]} />
@@ -845,6 +850,53 @@ function Nicho() {
           </mesh>
         ))}
         <B p={[-0.08, 0.17, -0.01]} s={[0.17, 0.006, 0.015]} m={mat('#b8bcc0', 0.3, { metalness: 0.8 })} />
+      </group>
+      {/* garrafa de ketchup deitada à frente do skate, com a tampa aberta virada para a prateleira e uma poça a escorrer pela borda */}
+      <group position={[10.15, 1.0, 2.35]} rotation-y={Math.PI / 2 - 0.08}>
+        <group rotation-z={0.12}>
+          <mesh position={[0, 0.036, 0]} rotation-z={Math.PI / 2} material={ketchup} castShadow>
+            <cylinderGeometry args={[0.034, 0.03, 0.15, 16]} />
+          </mesh>
+          <mesh position={[0, 0.036, 0]} rotation-z={Math.PI / 2} material={mat('#f2ede0', 0.6)}>
+            <cylinderGeometry args={[0.0345, 0.0345, 0.06, 16]} />
+          </mesh>
+          <mesh position={[-0.09, 0.036, 0]} rotation-z={Math.PI / 2} material={ketchup}>
+            <cylinderGeometry args={[0.03, 0.02, 0.03, 16]} />
+          </mesh>
+          <mesh position={[-0.115, 0.036, 0]} rotation-z={Math.PI / 2} material={mat('#f4f2ec', 0.5)}>
+            <cylinderGeometry args={[0.02, 0.02, 0.025, 14]} />
+          </mesh>
+        </group>
+        <mesh position={[-0.12, 0.002, 0.01]} scale={[1.1, 0.06, 1.4]} material={molho}>
+          <sphereGeometry args={[0.05, 16, 8]} />
+        </mesh>
+      </group>
+      <mesh position={[10.1, 1.0, 2.49]} scale={[1, 0.08, 1.6]} material={molho}>
+        <sphereGeometry args={[0.03, 12, 6]} />
+      </mesh>
+      <mesh position={[10.093, 0.975, 2.49]} material={molho}>
+        <cylinderGeometry args={[0.009, 0.006, 0.05, 8]} />
+      </mesh>
+      <mesh position={[10.093, 0.948, 2.49]} material={molho}>
+        <sphereGeometry args={[0.011, 8, 6]} />
+      </mesh>
+      {/* a 0,5 m: a viola deitada, braço para o lado da sala */}
+      <group position={[10.21, 0.5, 0]}>
+        <mesh position={[0, 0.05, 1.83]} material={madeira} castShadow>
+          <cylinderGeometry args={[0.18, 0.18, 0.09, 28]} />
+        </mesh>
+        <mesh position={[0, 0.05, 2.09]} material={madeira} castShadow>
+          <cylinderGeometry args={[0.14, 0.14, 0.09, 28]} />
+        </mesh>
+        <mesh position={[0, 0.096, 1.93]} material={escura}>
+          <cylinderGeometry args={[0.045, 0.045, 0.004, 20]} />
+        </mesh>
+        <B p={[-0.07, 0.095, 1.74]} s={[0.14, 0.008, 0.03]} m={escura} />
+        <B p={[-0.025, 0.07, 2.2]} s={[0.05, 0.03, 0.44]} m={escura} />
+        <B p={[-0.035, 0.07, 2.64]} s={[0.07, 0.025, 0.16]} m={escura} />
+      </group>
+      {/* no chão do nicho: uma tigela esquecida */}
+      <group position={[10.23, 0.05, 1.8]}>
         <mesh position={[0.02, 0.06, 0.27]} material={prato}>
           <cylinderGeometry args={[0.1, 0.085, 0.09, 20]} />
         </mesh>
