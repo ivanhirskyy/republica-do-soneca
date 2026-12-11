@@ -62,7 +62,10 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
      corpo a partilhar os mesmos pesos (sem gola ao virar a cabeça). Grava também `personagem_marcos.json` (a posição
      da boca para o cigarro). Acrescenta dois ossos de torção a cada antebraço (`ForeArmTorcao1/2`): o site reparte
      por eles a rotação da mão à volta do antebraço, como faz o rádio, e o pulso não se torce como um rebuçado.
-     Alisa também os pesos do ombro (o peito não faz vinco com o braço levantado).
+     Alisa também os pesos do ombro (o peito não faz vinco com o braço levantado). O esqueleto do corpo-molde tinha o
+     pulso e os nós dos dedos 3 a 5 cm fora da malha (os dedos amarrotavam-se ao fechar): cada junta da mão vai para o
+     centro do anel de vértices onde o peso passa de um osso para o seguinte. Depois de mexer no esqueleto, refazer o
+     passo 9.
 
    `rig.py` é a versão anterior, que anima a própria malha gerada com pesos automáticos (sem dedos).
 9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`

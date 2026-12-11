@@ -13,6 +13,37 @@ S = ALTURA / (J['topo'] - J['base']); base = J['base']
 m = lambda p: Vector((p[0] * S, p[1] * S, (p[2] - base) * S))
 din = np.load(min_f); mol = np.load(mol_f)
 nomes = [str(n) for n in din['nomes']]
+NH, NT = din['nh'].copy(), din['nt'].copy()
+
+# mãos: o esqueleto do corpo-molde tinha o pulso e os nós dos dedos 3 a 5 cm fora da malha (o dedo rodava à volta de
+# um ponto fora dele e amarrotava-se). Cada junta vai para o centro do anel de vértices onde o peso de um osso passa
+# para o seguinte; a ponta de cada dedo, para o fim da última falange.
+Wn = din['W'] / np.maximum(din['W'].sum(1, keepdims=True), 1e-9)
+co_m = mol['co']
+def anel(a, b, lim=0.15):
+    ia, ib = nomes.index(a), nomes.index(b)
+    s = (Wn[:, ia] > lim) & (Wn[:, ib] > lim)
+    if s.sum() < 6: return None
+    w = np.minimum(Wn[s, ia], Wn[s, ib])
+    return (co_m[s] * w[:, None]).sum(0) / w.sum()
+for l in ('Left', 'Right'):
+    i_h = nomes.index(l + 'Hand')
+    pulso = anel(l + 'ForeArm', l + 'Hand')
+    if pulso is not None:
+        print(l, 'pulso movido %.3f m' % np.linalg.norm(pulso - NH[i_h]))
+        NH[i_h] = pulso; NT[nomes.index(l + 'ForeArm')] = pulso
+    for f in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky'):
+        cad = [l + 'Hand'] + [l + 'Hand' + f + str(k) for k in (1, 2, 3)]
+        jj = [anel(a, b) for a, b in zip(cad[:-1], cad[1:])]
+        if any(x is None for x in jj): print('sem anel', l, f); continue
+        i3 = nomes.index(cad[3]); d3 = jj[2] - jj[1]; d3 /= np.linalg.norm(d3)
+        ponta = jj[2] + d3 * max(0.01, ((co_m[Wn[:, i3] > 0.5] - jj[2]) @ d3).max() - 0.004)
+        for k in range(3):
+            i = nomes.index(cad[k + 1])
+            NH[i] = jj[k]; NT[i] = jj[k + 1] if k < 2 else ponta
+        print(l, f, 'nós movidos', ' '.join('%.3f' % np.linalg.norm(jj[k] - din['nh'][nomes.index(cad[k + 1])]) for k in range(3)))
+    # o osso da mão aponta para o nó do médio
+    NT[i_h] = NH[nomes.index(l + 'HandMiddle1')]
 
 # cabeça gerada em metros (soldada, normais para fora); o corpo gerado sai
 cab = bpy.data.objects['cabeca']
@@ -50,7 +81,7 @@ for b_ in arm.data.edit_bones:
     b_.use_connect = False
 for b_ in arm.data.edit_bones:
     n = b_.name.replace('mixamorig:', ''); i = nomes.index(n)
-    b_.head = Vector(din['nh'][i]); b_.tail = Vector(din['nt'][i])
+    b_.head = Vector(NH[i]); b_.tail = Vector(NT[i])
 # ossos de torção do antebraço (dois por lado, filhos do antebraço): a rotação do pulso à volta do antebraço espalha-se
 # pela pele do cotovelo ao pulso, como faz o rádio, em vez de torcer a pele toda num sítio (o pulso em rebuçado)
 TORCAO = [('Torcao1', 0.45), ('Torcao2', 0.8)]
@@ -64,7 +95,7 @@ for l in ('Left', 'Right'):
         bt.align_roll(fa.z_axis)
         bt.parent = fa; bt.use_connect = False; bt.use_deform = True
 bpy.ops.object.mode_set(mode='OBJECT')
-H = {n: Vector(din['nh'][i]) for i, n in enumerate(nomes)}
+H = {n: Vector(NH[i]) for i, n in enumerate(nomes)}
 # tirar a cabeça do molde
 b = bmesh.new(); b.from_mesh(corpo.data); b.verts.ensure_lookup_table()
 fora = mol['fora']
@@ -115,7 +146,7 @@ print('molde', len(corpo.data.vertices), 'vértices')
 nvx = len(corpo.data.vertices)
 for l in ('Left', 'Right'):
     ia, ib = nomes.index(l + 'ForeArm'), nomes.index(l + 'Hand')
-    A_, B_ = np.array(din['nh'][ia]), np.array(din['nh'][ib]); AB = B_ - A_
+    A_, B_ = NH[ia], NH[ib]; AB = B_ - A_
     g_fa = corpo.vertex_groups[pref_ + l + 'ForeArm']
     g_t = [corpo.vertex_groups.new(name=pref_ + l + 'ForeArm' + nm_t) for nm_t, _ in TORCAO]
     nos = [0.15] + [tk for _, tk in TORCAO]   # nós: antebraço puro até 0,15; Torcao1 a 0,45; Torcao2 a partir de 0,8

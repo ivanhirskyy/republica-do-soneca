@@ -49,7 +49,7 @@ function App() {
   }, [])
   return (
     <>
-      <Canvas shadows camera={{ position: [Math.sin(az) * d, Number(q.get('cy') ?? 1.1), Math.cos(az) * d], fov: Number(q.get('fov') ?? 35) }} gl={{ toneMapping: THREE.ACESFilmicToneMapping }}>
+      <Canvas shadows camera={{ position: [Number(q.get('tx') ?? 0) + Math.sin(az) * d, Number(q.get('cy') ?? 1.1), Number(q.get('tz') ?? 0) + Math.cos(az) * d], fov: Number(q.get('fov') ?? 35) }} gl={{ toneMapping: THREE.ACESFilmicToneMapping }}>
         <Estudio />
         <directionalLight position={[2, 4, 3]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} />
         <Suspense fallback={null}>
@@ -59,7 +59,7 @@ function App() {
           <circleGeometry args={[1.6, 48]} />
           <meshStandardMaterial color="#6f6a64" />
         </mesh>
-        <OrbitControls target={[0, Number(q.get('ty') ?? 0.85), 0]} />
+        <OrbitControls target={[Number(q.get('tx') ?? 0), Number(q.get('ty') ?? 0.85), Number(q.get('tz') ?? 0)]} />
       </Canvas>
       <div className="bt">
         {(['acenar', 'dancar', 'musculo', 'fumar', 'entregar'] as Gesto[]).map((g) => (

@@ -43,6 +43,7 @@ interface Osso {
   /** rotação do pai no mundo, na pose de descanso (para converter eixos do mundo em eixos locais) */
   paiRestInv: THREE.Quaternion
   restPos: THREE.Vector3
+  restQ: THREE.Quaternion
 }
 
 interface Clipe {
@@ -154,6 +155,64 @@ const DEDOS = ['Index', 'Middle', 'Ring', 'Pinky']
 /** quanto dobra cada falange (da base para a ponta) */
 const FALANGE = [0.8, 1, 0.7]
 
+/**
+ * eixos de cada mão, no mundo de descanso: normal da palma, eixo de flexão de cada falange (perpendicular ao osso e
+ * à palma: dobrar à volta dele fecha o dedo para dentro da mão) e quanto cada dedo está afastado do médio
+ */
+interface EixosMao {
+  n: THREE.Vector3
+  flex: Record<string, THREE.Vector3>
+  abre: Record<string, number>
+}
+/** forma da mão: dobra de cada dedo (indicador → mindinho; base, meio, ponta, rad), quanto se chegam ao médio (0–1) e polegar [chega-se, dobra] */
+interface FormaMao {
+  dedos: number[][]
+  junta: number
+  polegar: [number, number]
+}
+/** a mão que segura o cigarro: indicador e médio juntos e quase direitos a apertá-lo, anelar e mindinho recolhidos */
+const SEGURA: FormaMao = {
+  dedos: [
+    [0.12, 0.22, 0.12],
+    [0.15, 0.26, 0.14],
+    [0.8, 1.05, 0.6],
+    [0.9, 1.1, 0.6],
+  ],
+  junta: 0.95,
+  polegar: [0.35, 0.3],
+}
+/** a mão livre, relaxada: cada dedo um pouco mais dobrado que o anterior */
+const RELAXADA: FormaMao = {
+  dedos: [
+    [0.15, 0.25, 0.15],
+    [0.2, 0.32, 0.2],
+    [0.27, 0.4, 0.25],
+    [0.34, 0.48, 0.3],
+  ],
+  junta: 0.65,
+  polegar: [0.2, 0.15],
+}
+/** roda um osso à volta de um eixo dado no mundo de descanso, relativo ao pai */
+function rodarLocal(o: Osso | undefined, eixo: THREE.Vector3, ang: number) {
+  if (!o || !ang) return
+  qa.setFromAxisAngle(va.copy(eixo).applyQuaternion(o.paiRestInv), ang)
+  o.bone.quaternion.premultiply(qa)
+}
+/** põe a mão na forma pedida (por cima da pose atual dos dedos, com peso w) */
+function formarMao(ossos: Record<string, Osso>, E: EixosMao, lado: Lado, forma: FormaMao, w = 1) {
+  DEDOS.forEach((d, i) => {
+    for (let k = 1; k <= 3; k++) {
+      const nome = `${lado}Hand${d}${k}`
+      rodarLocal(ossos[nome], E.flex[nome], forma.dedos[i][k - 1] * w)
+      if (k === 1 && E.abre[d]) rodarLocal(ossos[nome], E.n, -E.abre[d] * forma.junta * w)
+    }
+  })
+  for (let k = 1; k <= 3; k++) {
+    const nome = `${lado}HandThumb${k}`
+    rodarLocal(ossos[nome], E.flex[nome], forma.polegar[k === 1 ? 0 : 1] * w)
+  }
+}
+
 export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['group'] & Props>(function Personagem({ onMomento, ...props }, ref) {
   const gltf = useLoader(GLTFLoader, URL_MODELO)
   const bin = useLoader(THREE.FileLoader, URL_ANIM, (l) => l.setResponseType('arraybuffer')) as unknown as ArrayBuffer
@@ -179,7 +238,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       if (!b.isBone) return
       const pai = new THREE.Quaternion()
       b.parent?.getWorldQuaternion(pai)
-      ossos[b.name.replace(/^mixamorig:?/, '')] = { bone: b, paiRestInv: pai.invert(), restPos: b.position.clone() }
+      ossos[b.name.replace(/^mixamorig:?/, '')] = { bone: b, paiRestInv: pai.invert(), restPos: b.position.clone(), restQ: b.quaternion.clone() }
     })
 
     const porIndice = ANIM.ossos.map((n) => ossos[n])
@@ -211,9 +270,45 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       maoBase[l] = { inv: quatBase(f, n, new THREE.Quaternion()).invert(), rest: ossos[l + 'Hand'].bone.getWorldQuaternion(new THREE.Quaternion()) }
     }
 
-    // cigarro entre o indicador e o médio da mão direita, atravessado na mão: filtro do lado da palma, brasa do lado de fora
-    const { n: nR } = palma('Right')
-    const base = pos('RightHandIndex1').lerp(pos('RightHandIndex2'), 0.55).lerp(pos('RightHandMiddle1').lerp(pos('RightHandMiddle2'), 0.55), 0.5)
+    // eixos dos dedos (o eixo de cada osso é o seu y)
+    const dirOsso = (n: string) => new THREE.Vector3().setFromMatrixColumn(ossos[n].bone.matrixWorld, 1).normalize()
+    const eixos = {} as Record<Lado, EixosMao>
+    for (const l of ['Left', 'Right'] as Lado[]) {
+      const { n } = palma(l)
+      const plano = (v: THREE.Vector3) => v.addScaledVector(n, -v.dot(n)).normalize()
+      const meio = plano(dirOsso(l + 'HandMiddle1'))
+      const E: EixosMao = { n, flex: {}, abre: {} }
+      for (const d of DEDOS)
+        for (let k = 1; k <= 3; k++) {
+          const nome = `${l}Hand${d}${k}`
+          if (!ossos[nome]) continue
+          const dir = dirOsso(nome)
+          E.flex[nome] = dir.clone().cross(n).normalize()
+          if (k === 1 && d !== 'Middle') {
+            const p = plano(dir.clone())
+            E.abre[d] = Math.atan2(n.dot(vb.copy(meio).cross(p)), meio.dot(p))
+          }
+        }
+      // o polegar fecha para um ponto à frente da palma, junto ao nó do médio
+      const alvoP = pos(l + 'HandMiddle1').addScaledVector(n, 0.025)
+      for (let k = 1; k <= 3; k++) {
+        const nome = `${l}HandThumb${k}`
+        if (!ossos[nome]) continue
+        const dir = dirOsso(nome)
+        E.flex[nome] = dir.clone().cross(vb.copy(alvoP).sub(pos(nome))).normalize()
+      }
+      eixos[l] = E
+
+    }
+
+    // cigarro entre o indicador e o médio da mão direita (com a mão já a segurá-lo), a meio da segunda falange:
+    // filtro do lado da palma, brasa do lado de fora
+    formarMao(ossos, eixos.Right, 'Right', SEGURA)
+    cena.updateMatrixWorld(true)
+    const base = pos('RightHandIndex2').lerp(pos('RightHandIndex3'), 0.45).lerp(pos('RightHandMiddle2').lerp(pos('RightHandMiddle3'), 0.45), 0.5)
+    // atravessado na palma: a normal da palma, tirada a parte que vai de um dedo ao outro
+    const lat = pos('RightHandIndex2').sub(pos('RightHandMiddle2')).normalize()
+    const nR = eixos.Right.n.clone().addScaledVector(lat, -eixos.Right.n.dot(lat)).normalize()
     const cig = new THREE.Group()
     const papel = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.07, 10), new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.8 }))
     const filtro = new THREE.Mesh(new THREE.CylinderGeometry(0.0043, 0.0043, 0.022, 10), new THREE.MeshStandardMaterial({ color: '#c98a3c', roughness: 0.7 }))
@@ -233,6 +328,8 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     cig.updateMatrixWorld(true)
     const bocalNaMao = new THREE.Vector3().setFromMatrixPosition(bocal.matrixWorld).applyMatrix4(ossos.RightHand.bone.matrixWorld.clone().invert())
     prender(cig, ossos.RightHandIndex1.bone)
+    for (const o of Object.values(ossos)) o.bone.quaternion.copy(o.restQ)
+    cena.updateMatrixWorld(true)
 
     // rotação local de descanso das mãos (para repartir a torção do pulso com o antebraço)
     const maoRest = { Left: ossos.LeftHand.bone.quaternion.clone(), Right: ossos.RightHand.bone.quaternion.clone() } as Record<Lado, THREE.Quaternion>
@@ -248,10 +345,13 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         .filter(([n]) => ossos[l + 'ForeArm' + n])
         .map(([n, f]) => ({ bone: ossos[l + 'ForeArm' + n].bone, rest: ossos[l + 'ForeArm' + n].bone.quaternion.clone(), f }))
 
-    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, peitoRestInv, peitoRestQInv, PES }
+    const ossosDedos = Object.keys(ossos)
+      .filter((n) => /Hand(Thumb|Index|Middle|Ring|Pinky)\d$/.test(n))
+      .map((n) => ossos[n])
+    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES }
   }, [gltf])
 
-  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, peitoRestInv, peitoRestQInv, PES } = rig
+  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES } = rig
 
   // ---------- fumo ----------
   const fumo = useMemo(() => {
@@ -428,14 +528,11 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
   }
   /** dobra os dedos (0 = abertos como em descanso, 1,5 = punho) */
   const fechar = (lado: Lado, ang: number, dedos = DEDOS, falanges = [1, 2, 3]) => {
-    const sg = lado === 'Left' ? -1 : 1
-    for (const d of dedos) for (const k of falanges) torcer(`${lado}Hand${d}${k}`, Z, sg * ang * FALANGE[k - 1])
-  }
-  /** mão relaxada: cada dedo dobra um pouco mais que o anterior (indicador → mindinho); o polegar chega-se à palma */
-  const relaxar = (lado: Lado, angs: number[], polegar: number) => {
-    DEDOS.forEach((d, i) => fechar(lado, angs[i], [d]))
-    torcer(lado + 'HandThumb1', Y, (lado === 'Left' ? -1 : 1) * polegar)
-    torcer(lado + 'HandThumb2', Z, (lado === 'Left' ? -1 : 1) * polegar * 0.5)
+    for (const d of dedos)
+      for (const k of falanges) {
+        const nome = `${lado}Hand${d}${k}`
+        rodarLocal(ossos[nome], eixos[lado].flex[nome], ang * FALANGE[k - 1])
+      }
   }
   /** ponto/direção dados no espaço de descanso, presos ao peito tal como está agora */
   const noPeito = (x: number, y: number, z: number, out: THREE.Vector3) =>
@@ -512,10 +609,10 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     torcer('Head', Y, lx * 0.6)
     torcer('Neck', X, -ly * 0.4)
     torcer('Head', X, -ly * 0.6)
-    // dedos que seguram o cigarro: indicador e médio quase direitos a apertá-lo, anelar e mindinho dobrados sem garra;
-    // a mão livre fica relaxada
-    relaxar('Right', [0.28, 0.3, 0.62, 0.78], 0.35)
-    relaxar('Left', [0.16, 0.24, 0.32, 0.4], 0.25)
+    // dedos: a mão direita segura o cigarro, a esquerda fica relaxada (o idle não mexe nos dedos)
+    for (const o of ossosDedos) o.bone.quaternion.copy(o.restQ)
+    formarMao(ossos, eixos.Right, 'Right', SEGURA)
+    formarMao(ossos, eixos.Left, 'Left', RELAXADA)
 
     if (ac) {
       torcer('Spine1', Z, -0.05 * ac.w)
