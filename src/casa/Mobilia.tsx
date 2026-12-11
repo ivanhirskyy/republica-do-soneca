@@ -821,9 +821,9 @@ function Secretaria() {
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
     return new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.5 })
   }, [])
-  // fio do rato: sai de trás do teclado e vai pela direita até ao rato
+  // fio do rato: sai pela frente do rato e vai por trás do monitor até ao PC
   const fio = useMemo(
-    () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7.7, 0.754, 3.38), new THREE.Vector3(7.73, 0.754, 3.24), new THREE.Vector3(7.8, 0.754, 3.2), new THREE.Vector3(7.88, 0.754, 3.15), new THREE.Vector3(7.88, 0.758, 3.1)]), 24, 0.003, 5),
+    () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7.807, 0.762, 3.1), new THREE.Vector3(7.76, 0.754, 3.1), new THREE.Vector3(7.7, 0.754, 3.16), new THREE.Vector3(7.64, 0.754, 3.3), new THREE.Vector3(7.6, 0.754, 3.45), new THREE.Vector3(7.5, 0.754, 3.5)]), 24, 0.003, 5),
     [],
   )
   return (
@@ -875,18 +875,20 @@ function Secretaria() {
       {/* torre do PC no vão da esquerda (debaixo da gavetinha): botão e luz de ligado */}
       <B p={[7.895, 0.36, 3.6]} s={[0.004, 0.012, 0.012]} m={mat('#9fd8ff', 0.3, { emissive: '#4fb8ff', emissiveIntensity: 1.5 })} />
       <B p={[7.895, 0.06, 3.58]} s={[0.003, 0.25, 0.16]} m={mat('#2a2a2d', 0.6)} />
-      {/* monitor à esquerda, por cima da torre; teclado RGB à frente dele; rato à direita com o fio */}
-      <B p={[7.58, 0.75, 3.5]} s={[0.17, 0.012, 0.2]} m={preto} />
-      <B p={[7.62, 0.762, 3.585]} s={[0.03, 0.12, 0.03]} m={preto} />
-      <B p={[7.63, 0.84, 3.35]} s={[0.025, 0.3, 0.5]} m={preto} />
-      <mesh position={[7.6565, 0.99, 3.6]} rotation-y={Math.PI / 2} material={ecra}>
+      {/* monitor à esquerda, por cima da torre, no seu pé; teclado RGB solto à frente; rato à direita com o fio a sair pela frente */}
+      <mesh position={[7.655, 0.756, 3.6]} scale={[0.75, 1, 1]} material={preto} castShadow>
+        <cylinderGeometry args={[0.09, 0.1, 0.012, 24]} />
+      </mesh>
+      <B p={[7.64, 0.762, 3.585]} s={[0.025, 0.12, 0.03]} m={preto} />
+      <B p={[7.655, 0.84, 3.35]} s={[0.025, 0.3, 0.5]} m={preto} />
+      <mesh position={[7.6815, 0.99, 3.6]} rotation-y={Math.PI / 2} material={ecra}>
         <planeGeometry args={[0.47, 0.27]} />
       </mesh>
-      <B p={[7.75, 0.75, 3.37]} s={[0.15, 0.022, 0.45]} m={preto} />
-      <mesh position={[7.825, 0.7725, 3.595]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} material={teclas}>
-        <planeGeometry args={[0.43, 0.13]} />
+      <B p={[7.79, 0.75, 3.37]} s={[0.14, 0.022, 0.45]} m={preto} />
+      <mesh position={[7.86, 0.7725, 3.595]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} material={teclas}>
+        <planeGeometry args={[0.43, 0.12]} />
       </mesh>
-      <mesh position={[7.84, 0.765, 3.08]} scale={[1.6, 0.6, 1]} material={mat('#ff4fa3', 0.3, { emissive: '#ff4fa3', emissiveIntensity: 1.4 })}>
+      <mesh position={[7.86, 0.765, 3.1]} scale={[1.6, 0.6, 1]} material={mat('#ff4fa3', 0.3, { emissive: '#ff4fa3', emissiveIntensity: 1.4 })}>
         <sphereGeometry args={[0.035, 16, 10]} />
       </mesh>
       <mesh geometry={fio} material={preto} />
@@ -1067,6 +1069,63 @@ function Nicho() {
   )
 }
 
+/** cómoda estreita de carvalho claro com quatro gavetas, no canto entre a cama e a janela, com o candeeiro em cima */
+function ComodaCandeeiro() {
+  const carvalho = useMemo(() => {
+    const t = textura(256, (c, n) => {
+      c.fillStyle = '#c9a675'
+      c.fillRect(0, 0, n, n)
+      for (let k = 0; k < 90; k++) {
+        c.strokeStyle = `rgba(${Math.random() < 0.5 ? '130,95,55' : '235,210,170'},${rnd(0.15, 0.4)})`
+        c.lineWidth = rnd(0.5, 1.6)
+        const y = rnd(0, n)
+        c.beginPath()
+        c.moveTo(0, y)
+        c.bezierCurveTo(n / 3, y + rnd(-6, 6), (2 * n) / 3, y + rnd(-6, 6), n, y)
+        c.stroke()
+      }
+    })
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 })
+  }, [])
+  const base = useMemo(() => {
+    // pé de loiça às riscas (gomos) estreito em cima
+    const pts: THREE.Vector2[] = []
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24
+      const r = 0.06 * Math.sin(Math.PI * (0.12 + 0.8 * t)) + 0.018 + 0.004 * Math.cos(t * 40)
+      pts.push(new THREE.Vector2(r, t * 0.22))
+    }
+    return new THREE.LatheGeometry(pts, 24)
+  }, [])
+  const junta = mat('#8a6a45', 0.8)
+  const [x0, z0, L, P, H] = [7.36, 0.82, 0.44, 0.42, 0.8]
+  return (
+    <group>
+      <B p={[x0, 0, z0]} s={[P, H, L]} m={carvalho} />
+      {[0.2, 0.4, 0.6].map((y) => (
+        <B key={y} p={[x0 + P, y, z0]} s={[0.004, 0.006, L]} m={junta} />
+      ))}
+      <B p={[x0 + P, 0, z0]} s={[0.004, 0.04, L]} m={junta} />
+      {/* candeeiro: pé de loiça cinzenta aos gomos e abajur cinzento; fio branco a descer pela parede */}
+      <group position={[x0 + 0.2, H, z0 + 0.24]}>
+        <mesh geometry={base} material={mat('#a9abad', 0.3, { clearcoat: 0.6 })} castShadow />
+        <mesh position-y={0.23} material={mat('#c9c9c6', 0.3, { metalness: 0.6 })}>
+          <cylinderGeometry args={[0.008, 0.008, 0.06, 8]} />
+        </mesh>
+        <mesh position-y={0.31} material={mat('#8f9294', 0.9, { side: THREE.DoubleSide })} castShadow>
+          <cylinderGeometry args={[0.075, 0.12, 0.17, 24, 1, true]} />
+        </mesh>
+        <pointLight position-y={0.26} color="#ffd9a0" intensity={0.25} distance={1.5} decay={2} />
+      </group>
+      <mesh position={[x0 + 0.03, H / 2 + 0.05, z0 + 0.34]} material={mat('#f2f2f0', 0.5)}>
+        <cylinderGeometry args={[0.003, 0.003, H + 0.1, 5]} />
+      </mesh>
+      {/* papéis em cima */}
+      <B p={[x0 + 0.24, H, z0 + 0.05]} s={[0.15, 0.004, 0.2]} m={mat('#f4f2ec', 0.9)} r={0.2} />
+    </group>
+  )
+}
+
 function QuartoSoneca() {
   const tx = useTexturas()
   const colcha = useMemo(() => new THREE.MeshStandardMaterial({ map: tx.animal, roughness: 0.95 }), [tx])
@@ -1080,14 +1139,15 @@ function QuartoSoneca() {
   const alu = mat('#f4f4f2', 0.4)
   return (
     <group>
-      {/* cama atravessada: cabeceira na parede do corredor, pés para o pátio lateral */}
-      <B p={[7.42, 0, 1.6]} s={[2.0, 0.3, 1.05]} m={cama} />
-      <B p={[7.44, 0.3, 1.62]} s={[1.96, 0.2, 1.01]} m={mat('#ece7dc', 0.9)} />
-      <B p={[7.85, 0.5, 1.56]} s={[1.61, 0.07, 1.12]} m={colcha} />
-      <mesh position={[7.66, 0.58, 2.125]} material={mat('#e9e2d4', 0.95)} castShadow>
-        <boxGeometry args={[0.36, 0.13, 0.78]} />
+      {/* cama de 1,35 atravessada: cabeceira na parede do corredor, entre a cómoda (ao pé da janela) e a secretária */}
+      <B p={[7.42, 0, 1.3]} s={[2.0, 0.3, 1.35]} m={cama} />
+      <B p={[7.44, 0.3, 1.32]} s={[1.96, 0.2, 1.31]} m={mat('#ece7dc', 0.9)} />
+      <B p={[7.85, 0.5, 1.26]} s={[1.61, 0.07, 1.42]} m={colcha} />
+      <mesh position={[7.66, 0.58, 1.975]} material={mat('#e9e2d4', 0.95)} castShadow>
+        <boxGeometry args={[0.36, 0.13, 1.1]} />
       </mesh>
-      <B p={[7.36, 0, 1.6]} s={[0.06, 0.95, 1.05]} m={cama} />
+      <B p={[7.36, 0, 1.3]} s={[0.06, 0.95, 1.35]} m={cama} />
+      <ComodaCandeeiro />
       {/* vitrine (o «armário» do esboço) encostada à parede da janela, ao lado dela */}
       <group>
         <B p={[9.3, 0, 0.81]} s={[0.04, 1.95, 0.42]} m={caixilho} />
@@ -1265,7 +1325,8 @@ export function Mobilia() {
 
 /** caixas de colisão dos móveis grandes (x0, z0, x1, z1) */
 export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
-  [7.36, 1.56, 9.46, 2.68], // cama
+  [7.36, 1.26, 9.46, 2.68], // cama
+  [7.36, 0.81, 7.84, 1.27], // cómoda com o candeeiro
   [9.3, 0.81, 10.06, 1.25], // vitrine
   [10.09, 0.81, 10.4, 4.84], // parede do nicho
   [9.3, 3.54, 10.09, 4.84], // roupeiro cinzento e escadote
