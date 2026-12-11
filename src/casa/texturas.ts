@@ -153,9 +153,10 @@ export function texturas() {
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 3; j++) {
         const g = c.createLinearGradient(i * t, j * t, i * t + t, j * t + t)
-        const h = rnd(17, 22)
-        g.addColorStop(0, `hsl(${h}, ${rnd(48, 56)}%, ${rnd(40, 45)}%)`)
-        g.addColorStop(1, `hsl(${h}, ${rnd(46, 54)}%, ${rnd(36, 41)}%)`)
+        // barro cozido acastanhado (foto cozinha_gavetas): menos vermelho e mais claro do que parecia
+        const h = rnd(22, 26)
+        g.addColorStop(0, `hsl(${h}, ${rnd(40, 46)}%, ${rnd(49, 53)}%)`)
+        g.addColorStop(1, `hsl(${h}, ${rnd(38, 44)}%, ${rnd(45, 49)}%)`)
         c.fillStyle = g
         c.fillRect(i * t + 2, j * t + 2, t - 4, t - 4)
       }

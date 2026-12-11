@@ -33,8 +33,8 @@ export const PE_DIREITO = 2.6
 
 export const DIVISOES: Divisao[] = [
   { id: 'patio', nome: 'Pátio', rects: [[0, -0.9, 11.9, 1.6], [10.5, 0.7, 1.4, 9.2]], piso: 'lajeado', exterior: true },
-  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 0.7, 3.5, 4.2]], piso: 'terracota' },
-  { id: 'corredor', nome: 'Corredor', rects: [[3.5, 0.7, 1.8, 4.2], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
+  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 0.7, 3.9, 4.2]], piso: 'terracota' },
+  { id: 'corredor', nome: 'Corredor', rects: [[3.9, 0.7, 1.4, 4.2], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
   { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 0.7, 2.0, 3.0]], piso: 'azulejo' },
   { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 0.7, 3.2, 4.2]], piso: 'tijoleira' },
   { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise', muro: 1.2 },
@@ -46,7 +46,7 @@ export const DIVISOES: Divisao[] = [
 
 export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'h', em: 0.7, de: 2.25, larg: 0.8 }, // cozinha ↔ pátio
-  { tipo: 'porta', o: 'v', em: 3.5, de: 0.9, larg: 0.8 }, // cozinha ↔ corredor
+  { tipo: 'porta', o: 'v', em: 3.9, de: 0.9, larg: 0.8 }, // cozinha ↔ corredor
   { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
   { tipo: 'porta', o: 'h', em: 3.7, de: 6.5, larg: 0.7 }, // wc
   { tipo: 'porta', o: 'v', em: 7.3, de: 3.9, larg: 0.8 }, // quarto do Soneca
