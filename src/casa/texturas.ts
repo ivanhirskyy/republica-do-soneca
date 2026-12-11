@@ -202,6 +202,7 @@ export function texturas() {
   return {
     piso: { madeira, mosaico, azulejo, marquise, lajeado, cimento, tijoleira, terracota, granitado } as Record<Piso, THREE.Texture>,
     parede: reboco('#efdec0', 7),
+    paredeGaragem: reboco('#e8e8e3', 12),
     fachada: reboco('#959aa0', 12),
     relva: canvas(256, (c, n) => {
       c.fillStyle = '#6b6a45'

@@ -43,7 +43,7 @@ export const DIVISOES: Divisao[] = [
 ]
 
 export const ABERTURAS: Abertura[] = [
-  { tipo: 'porta', o: 'h', em: 0.7, de: 1.4, larg: 0.8 }, // cozinha ↔ pátio
+  { tipo: 'porta', o: 'h', em: 0.7, de: 1.55, larg: 0.8 }, // cozinha ↔ pátio
   { tipo: 'porta', o: 'v', em: 3.5, de: 2.0, larg: 0.8 }, // cozinha ↔ corredor
   { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
   { tipo: 'porta', o: 'h', em: 3.7, de: 6.5, larg: 0.7 }, // wc
@@ -53,8 +53,7 @@ export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'v', em: 1.9, de: 8.6, larg: 0.8 }, // sala ↔ marquise
   { tipo: 'porta', o: 'v', em: 11.9, de: 2.4, larg: 0.8 }, // arrumos ↔ pátio
   { tipo: 'porta', o: 'v', em: 11.9, de: 4.4, larg: 0.8 }, // garagem ↔ pátio
-  { tipo: 'portao', o: 'h', em: 9.9, de: 12.4, larg: 2.4 }, // portão da garagem (chapa)
-  { tipo: 'porta', o: 'h', em: 9.9, de: 15.0, larg: 0.8 }, // portinha da garagem, ao lado do portão
+  { tipo: 'portao', o: 'h', em: 9.9, de: 12.95, larg: 3.0 }, // portão de chapa da garagem (portão + portinha)
   { tipo: 'janela', o: 'h', em: 0.7, de: 4.0, larg: 0.6 }, // corredor → pátio
   { tipo: 'janela', o: 'h', em: 0.7, de: 8.3, larg: 1.2 }, // quarto do Soneca → pátio
   { tipo: 'janela', o: 'h', em: 9.9, de: 8.0, larg: 1.2 }, // quarto da mãe → frente

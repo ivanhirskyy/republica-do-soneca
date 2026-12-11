@@ -19,7 +19,7 @@ export function useCasa() {
 function Parede({ c, tx }: { c: Caixa; tx: ReturnType<typeof texturas> }) {
   const mat = useMemo(() => {
     const comp = Math.max(c.sx, c.sz)
-    const m = new THREE.MeshStandardMaterial({ map: repetida(tx.parede, comp, c.sy, METROS.parede), roughness: 0.92 })
+    const m = new THREE.MeshStandardMaterial({ map: repetida(c.cx > 11.75 ? tx.paredeGaragem : tx.parede, comp, c.sy, METROS.parede), roughness: 0.92 })
     if (!c.ext) return m
     // a face larga do lado de fora leva o reboco da fachada (caixa: +x, -x, +y, -y, +z, -z)
     const f = new THREE.MeshStandardMaterial({ map: repetida(tx.fachada, comp, c.sy, METROS.fachada), roughness: 0.95 })

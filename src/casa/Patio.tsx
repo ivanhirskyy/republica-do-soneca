@@ -61,6 +61,9 @@ export function Patio() {
   const muro = useMemo(() => new THREE.MeshStandardMaterial({ color: '#80858b', roughness: 0.95 }), [])
   const branco = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f1f1ec', roughness: 0.5 }), [])
   const verde = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2f8a5a', roughness: 0.45 }), [])
+  const viga = useMemo(() => new THREE.MeshStandardMaterial({ color: '#1d1e20', roughness: 0.6 }), [])
+  const pilar = useMemo(() => new THREE.MeshStandardMaterial({ color: '#eeeeea', roughness: 0.9 }), [])
+  const vermelho = useMemo(() => new THREE.MeshStandardMaterial({ color: '#b3262b', roughness: 0.5 }), [])
   const corda = useMemo(() => new THREE.MeshStandardMaterial({ color: '#e8e6df', roughness: 0.8 }), [])
   const molas = ['#3fae6a', '#e0884a', '#4a90d9', '#e05a8a', '#f2c94c']
   return (
@@ -99,8 +102,21 @@ export function Patio() {
         </mesh>
       </group>
       {/* portão de chapa da garagem e a portinha ao lado */}
-      <Chapa x0={12.4} x1={14.8} alt={2.0} />
-      <Chapa x0={15.0} x1={15.8} alt={2.05} />
+      {/* vista de dentro: portinha à esquerda, portão de duas folhas, viga preta por cima; pilar branco à direita */}
+      <Chapa x0={12.95} x1={15.05} alt={2.0} />
+      <Chapa x0={15.05} x1={15.95} alt={2.0} />
+      <B p={[13.99, 0.02, 9.84]} s={[0.012, 1.96, 0.01]} m={muro} />
+      <B p={[12.95, 2.0, 9.7]} s={[3.0, 0.1, 0.1]} m={viga} />
+      <B p={[12.6, 0, 9.56]} s={[0.35, 2.25, 0.24]} m={pilar} />
+      {/* estendal de roupa dobrável encostado ao pilar */}
+      <group position={[13.25, 0, 9.2]}>
+        {[0, 0.55].map((x) => (
+          <B key={x} p={[x, 0, 0]} s={[0.02, 1.3, 0.02]} m={vermelho} />
+        ))}
+        {Array.from({ length: 9 }, (_, i) => (
+          <B key={i} p={[0, 0.7 + i * 0.07, 0]} s={[0.57, 0.008, 0.008]} m={pilar} />
+        ))}
+      </group>
       {/* estendal ao longo das traseiras, com molas */}
       <mesh position={[5.5, 1.95, -0.15]} rotation-z={Math.PI / 2} material={corda}>
         <cylinderGeometry args={[0.005, 0.005, 8, 4]} />
@@ -140,7 +156,7 @@ export const COLISOES_PATIO: (readonly [number, number, number, number])[] = [
   [-0.15, -0.9, 0, 0.7],
   [11.88, -1.05, 12.02, 1.8],
   [10.5, 9.8, 11.9, 10.0],
-  [12.4, 9.8, 14.8, 10.0],
-  [15.0, 9.8, 15.8, 10.0],
+  [12.95, 9.8, 15.95, 10.0],
+  [12.6, 9.56, 12.95, 9.8],
   [0.85, -0.45, 1.35, 0.05],
 ]
