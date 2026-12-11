@@ -778,6 +778,54 @@ function Secretaria() {
   const escuro = mat('#2a2622', 0.8)
   const preto = mat('#151517', 0.5)
   const livros = ['#2b4a6b', '#c0392b', '#1e1e1e', '#d6d0c2', '#3d5a3a', '#7a2a2a']
+  // ecrã com o ambiente de trabalho: fundo escuro, forma azul a brilhar e a barra de baixo com as horas
+  const ecra = useMemo(() => {
+    const t = textura(256, (c, n) => {
+      const g = c.createLinearGradient(0, 0, n, n)
+      g.addColorStop(0, '#0b1a3a')
+      g.addColorStop(1, '#13306a')
+      c.fillStyle = g
+      c.fillRect(0, 0, n, n)
+      c.fillStyle = '#3fa0ff'
+      c.beginPath()
+      c.moveTo(n * 0.25, n * 0.62)
+      c.quadraticCurveTo(n * 0.45, n * 0.2, n * 0.62, n * 0.3)
+      c.quadraticCurveTo(n * 0.85, n * 0.42, n * 0.78, n * 0.7)
+      c.closePath()
+      c.fill()
+      c.fillStyle = 'rgba(200,235,255,0.7)'
+      c.beginPath()
+      c.ellipse(n * 0.55, n * 0.4, n * 0.12, n * 0.05, -0.4, 0, 7)
+      c.fill()
+      c.fillStyle = '#0a0f1c'
+      c.fillRect(0, n * 0.9, n, n * 0.1)
+      c.fillStyle = '#e8eefc'
+      c.font = `${n * 0.06}px sans-serif`
+      c.fillText('21:34', n * 0.04, n * 0.97)
+    })
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+    return new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.2 })
+  }, [])
+  // teclas pretas com a luz RGB a passar por baixo, em arco-íris
+  const teclas = useMemo(() => {
+    const t = textura(256, (c, n) => {
+      const g = c.createLinearGradient(0, 0, n, 0)
+      ;['#ff3b5c', '#ffb02e', '#3dff7a', '#2ec8ff', '#7a4bff', '#ff4fd8'].forEach((cor, i) => g.addColorStop(i / 5, cor))
+      c.fillStyle = g
+      c.fillRect(0, 0, n, n)
+      c.fillStyle = '#111114'
+      const [cols, rows] = [15, 5]
+      for (let r = 0; r < rows; r++)
+        for (let k = 0; k < cols; k++) c.fillRect((k * n) / cols + 2, (r * n) / rows + 4, n / cols - 4, n / rows - 8)
+    })
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+    return new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.5 })
+  }, [])
+  // fio do rato: sai de trás do teclado e vai pela direita até ao rato
+  const fio = useMemo(
+    () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7.7, 0.754, 3.38), new THREE.Vector3(7.73, 0.754, 3.24), new THREE.Vector3(7.8, 0.754, 3.2), new THREE.Vector3(7.88, 0.754, 3.15), new THREE.Vector3(7.88, 0.758, 3.1)]), 24, 0.003, 5),
+    [],
+  )
   return (
     <group>
       {/* tampo, ilhargas, divisória do PC e gaveta */}
@@ -824,14 +872,24 @@ function Secretaria() {
           </mesh>
         ))}
       </group>
-      {/* monitor, teclado RGB e rato com luz */}
-      <B p={[7.62, 0.75, 3.18]} s={[0.15, 0.015, 0.22]} m={preto} />
-      <B p={[7.66, 0.76, 3.27]} s={[0.03, 0.12, 0.04]} m={preto} />
-      <B p={[7.67, 0.85, 3.02]} s={[0.03, 0.34, 0.56]} m={preto} />
-      <B p={[7.701, 0.865, 3.04]} s={[0.002, 0.31, 0.52]} m={mat('#2d6fd8', 0.2, { emissive: '#2b6ad0', emissiveIntensity: 0.9 })} />
-      <B p={[7.76, 0.75, 3.06]} s={[0.15, 0.022, 0.44]} m={preto} />
-      <B p={[7.765, 0.772, 3.07]} s={[0.13, 0.002, 0.42]} m={mat('#6f4bff', 0.3, { emissive: '#6f4bff', emissiveIntensity: 1.2 })} />
-      <B p={[7.8, 0.75, 3.62]} s={[0.11, 0.03, 0.065]} m={mat('#ff4fa3', 0.3, { emissive: '#ff4fa3', emissiveIntensity: 1.4 })} />
+      {/* torre do PC no vão da esquerda (debaixo da gavetinha): botão e luz de ligado */}
+      <B p={[7.895, 0.36, 3.6]} s={[0.004, 0.012, 0.012]} m={mat('#9fd8ff', 0.3, { emissive: '#4fb8ff', emissiveIntensity: 1.5 })} />
+      <B p={[7.895, 0.06, 3.58]} s={[0.003, 0.25, 0.16]} m={mat('#2a2a2d', 0.6)} />
+      {/* monitor à esquerda, por cima da torre; teclado RGB à frente dele; rato à direita com o fio */}
+      <B p={[7.58, 0.75, 3.5]} s={[0.17, 0.012, 0.2]} m={preto} />
+      <B p={[7.62, 0.762, 3.585]} s={[0.03, 0.12, 0.03]} m={preto} />
+      <B p={[7.63, 0.84, 3.35]} s={[0.025, 0.3, 0.5]} m={preto} />
+      <mesh position={[7.6565, 0.99, 3.6]} rotation-y={Math.PI / 2} material={ecra}>
+        <planeGeometry args={[0.47, 0.27]} />
+      </mesh>
+      <B p={[7.75, 0.75, 3.37]} s={[0.15, 0.022, 0.45]} m={preto} />
+      <mesh position={[7.825, 0.7725, 3.595]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} material={teclas}>
+        <planeGeometry args={[0.43, 0.13]} />
+      </mesh>
+      <mesh position={[7.84, 0.765, 3.08]} scale={[1.6, 0.6, 1]} material={mat('#ff4fa3', 0.3, { emissive: '#ff4fa3', emissiveIntensity: 1.4 })}>
+        <sphereGeometry args={[0.035, 16, 10]} />
+      </mesh>
+      <mesh geometry={fio} material={preto} />
     </group>
   )
 }
