@@ -855,7 +855,9 @@ function Nicho() {
   }, [])
   const X = 10.09
   const E = 10.39 - X
-  const [z0, z1, y1] = [1.55, 2.85, 2.05]
+  // o nicho fica a meio da parede do lado da garagem (foto quarto_ultrawide); o recheio foi feito para z 1,55–2,85
+  const DZ = 0.63
+  const [z0, z1, y1] = [1.55 + DZ, 2.85 + DZ, 2.05]
   const livros = ['#1f2a44', '#2f6f9e', '#3b8fc7', '#4aa0d8', '#d9532b', '#c23b22', '#e0662f']
   const preto = mat('#151517', 0.5)
   const rodape = mat('#6b4421', 0.55)
@@ -893,6 +895,7 @@ function Nicho() {
       ))}
       <B p={[X - 0.015, 0, 0.81]} s={[0.015, 0.08, z0 - 0.81]} m={rodape} />
       <B p={[X - 0.015, 0, z1]} s={[0.015, 0.08, 4.84 - z1]} m={rodape} />
+      <group position-z={DZ}>
       {/* prateleira de cima: livros, consola e comando */}
       {livros.map((c, i) => (
         <B key={c} p={[10.15, 1.5, z0 + 0.06 + i * 0.035]} s={[0.2, 0.24 - (i % 3) * 0.02, 0.032]} m={mat(c, 0.7)} />
@@ -1001,6 +1004,7 @@ function Nicho() {
           <cylinderGeometry args={[0.1, 0.085, 0.09, 20]} />
         </mesh>
       </group>
+      </group>
     </group>
   )
 }
@@ -1014,6 +1018,8 @@ function QuartoSoneca() {
   const vermelho = mat('#b51c22', 0.5)
   const preto = mat('#1b1b1d', 0.6)
   const cama = mat('#5b3b26', 0.7)
+  const cinza = mat('#666a71', 0.45, { metalness: 0.15 })
+  const alu = mat('#f4f4f2', 0.4)
   return (
     <group>
       {/* cama atravessada: cabeceira na parede do corredor, pés para o pátio lateral */}
@@ -1054,8 +1060,40 @@ function QuartoSoneca() {
         <B p={[-0.32, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
         <B p={[0.26, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
       </group>
-      {/* mochila no chão, aos pés da cama */}
-      <B p={[9.55, 0, 3.15]} s={[0.32, 0.38, 0.2]} m={preto} r={0.4} />
+      {/* mochila no chão, encostada à parede do quarto da mãe */}
+      <B p={[8.85, 0, 4.55]} s={[0.32, 0.38, 0.2]} m={preto} r={0.2} />
+      {/* roupeiro cinzento de duas portas a seguir ao nicho, até ao canto; escadote branco encostado e roupa pendurada */}
+      <group>
+        <B p={[9.53, 0, 3.54]} s={[0.56, 1.95, 1.3]} m={cinza} />
+        <B p={[9.52, 1.9, 3.53]} s={[0.58, 0.06, 1.32]} m={preto} />
+        <B p={[9.524, 0.04, 4.188]} s={[0.008, 1.84, 0.006]} m={mat('#2a2c30', 0.5)} />
+        {[4.13, 4.25].map((z) => (
+          <mesh key={z} position={[9.515, 1.0, z]} rotation-z={Math.PI / 2} material={mat('#9a9ea4', 0.3, { metalness: 0.7 })}>
+            <cylinderGeometry args={[0.012, 0.012, 0.025, 10]} />
+          </mesh>
+        ))}
+        {/* casaco cinzento e camisola azul pendurados na porta da direita */}
+        <B p={[9.47, 0.95, 4.35]} s={[0.05, 0.75, 0.42]} m={mat('#55595d', 0.95)} r={0.04} />
+        <B p={[9.46, 0.85, 4.42]} s={[0.04, 0.4, 0.26]} m={mat('#1f7fc4', 0.9)} />
+        <B p={[9.475, 1.35, 4.62]} s={[0.04, 0.35, 0.09]} m={mat('#55595d', 0.95)} r={-0.2} />
+      </group>
+      <group position={[9.36, 0, 3.78]} rotation-z={-0.1}>
+        {[-0.22, 0.22].map((z) => (
+          <B key={z} p={[-0.02, 0, z - 0.015]} s={[0.04, 1.62, 0.03]} m={alu} />
+        ))}
+        {[0.3, 0.62, 0.94, 1.26].map((y) => (
+          <B key={y} p={[-0.07, y, -0.21]} s={[0.12, 0.025, 0.42]} m={mat('#f3f3f1', 0.5)} />
+        ))}
+        <B p={[-0.05, 1.56, -0.24]} s={[0.12, 0.08, 0.48]} m={mat('#c9ccd0', 0.5)} />
+        <B p={[-0.03, 1.2, -0.08]} s={[0.03, 0.42, 0.22]} m={mat('#efefeb', 0.95)} />
+      </group>
+      {/* TV pequena suspensa num braço, no canto por cima da vitrine, virada para a cama */}
+      <group position={[9.83, 2.2, 1.07]} rotation-y={-Math.PI / 4}>
+        <B p={[-0.37, -0.225, -0.03]} s={[0.74, 0.45, 0.05]} m={mat('#141416', 0.3, { clearcoat: 0.6 })} />
+        <B p={[-0.35, -0.2, 0.021]} s={[0.7, 0.4, 0.004]} m={mat('#060708', 0.08, { clearcoat: 1 })} />
+        <B p={[-0.04, -0.06, -0.2]} s={[0.08, 0.08, 0.17]} m={preto} />
+      </group>
+      <B p={[10.0, 2.12, 0.82]} s={[0.08, 0.16, 0.08]} m={preto} />
     </group>
   )
 }
@@ -1172,6 +1210,7 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [7.36, 1.56, 9.46, 2.68], // cama
   [9.3, 0.81, 10.06, 1.25], // vitrine
   [10.09, 0.81, 10.4, 4.84], // parede do nicho
+  [9.3, 3.54, 10.09, 4.84], // roupeiro cinzento e escadote
   [7.36, 3.0, 7.96, 3.88], // secretária
   [1.97, 6.4, 2.9, 8.54], // sofá
   [3.66, 6.7, 4.34, 7.9], // mesinha
