@@ -104,6 +104,12 @@ export function gerarParedes(): { caixas: Caixa[]; aberturas: typeof ABERTURAS }
       caixa(l.o, l.em, ini, b, 0, H, ext)
     }
   }
+  // na marquise, atrás é fechado: por cima do muro a parede sobe até ao teto nesses troços
+  for (const d of DIVISOES)
+    for (const [o, em, a, b] of d.fechado ?? []) {
+      const fora = o === 'v' ? (divisaoEm(em + 0.05, (a + b) / 2) === d ? -1 : 1) : divisaoEm((a + b) / 2, em + 0.05) === d ? -1 : 1
+      caixa(o, em, a, b, d.muro ?? 0, altura(d), fora)
+    }
   // a extensão de meia espessura nos troços cortados por portas tapava parte da abertura: encolhe-se de volta
   for (const c of caixas) {
     for (const ab of ABERTURAS) {
@@ -130,5 +136,5 @@ export function gerarParedes(): { caixas: Caixa[]; aberturas: typeof ABERTURAS }
 
 /** caixas de colisão no chão (2D: x0, z0, x1, z1) */
 export function colisoes(caixas: Caixa[]) {
-  return caixas.filter((c) => c.cy - c.sy / 2 < 0.5).map((c) => [c.cx - c.sx / 2, c.cz - c.sz / 2, c.cx + c.sx / 2, c.cz + c.sz / 2] as const)
+  return caixas.filter((c) => c.cy - c.sy / 2 < 0.5 || c.sy > 1).map((c) => [c.cx - c.sx / 2, c.cz - c.sz / 2, c.cx + c.sx / 2, c.cz + c.sz / 2, c.cy - c.sy / 2, c.cy + c.sy / 2] as const)
 }

@@ -10,7 +10,8 @@ const RAIO = 0.22
 const VEL = 1.9
 const SENS = 0.0022
 
-type Caixa2 = readonly [number, number, number, number]
+/** x0, z0, x1, z1 e, opcional, a altura de baixo e de cima (por omissão é coisa do rés-do-chão) */
+type Caixa2 = readonly number[]
 
 export interface Toque {
   /** joystick: -1..1 */
@@ -21,8 +22,10 @@ export interface Toque {
   dy: number
 }
 
-function bate(x: number, z: number, cs: readonly Caixa2[]) {
-  for (const [x0, z0, x1, z1] of cs) {
+function bate(x: number, z: number, pe: number, cs: readonly Caixa2[]) {
+  for (const [x0, z0, x1, z1, y0 = -1, y1 = 2.6] of cs) {
+    // passa-se por cima do que fica abaixo dos pés e por baixo do que fica acima da cabeça
+    if (pe >= y1 - 0.35 || pe + 1.75 <= y0) continue
     const px = Math.max(x0, Math.min(x, x1))
     const pz = Math.max(z0, Math.min(z, z1))
     if ((x - px) ** 2 + (z - pz) ** 2 < RAIO * RAIO) return true
@@ -30,13 +33,14 @@ function bate(x: number, z: number, cs: readonly Caixa2[]) {
   return false
 }
 
-export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly Caixa2[]; inicio: [number, number, number, number?]; toque: React.MutableRefObject<Toque>; onPosicao: (x: number, z: number) => void }) {
+export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly Caixa2[]; inicio: [number, number, number, number?, number?]; toque: React.MutableRefObject<Toque>; onPosicao: (x: number, z: number, pe: number) => void }) {
   const { camera, gl } = useThree()
   const teclas = useRef(new Set<string>())
   const ang = useRef({ yaw: inicio[2], pitch: inicio[3] ?? 0 })
   const pos = useRef(new THREE.Vector2(inicio[0], inicio[1]))
   const ultimo = useRef('')
-  const alt = useRef(chao(inicio[0], inicio[1]))
+  const alt = useRef(chao(inicio[0], inicio[1], inicio[4] ?? 0))
+  const pe = useRef(alt.current)
 
   useEffect(() => {
     const el = gl.domElement
@@ -89,20 +93,21 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     const dx = (fr.current.x * f + di.current.x * l) * VEL * corre * dt
     const dz = (fr.current.z * f + di.current.z * l) * VEL * corre * dt
     const p = pos.current
-    if (!bate(p.x + dx, p.y, caixas)) p.x += dx
-    if (!bate(p.x, p.y + dz, caixas)) p.y += dz
+    if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
+    if (!bate(p.x, p.y + dz, pe.current, caixas)) p.y += dz
+    pe.current = chao(p.x, p.y, pe.current)
     // passo: um balanço leve ao andar
     const andar = Math.min(1, Math.hypot(dx, dz) / (VEL * dt + 1e-6))
     const bal = Math.sin(performance.now() / 160) * 0.018 * andar
     // degraus e rampa lá fora: os olhos acompanham o chão com um pouco de suavidade
-    alt.current += (chao(p.x, p.y) - alt.current) * Math.min(1, dt * 10)
+    alt.current += (pe.current - alt.current) * Math.min(1, dt * 10)
     camera.position.set(p.x, OLHOS + alt.current + bal, p.y)
     eu.current.set(ang.current.pitch, yaw, 0)
     camera.quaternion.setFromEuler(eu.current)
-    const chave = `${p.x.toFixed(1)},${p.y.toFixed(1)}`
+    const chave = `${p.x.toFixed(1)},${p.y.toFixed(1)},${pe.current.toFixed(1)}`
     if (chave !== ultimo.current) {
       ultimo.current = chave
-      onPosicao(p.x, p.y)
+      onPosicao(p.x, p.y, pe.current)
     }
   })
   return null

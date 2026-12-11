@@ -26,6 +26,8 @@ function Parede({ c, tx }: { c: Caixa; tx: ReturnType<typeof texturas> }) {
     const f = new THREE.MeshStandardMaterial({ map: repetida(tx.fachada, comp, c.sy, METROS.fachada), roughness: 0.95 })
     const faces = [m, m, m, m, m, m]
     faces[c.sx > c.sz ? (c.fora > 0 ? 4 : 5) : c.fora > 0 ? 0 : 1] = f
+    // as pontas também (no canto da marquise com o muro da rua ficavam à face e piscavam)
+    for (const i of c.sx > c.sz ? [0, 1] : [4, 5]) faces[i] = f
     return faces
   }, [c, tx])
   return (

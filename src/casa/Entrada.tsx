@@ -281,6 +281,7 @@ export function Rua() {
   const troços: [number, number][] = []
   let x = -0.11
   for (const [c0, c1] of cortes) {
+    if (c1 <= x) continue
     troços.push([x, c0])
     x = c1
   }

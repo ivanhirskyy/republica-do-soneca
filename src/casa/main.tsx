@@ -9,6 +9,7 @@ import { Jogador, type Toque } from './Jogador'
 import { COLISOES_MOVEIS, Mobilia } from './Mobilia'
 import { COLISOES_PATIO, Patio } from './Patio'
 import { PortaEntrada, Rua } from './Entrada'
+import { COLISOES_VIZINHO, Vizinho } from './Vizinho'
 import { colisoes } from './paredes'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
@@ -16,17 +17,17 @@ import './casa.css'
 const q = new URLSearchParams(location.search)
 const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d)
 // entrada: dentro da sala, junto à porta da rua, a olhar para dentro de casa
-const INICIO: [number, number, number, number] = [num('x', 4.05), num('z', 9.2), num('yaw', 0), num('pitch', 0)]
+const INICIO: [number, number, number, number, number] = [num('x', 4.05), num('z', 9.2), num('yaw', 0), num('pitch', 0), num('pe', 0)]
 const CIMA = q.has('cima')
 
 function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void }) {
   const casa = useCasa()
-  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO])
+  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO])
   const ultima = useRef('')
   const posicao = useCallback(
-    (x: number, z: number) => {
+    (x: number, z: number, pe: number) => {
       const d = divisaoEm(x, z)
-      const n = d ? d.nome : 'Lá fora'
+      const n = pe > 2.5 ? 'Varanda do vizinho' : pe > 0.1 && x < -0.11 ? 'Escadas do vizinho' : d ? d.nome : 'Lá fora'
       if (n !== ultima.current) {
         ultima.current = n
         onDivisao(n)
@@ -51,6 +52,7 @@ function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDi
       <Patio />
       <PortaEntrada />
       <Rua />
+      <Vizinho tx={casa.tx} />
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
   )
