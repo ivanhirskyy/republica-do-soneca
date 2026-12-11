@@ -1190,11 +1190,19 @@ function QuartoSoneca() {
         <B p={[-0.05, 1.56, -0.24]} s={[0.12, 0.08, 0.48]} m={mat('#c9ccd0', 0.5)} />
         <B p={[-0.03, 1.2, -0.08]} s={[0.03, 0.42, 0.22]} m={mat('#efefeb', 0.95)} />
       </group>
-      {/* TV montada na parede da janela, por cima da vitrine, virada para a cama */}
-      <B p={[9.52, 2.15, 0.81]} s={[0.3, 0.2, 0.03]} m={preto} />
-      <B p={[9.26, 2.04, 0.84]} s={[0.82, 0.48, 0.045]} m={mat('#141416', 0.3, { clearcoat: 0.6 })} />
-      <B p={[9.28, 2.06, 0.885]} s={[0.78, 0.44, 0.004]} m={mat('#060708', 0.08, { clearcoat: 1 })} />
-      <B p={[9.63, 2.045, 0.886]} s={[0.08, 0.012, 0.003]} m={mat('#c9ccd0', 0.4)} />
+      {/* TV no canto por cima da vitrine, presa à parede num suporte curto, na diagonal virada para a cama e inclinada para baixo */}
+      <B p={[10.06, 2.13, 1.07]} s={[0.03, 0.22, 0.16]} m={preto} />
+      <mesh position={[9.92, 2.25, 1.175]} rotation-y={0.18} material={preto}>
+        <boxGeometry args={[0.29, 0.04, 0.05]} />
+      </mesh>
+      <group position={[9.75, 2.25, 1.22]} rotation-y={-0.9}>
+        <group rotation-x={0.2}>
+          <B p={[-0.1, -0.1, -0.06]} s={[0.2, 0.2, 0.04]} m={preto} />
+          <B p={[-0.41, -0.24, -0.0225]} s={[0.82, 0.48, 0.045]} m={mat('#141416', 0.3, { clearcoat: 0.6 })} />
+          <B p={[-0.39, -0.22, 0.0225]} s={[0.78, 0.44, 0.004]} m={mat('#060708', 0.08, { clearcoat: 1 })} />
+          <B p={[-0.04, -0.235, 0.0235]} s={[0.08, 0.012, 0.003]} m={mat('#c9ccd0', 0.4)} />
+        </group>
+      </group>
     </group>
   )
 }
