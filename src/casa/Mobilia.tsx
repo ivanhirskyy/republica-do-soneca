@@ -407,9 +407,8 @@ function Cozinha() {
   const fosco = mat('#d9dfe0', 0.4, { transparent: true, opacity: 0.85 })
   const preto = mat('#151517', 0.5)
   // parede da sala, de nascente (canto do frigorífico) para poente (parede do azulejo); puxador do lado 'e' ou 'o'
-  // em baixo: porta do canto, porta, máquina de lavar, e duas portas grandes debaixo do lava-loiça
+  // em baixo: canto cego, uma porta, máquina de lavar, e duas portas grandes debaixo do lava-loiça
   const portasBaixo: [number, number, 'e' | 'o'][] = [
-    [2.84, 3.44, 'o'],
     [2.34, 2.84, 'o'],
     [0.925, 1.74, 'o'],
     [0.11, 0.925, 'e'],
