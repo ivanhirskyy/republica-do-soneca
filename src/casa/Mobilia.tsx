@@ -1140,13 +1140,13 @@ function QuartoSoneca() {
   return (
     <group>
       {/* cama de 1,35 atravessada: cabeceira na parede do corredor, entre a cómoda (ao pé da janela) e a secretária */}
-      <B p={[7.42, 0, 1.3]} s={[2.0, 0.3, 1.35]} m={cama} />
-      <B p={[7.44, 0.3, 1.32]} s={[1.96, 0.2, 1.31]} m={mat('#ece7dc', 0.9)} />
-      <B p={[7.85, 0.5, 1.26]} s={[1.61, 0.07, 1.42]} m={colcha} />
-      <mesh position={[7.66, 0.58, 1.975]} material={mat('#e9e2d4', 0.95)} castShadow>
+      <B p={[7.42, 0, 1.53]} s={[2.0, 0.3, 1.35]} m={cama} />
+      <B p={[7.44, 0.3, 1.55]} s={[1.96, 0.2, 1.31]} m={mat('#ece7dc', 0.9)} />
+      <B p={[7.85, 0.5, 1.49]} s={[1.61, 0.07, 1.42]} m={colcha} />
+      <mesh position={[7.66, 0.58, 2.205]} material={mat('#e9e2d4', 0.95)} castShadow>
         <boxGeometry args={[0.36, 0.13, 1.1]} />
       </mesh>
-      <B p={[7.36, 0, 1.3]} s={[0.06, 0.95, 1.35]} m={cama} />
+      <B p={[7.36, 0, 1.53]} s={[0.06, 0.95, 1.35]} m={cama} />
       <ComodaCandeeiro />
       {/* vitrine (o «armário» do esboço) encostada à parede da janela, ao lado dela */}
       <group>
@@ -1325,7 +1325,7 @@ export function Mobilia() {
 
 /** caixas de colisão dos móveis grandes (x0, z0, x1, z1) */
 export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
-  [7.36, 1.26, 9.46, 2.68], // cama
+  [7.36, 1.49, 9.46, 2.91], // cama
   [7.36, 0.81, 7.84, 1.27], // cómoda com o candeeiro
   [9.3, 0.81, 10.06, 1.25], // vitrine
   [10.09, 0.81, 10.4, 4.84], // parede do nicho
