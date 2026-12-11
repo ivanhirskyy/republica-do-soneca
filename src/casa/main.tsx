@@ -124,7 +124,7 @@ function App() {
         </a>
         <div className="divisao">{divisao}</div>
       </div>
-      {!preso && !toqueEcra && !CIMA && (
+      {!preso && !toqueEcra && !CIMA && !q.has('captura') && (
         <div className="ajuda">
           <strong>Residência Oficial do Soneca</strong>
           <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · Esc para sair</span>

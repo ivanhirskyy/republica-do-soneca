@@ -127,6 +127,87 @@ function Planta({ p, alt, larg = 0.35 }: { p: V3; alt: number; larg?: number }) 
   )
 }
 
+/** sofá ao longo de z (0..comp), fundo em x (0..0,9), costas do lado x = 0 */
+function Sofa({ comp, m, m2, ...g }: { comp: number; m: THREE.Material; m2: THREE.Material } & JSX.IntrinsicElements['group']) {
+  const n = Math.round(comp / 0.7)
+  const a = (comp - 0.36) / n
+  return (
+    <group {...g}>
+      <B p={[0, 0, 0]} s={[0.9, 0.42, comp]} m={m} />
+      <B p={[0, 0.42, 0]} s={[0.22, 0.45, comp]} m={m2} />
+      <B p={[0, 0.42, 0]} s={[0.9, 0.22, 0.18]} m={m2} />
+      <B p={[0, 0.42, comp - 0.18]} s={[0.9, 0.22, 0.18]} m={m2} />
+      {Array.from({ length: n }, (_, i) => (
+        <B key={i} p={[0.22, 0.42, 0.19 + i * a]} s={[0.66, 0.1, a - 0.02]} m={m} />
+      ))}
+    </group>
+  )
+}
+
+/** secretária do Soneca (foto do setup), encostada à parede do corredor, de z 3.0 a 3.88 */
+function Secretaria() {
+  const m = mat('#d6b583', 0.6)
+  const escuro = mat('#2a2622', 0.8)
+  const preto = mat('#151517', 0.5)
+  const livros = ['#2b4a6b', '#c0392b', '#1e1e1e', '#d6d0c2', '#3d5a3a', '#7a2a2a']
+  return (
+    <group>
+      {/* tampo, ilhargas, divisória do PC e gaveta */}
+      <B p={[7.36, 0.72, 3.0]} s={[0.6, 0.03, 0.88]} m={m} />
+      <B p={[7.37, 0, 3.0]} s={[0.58, 0.72, 0.02]} m={m} />
+      <B p={[7.37, 0, 3.86]} s={[0.58, 0.72, 0.02]} m={m} />
+      <B p={[7.37, 0, 3.46]} s={[0.58, 0.72, 0.02]} m={m} />
+      <B p={[7.37, 0.06, 3.02]} s={[0.01, 0.66, 0.84]} m={escuro} />
+      <B p={[7.94, 0.58, 3.48]} s={[0.015, 0.13, 0.38]} m={m} />
+      <B p={[7.955, 0.63, 3.62]} s={[0.015, 0.025, 0.06]} m={escuro} />
+      <B p={[7.45, 0.02, 3.55]} s={[0.44, 0.46, 0.2]} m={preto} />
+      {/* estante: costas, ilhargas, cacifos, prateleira dos livros, portinhas e cubo aberto */}
+      <B p={[7.36, 0.75, 3.0]} s={[0.01, 1.05, 0.88]} m={m} />
+      <B p={[7.36, 0.75, 3.0]} s={[0.28, 1.05, 0.02]} m={m} />
+      <B p={[7.36, 0.75, 3.86]} s={[0.28, 1.05, 0.02]} m={m} />
+      <B p={[7.36, 0.97, 3.0]} s={[0.28, 0.02, 0.88]} m={m} />
+      {[3.18, 3.36, 3.54].map((z) => (
+        <B key={z} p={[7.37, 0.75, z]} s={[0.27, 0.22, 0.015]} m={m} />
+      ))}
+      <B p={[7.37, 0.99, 3.43]} s={[0.27, 0.37, 0.02]} m={m} />
+      <B p={[7.36, 1.36, 3.0]} s={[0.28, 0.02, 0.88]} m={m} />
+      {livros.map((c, i) => (
+        <B key={c} p={[7.4, 0.99, (i < 3 ? 3.06 : 3.5) + (i % 3) * 0.035]} s={[0.19, 0.25 - (i % 2) * 0.03, 0.03]} m={mat(c, 0.7)} />
+      ))}
+      <B p={[7.37, 1.38, 3.3]} s={[0.27, 0.4, 0.015]} m={m} />
+      <B p={[7.37, 1.38, 3.57]} s={[0.27, 0.4, 0.015]} m={m} />
+      <B p={[7.625, 1.38, 3.02]} s={[0.015, 0.4, 0.28]} m={m} />
+      <B p={[7.625, 1.38, 3.585]} s={[0.015, 0.4, 0.275]} m={m} />
+      {[3.26, 3.62].map((z) => (
+        <B key={z} p={[7.64, 1.55, z]} s={[0.01, 0.02, 0.02]} m={escuro} />
+      ))}
+      <B p={[7.36, 1.78, 3.0]} s={[0.28, 0.02, 0.88]} m={m} />
+      {/* peluche amarelo no cubo do meio */}
+      <group position={[7.52, 1.38, 3.44]}>
+        <mesh position={[0, 0.09, 0]} scale={[0.8, 1, 1]} material={mat('#f2cf2e', 0.95)}>
+          <sphereGeometry args={[0.09, 16, 12]} />
+        </mesh>
+        <mesh position={[0.01, 0.22, 0]} material={mat('#f2cf2e', 0.95)}>
+          <sphereGeometry args={[0.07, 16, 12]} />
+        </mesh>
+        {[-0.05, 0.05].map((z) => (
+          <mesh key={z} position={[0, 0.29, z]} material={mat('#e3bd1f', 0.95)}>
+            <sphereGeometry args={[0.025, 10, 8]} />
+          </mesh>
+        ))}
+      </group>
+      {/* monitor, teclado RGB e rato com luz */}
+      <B p={[7.62, 0.75, 3.18]} s={[0.15, 0.015, 0.22]} m={preto} />
+      <B p={[7.66, 0.76, 3.27]} s={[0.03, 0.12, 0.04]} m={preto} />
+      <B p={[7.67, 0.85, 3.02]} s={[0.03, 0.34, 0.56]} m={preto} />
+      <B p={[7.701, 0.865, 3.04]} s={[0.002, 0.31, 0.52]} m={mat('#2d6fd8', 0.2, { emissive: '#2b6ad0', emissiveIntensity: 0.9 })} />
+      <B p={[7.76, 0.75, 3.06]} s={[0.15, 0.022, 0.44]} m={preto} />
+      <B p={[7.765, 0.772, 3.07]} s={[0.13, 0.002, 0.42]} m={mat('#6f4bff', 0.3, { emissive: '#6f4bff', emissiveIntensity: 1.2 })} />
+      <B p={[7.8, 0.75, 3.62]} s={[0.11, 0.03, 0.065]} m={mat('#ff4fa3', 0.3, { emissive: '#ff4fa3', emissiveIntensity: 1.4 })} />
+    </group>
+  )
+}
+
 function QuartoSoneca() {
   const tx = useTexturas()
   const colcha = useMemo(() => new THREE.MeshStandardMaterial({ map: tx.animal, roughness: 0.95 }), [tx])
@@ -135,53 +216,51 @@ function QuartoSoneca() {
   const caixilho = mat('#d9c9a8', 0.55)
   const vermelho = mat('#b51c22', 0.5)
   const preto = mat('#1b1b1d', 0.6)
+  const cama = mat('#5b3b26', 0.7)
   return (
     <group>
-      {/* cama encostada à parede do lado do corredor, cabeceira para o pátio */}
-      <B p={[7.38, 0, 1.86]} s={[1.4, 0.3, 2.0]} m={mat('#5b3b26', 0.7)} />
-      <B p={[7.4, 0.3, 1.88]} s={[1.36, 0.2, 1.96]} m={mat('#ece7dc', 0.9)} />
-      <B p={[7.36, 0.5, 2.3]} s={[1.44, 0.07, 1.6]} m={colcha} />
-      {[7.55, 8.15].map((x) => (
-        <mesh key={x} position={[x + 0.27, 0.58, 2.05]} material={mat('#e9e2d4', 0.95)} castShadow>
-          <boxGeometry args={[0.55, 0.13, 0.32]} />
-        </mesh>
-      ))}
-      <B p={[7.38, 0, 1.8]} s={[1.4, 0.95, 0.06]} m={mat('#5b3b26', 0.7)} />
-      {/* vitrine ao fundo, no canto */}
+      {/* cama atravessada: cabeceira na parede do corredor, pés para o pátio lateral */}
+      <B p={[7.42, 0, 1.9]} s={[2.0, 0.3, 1.05]} m={cama} />
+      <B p={[7.44, 0.3, 1.92]} s={[1.96, 0.2, 1.01]} m={mat('#ece7dc', 0.9)} />
+      <B p={[7.85, 0.5, 1.86]} s={[1.61, 0.07, 1.12]} m={colcha} />
+      <mesh position={[7.66, 0.58, 2.425]} material={mat('#e9e2d4', 0.95)} castShadow>
+        <boxGeometry args={[0.36, 0.13, 0.78]} />
+      </mesh>
+      <B p={[7.36, 0, 1.9]} s={[0.06, 0.95, 1.05]} m={cama} />
+      {/* vitrine (o «armário» do esboço) encostada à parede da janela, ao lado dela */}
       <group>
-        <B p={[8.25, 0, 1.33]} s={[0.04, 1.95, 0.42]} m={caixilho} />
-        <B p={[8.95, 0, 1.33]} s={[0.04, 1.95, 0.42]} m={caixilho} />
-        <B p={[8.25, 1.91, 1.33]} s={[0.74, 0.06, 0.42]} m={caixilho} />
-        <B p={[8.25, 0, 1.33]} s={[0.74, 0.1, 0.42]} m={caixilho} />
-        <B p={[8.25, 0.1, 1.33]} s={[0.74, 1.81, 0.02]} m={mat('#efe9dc', 0.8)} />
+        <B p={[9.58, 0, 1.31]} s={[0.04, 1.95, 0.42]} m={caixilho} />
+        <B p={[10.28, 0, 1.31]} s={[0.04, 1.95, 0.42]} m={caixilho} />
+        <B p={[9.58, 1.91, 1.31]} s={[0.74, 0.06, 0.42]} m={caixilho} />
+        <B p={[9.58, 0, 1.31]} s={[0.74, 0.1, 0.42]} m={caixilho} />
+        <B p={[9.58, 0.1, 1.31]} s={[0.74, 1.81, 0.02]} m={mat('#efe9dc', 0.8)} />
         {[0.55, 1.0, 1.45].map((y) => (
-          <B key={y} p={[8.29, y, 1.36]} s={[0.66, 0.02, 0.36]} m={vidro} />
+          <B key={y} p={[9.62, y, 1.34]} s={[0.66, 0.02, 0.36]} m={vidro} />
         ))}
-        <B p={[8.29, 0.1, 1.74]} s={[0.66, 1.8, 0.01]} m={vidro} />
-        <B p={[8.6, 0.1, 1.735]} s={[0.03, 1.8, 0.02]} m={caixilho} />
+        <B p={[9.62, 0.1, 1.72]} s={[0.66, 1.8, 0.01]} m={vidro} />
+        <B p={[9.93, 0.1, 1.715]} s={[0.03, 1.8, 0.02]} m={caixilho} />
       </group>
-      {/* estante branca embutida na parede do fundo direito, com o skate e a guitarra */}
+      {/* estante branca embutida na parede do pátio, com o skate e o ukulele */}
       <group>
-        <B p={[10.04, 0, 1.9]} s={[0.35, 2.05, 0.03]} m={branco} />
-        <B p={[10.04, 0, 3.47]} s={[0.35, 2.05, 0.03]} m={branco} />
+        <B p={[10.04, 0, 1.8]} s={[0.35, 2.05, 0.03]} m={branco} />
+        <B p={[10.04, 0, 3.17]} s={[0.35, 2.05, 0.03]} m={branco} />
         {[0, 0.45, 0.9, 1.35, 1.8, 2.03].map((y) => (
-          <B key={y} p={[10.04, y, 1.9]} s={[0.35, 0.03, 1.6]} m={branco} />
+          <B key={y} p={[10.04, y, 1.8]} s={[0.35, 0.03, 1.4]} m={branco} />
         ))}
-        {/* skate deitado na prateleira de cima */}
-        <B p={[10.08, 1.83, 2.3]} s={[0.21, 0.025, 0.8]} m={preto} />
-        {/* guitarra pequena (ukulele) deitada */}
-        <mesh position={[10.2, 1.43, 2.55]} rotation-x={-Math.PI / 2} material={mat('#c08a4e', 0.45)} castShadow>
+        <B p={[10.08, 1.83, 2.1]} s={[0.21, 0.025, 0.8]} m={preto} />
+        <mesh position={[10.2, 1.43, 2.35]} rotation-x={-Math.PI / 2} material={mat('#c08a4e', 0.45)} castShadow>
           <cylinderGeometry args={[0.13, 0.13, 0.07, 20]} />
         </mesh>
-        <mesh position={[10.2, 1.43, 2.75]} rotation-x={-Math.PI / 2} material={mat('#c08a4e', 0.45)} castShadow>
+        <mesh position={[10.2, 1.43, 2.55]} rotation-x={-Math.PI / 2} material={mat('#c08a4e', 0.45)} castShadow>
           <cylinderGeometry args={[0.1, 0.1, 0.07, 20]} />
         </mesh>
-        <B p={[10.18, 1.4, 2.82]} s={[0.05, 0.03, 0.35]} m={mat('#4a2c18', 0.5)} />
-        <B p={[10.08, 0.48, 2.9]} s={[0.28, 0.32, 0.25]} m={preto} />
-        <B p={[10.08, 0.93, 2.1]} s={[0.25, 0.18, 0.3]} m={mat('#7a6a5a', 0.8)} />
+        <B p={[10.18, 1.4, 2.62]} s={[0.05, 0.03, 0.35]} m={mat('#4a2c18', 0.5)} />
+        <B p={[10.08, 0.48, 2.7]} s={[0.28, 0.32, 0.25]} m={preto} />
+        <B p={[10.08, 0.93, 1.95]} s={[0.25, 0.18, 0.3]} m={mat('#7a6a5a', 0.8)} />
       </group>
-      {/* cadeira gaming vermelha virada para a cama */}
-      <group position={[9.7, 0, 3.95]} rotation-y={Math.PI / 2 + 0.3}>
+      {/* secretária com estante por cima (madeira clara), junto à porta: torre do PC à esquerda, teclado RGB */}
+      <Secretaria />
+      <group position={[8.35, 0, 3.42]} rotation-y={Math.PI / 2 - 0.2}>
         <mesh position={[0, 0.05, 0]} material={preto}>
           <cylinderGeometry args={[0.3, 0.3, 0.04, 5]} />
         </mesh>
@@ -194,8 +273,66 @@ function QuartoSoneca() {
         <B p={[-0.32, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
         <B p={[0.26, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
       </group>
-      {/* mochila no chão */}
-      <B p={[9.0, 0, 4.3]} s={[0.32, 0.38, 0.2]} m={preto} r={0.4} />
+      {/* mochila no chão, aos pés da cama */}
+      <B p={[9.55, 0, 3.15]} s={[0.32, 0.38, 0.2]} m={preto} r={0.4} />
+    </group>
+  )
+}
+
+/** garagem: zona de convívio com sofá, mesinha e bancos; armário e arca frigorífica do lado do pátio */
+function Garagem() {
+  const tx = useTexturas()
+  const madeira = useMemo(() => new THREE.MeshStandardMaterial({ map: tx.madeira, roughness: 0.55 }), [tx])
+  const arca = mat('#f2f2ee', 0.35)
+  const metal = mat('#8d8a84', 0.4, { metalness: 0.6 })
+  const armario = mat('#7c6a55', 0.7)
+  return (
+    <group>
+      {/* armário */}
+      <B p={[12.02, 0, 5.5]} s={[0.6, 1.9, 1.15]} m={armario} />
+      <B p={[12.615, 0.05, 6.07]} s={[0.01, 1.8, 0.012]} m={mat('#3d3227', 0.8)} />
+      {[5.98, 6.16].map((z) => (
+        <B key={z} p={[12.62, 0.95, z]} s={[0.025, 0.15, 0.02]} m={metal} />
+      ))}
+      {/* arca frigorífica */}
+      <B p={[12.02, 0.05, 6.75]} s={[0.68, 0.8, 1.1]} m={arca} />
+      <B p={[12.02, 0.85, 6.75]} s={[0.68, 0.05, 1.1]} m={mat('#e9e9e4', 0.3)} />
+      <B p={[12.02, 0, 6.77]} s={[0.66, 0.05, 1.06]} m={mat('#55575a', 0.6)} />
+      <B p={[12.7, 0.7, 7.15]} s={[0.03, 0.04, 0.3]} m={mat('#9a9a96', 0.4)} />
+      {/* mesinha oval com pé central */}
+      <mesh position={[14.4, 0.45, 6.3]} scale={[0.4, 1, 0.8]} material={madeira} castShadow receiveShadow>
+        <cylinderGeometry args={[1, 1, 0.045, 40]} />
+      </mesh>
+      <mesh position={[14.4, 0.22, 6.3]} material={madeira} castShadow>
+        <cylinderGeometry args={[0.05, 0.07, 0.44, 12]} />
+      </mesh>
+      <mesh position={[14.4, 0.015, 6.3]} scale={[0.25, 1, 0.45]} material={madeira}>
+        <cylinderGeometry args={[1, 1, 0.03, 24]} />
+      </mesh>
+      <mesh position={[14.3, 0.58, 6.0]} material={mat('#3a6b2a', 0.15, { transparent: true, opacity: 0.8 })}>
+        <cylinderGeometry args={[0.035, 0.035, 0.22, 12]} />
+      </mesh>
+      <mesh position={[14.5, 0.53, 6.6]} material={mat('#c9a227', 0.3, { metalness: 0.5 })}>
+        <cylinderGeometry args={[0.033, 0.033, 0.12, 12]} />
+      </mesh>
+      {/* bancos redondos */}
+      {[
+        [14.15, 5.28],
+        [13.7, 6.2],
+      ].map(([x, z]) => (
+        <group key={x} position={[x, 0, z]}>
+          <mesh position={[0, 0.44, 0]} material={mat('#3b3b3e', 0.6)} castShadow>
+            <cylinderGeometry args={[0.17, 0.17, 0.05, 20]} />
+          </mesh>
+          {[0, 2.1, 4.2].map((a) => (
+            <mesh key={a} position={[Math.cos(a) * 0.11, 0.21, Math.sin(a) * 0.11]} material={metal}>
+              <cylinderGeometry args={[0.012, 0.012, 0.42, 6]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* sofá velho encostado à parede do fundo, virado para a mesinha */}
+      <Sofa comp={2.3} m={mat('#5a4032', 0.85)} m2={mat('#4a3328', 0.85)} position={[15.99, 0, 7.15]} rotation-y={Math.PI} />
     </group>
   )
 }
@@ -211,15 +348,7 @@ function Sala() {
   return (
     <group>
       {/* sofá na parede da marquise, virado para a TV */}
-      <group>
-        <B p={[1.98, 0, 6.3]} s={[0.9, 0.42, 2.1]} m={tecido} />
-        <B p={[1.98, 0.42, 6.3]} s={[0.22, 0.45, 2.1]} m={tecido2} />
-        <B p={[1.98, 0.42, 6.3]} s={[0.9, 0.22, 0.18]} m={tecido2} />
-        <B p={[1.98, 0.42, 8.22]} s={[0.9, 0.22, 0.18]} m={tecido2} />
-        {[6.5, 7.15, 7.8].map((z) => (
-          <B key={z} p={[2.2, 0.42, z]} s={[0.66, 0.1, 0.62]} m={tecido} />
-        ))}
-      </group>
+      <Sofa comp={2.1} m={tecido} m2={tecido2} position={[1.98, 0, 6.3]} />
       {/* tapete e mesinha de centro com prateleira por baixo */}
       <mesh rotation-x={-Math.PI / 2} position={[4.0, 0.006, 7.35]} material={tapete} receiveShadow>
         <planeGeometry args={[1.5, 2.1]} />
@@ -297,17 +426,22 @@ export function Mobilia() {
     <>
       <QuartoSoneca />
       <Sala />
+      <Garagem />
     </>
   )
 }
 
 /** caixas de colisão dos móveis grandes (x0, z0, x1, z1) */
 export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
-  [7.36, 1.8, 8.8, 3.86], // cama
-  [8.25, 1.31, 9.0, 1.76], // vitrine
-  [10.04, 1.9, 10.4, 3.5], // estante
+  [7.36, 1.86, 9.46, 2.98], // cama
+  [9.58, 1.31, 10.34, 1.75], // vitrine
+  [10.04, 1.8, 10.4, 3.2], // estante
+  [7.36, 3.0, 7.96, 3.88], // secretária
   [1.98, 6.3, 2.88, 8.4], // sofá
   [3.65, 6.75, 4.35, 7.95], // mesinha
   [5.9, 6.1, 6.36, 8.3], // móvel da TV e estante
   [4.85, 8.6, 5.85, 9.6], // poltrona
+  [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
+  [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
+  [15.09, 4.85, 16.0, 7.15], // sofá da garagem
 ]
