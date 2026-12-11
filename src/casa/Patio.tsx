@@ -99,7 +99,7 @@ export function Patio() {
         </mesh>
       </group>
       {/* portão de chapa da garagem e a portinha ao lado */}
-      <Chapa x0={12.4} x1={14.8} alt={2.2} />
+      <Chapa x0={12.4} x1={14.8} alt={2.0} />
       <Chapa x0={15.0} x1={15.8} alt={2.05} />
       {/* estendal ao longo das traseiras, com molas */}
       <mesh position={[5.5, 1.95, -0.15]} rotation-z={Math.PI / 2} material={corda}>

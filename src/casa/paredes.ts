@@ -1,7 +1,7 @@
 // Paredes geradas a partir da planta: cada aresta das divisões interiores vira parede, exceto onde tem a mesma
 // divisão dos dois lados (os retângulos de uma divisão em L) ou ar livre dos dois lados. As portas e janelas
 // cortam a parede e deixam padieira (e peitoril, nas janelas).
-import { ABERTURAS, DIVISOES, PE_DIREITO, divisaoEm } from './planta'
+import { ABERTURAS, DIVISOES, altura, divisaoEm } from './planta'
 
 export interface Caixa {
   /** centro e tamanho no 3D (X = x da planta, Z = y da planta) */
@@ -20,7 +20,7 @@ export interface Caixa {
 const ESP_INT = 0.12
 const ESP_EXT = 0.22
 const ALT_PORTA = 2.05
-const ALT_PORTAO = 2.2
+const ALT_PORTAO = 2.0
 const PEITORIL = 1.0
 const ALT_JANELA = 2.1
 
@@ -68,7 +68,7 @@ export function gerarParedes(): { caixas: Caixa[]; aberturas: typeof ABERTURAS }
   for (const l of linhas.values()) {
     const cs = [...l.cortes].sort((a, b) => a - b)
     // troços elementares com parede, juntos quando seguidos e do mesmo tipo
-    const trocos: [number, number, number][] = []
+    const trocos: [number, number, number, number][] = []
     for (let i = 0; i + 1 < cs.length; i++) {
       const a = cs[i]
       const b = cs[i + 1]
@@ -76,24 +76,30 @@ export function gerarParedes(): { caixas: Caixa[]; aberturas: typeof ABERTURAS }
       const [p1, p2] = l.o === 'h' ? [dentro(m, l.em - 0.05), dentro(m, l.em + 0.05)] : [dentro(l.em - 0.05, m), dentro(l.em + 0.05, m)]
       if (p1 === p2) continue // a mesma divisão ou fora dos dois lados
       const fora = !p1 ? -1 : !p2 ? 1 : 0
+      // a parede tem a altura da divisão mais alta dos dois lados
+      const alt = (id: string | null) => {
+        const d = id ? DIVISOES.find((v) => v.id === id) : undefined
+        return d ? altura(d) : 0
+      }
+      const H = Math.max(alt(p1), alt(p2))
       const u = trocos[trocos.length - 1]
-      if (u && Math.abs(u[1] - a) < 1e-3 && u[2] === fora) u[1] = b
-      else trocos.push([a, b, fora])
+      if (u && Math.abs(u[1] - a) < 1e-3 && u[2] === fora && u[3] === H) u[1] = b
+      else trocos.push([a, b, fora, H])
     }
     const nesta = ABERTURAS.filter((ab) => ab.o === l.o && Math.abs(ab.em - l.em) < 1e-3)
-    for (const [a, b, ext] of trocos) {  // ext: lado de fora (+1/-1) ou 0
+    for (const [a, b, ext, H] of trocos) {  // ext: lado de fora (+1/-1) ou 0
       let ini = a
       const aqui = nesta.filter((ab) => ab.de >= a - 1e-3 && ab.de + ab.larg <= b + 1e-3).sort((p, q) => p.de - q.de)
       for (const ab of aqui) {
-        caixa(l.o, l.em, ini, ab.de, 0, PE_DIREITO, ext)
+        caixa(l.o, l.em, ini, ab.de, 0, H, ext)
         const f = ab.de + ab.larg
         if (ab.tipo === 'janela') {
           caixa(l.o, l.em, ab.de, f, 0, PEITORIL, ext)
-          caixa(l.o, l.em, ab.de, f, ALT_JANELA, PE_DIREITO, ext)
-        } else caixa(l.o, l.em, ab.de, f, ab.tipo === 'portao' ? ALT_PORTAO : ALT_PORTA, PE_DIREITO, ext)
+          caixa(l.o, l.em, ab.de, f, ALT_JANELA, H, ext)
+        } else caixa(l.o, l.em, ab.de, f, ab.tipo === 'portao' ? ALT_PORTAO : ALT_PORTA, H, ext)
         ini = f
       }
-      caixa(l.o, l.em, ini, b, 0, PE_DIREITO, ext)
+      caixa(l.o, l.em, ini, b, 0, H, ext)
     }
   }
   // a extensão de meia espessura nos troços cortados por portas tapava parte da abertura: encolhe-se de volta

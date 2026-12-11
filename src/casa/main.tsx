@@ -116,7 +116,7 @@ function App() {
   }, [])
   return (
     <>
-      <Canvas shadows camera={{ fov: 70, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura') }}>
+      <Canvas shadows camera={{ fov: 60, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura') }}>
         <Cena toque={toque} onDivisao={setDivisao} />
       </Canvas>
       {toqueEcra && <Toques toque={toque} />}

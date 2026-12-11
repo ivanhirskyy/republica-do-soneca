@@ -11,6 +11,8 @@ export interface Divisao {
   piso: Piso
   /** ao ar livre: sem teto nem paredes próprias */
   exterior?: boolean
+  /** pé-direito próprio (o bloco da garagem é mais baixo que a casa) */
+  alt?: number
 }
 
 /** abertura numa parede: porta (até ao chão) ou janela (com peitoril) */
@@ -36,8 +38,8 @@ export const DIVISOES: Divisao[] = [
   { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise' },
   { id: 'sala', nome: 'Sala', rects: [[1.9, 4.9, 4.5, 5.0]], piso: 'madeira' },
   { id: 'mae', nome: 'Quarto da mãe', rects: [[6.4, 4.9, 4.1, 5.0]], piso: 'madeira' },
-  { id: 'arrumos', nome: 'Arrumos', rects: [[11.9, 1.8, 4.2, 2.2]], piso: 'cimento' },
-  { id: 'garagem', nome: 'Garagem', rects: [[11.9, 4.0, 4.2, 5.9]], piso: 'granitado' },
+  { id: 'arrumos', nome: 'Arrumos', rects: [[11.9, 1.8, 4.2, 2.2]], piso: 'cimento', alt: 2.25 },
+  { id: 'garagem', nome: 'Garagem', rects: [[11.9, 4.0, 4.2, 5.9]], piso: 'granitado', alt: 2.25 },
 ]
 
 export const ABERTURAS: Abertura[] = [
@@ -57,6 +59,9 @@ export const ABERTURAS: Abertura[] = [
   { tipo: 'janela', o: 'h', em: 0.7, de: 8.3, larg: 1.2 }, // quarto do Soneca → pátio
   { tipo: 'janela', o: 'h', em: 9.9, de: 8.0, larg: 1.2 }, // quarto da mãe → frente
 ]
+
+/** pé-direito de uma divisão */
+export const altura = (d: Divisao) => d.alt ?? PE_DIREITO
 
 export function divisaoEm(x: number, y: number): Divisao | undefined {
   return DIVISOES.find((d) => d.rects.some(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h))

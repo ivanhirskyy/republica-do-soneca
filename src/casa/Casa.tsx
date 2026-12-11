@@ -1,7 +1,7 @@
 // A Residência Oficial em 3D: pisos, paredes com portas e janelas, tetos e o terreno à volta
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { ABERTURAS, DIVISOES, PE_DIREITO } from './planta'
+import { ABERTURAS, DIVISOES, altura } from './planta'
 import { gerarParedes, type Caixa } from './paredes'
 import { METROS, repetida, texturas } from './texturas'
 
@@ -47,12 +47,13 @@ export function Casa({ casa }: { casa: ReturnType<typeof useCasa> }) {
           h,
           mat: new THREE.MeshStandardMaterial({ map: repetida(tx.piso[d.piso], w, h, METROS[d.piso]), roughness: d.piso === 'azulejo' || d.piso === 'mosaico' || d.piso === 'tijoleira' ? 0.35 : d.piso === 'terracota' ? 0.5 : d.piso === 'granitado' || d.piso === 'lajeado' ? 0.9 : 0.75 }),
           teto: !d.exterior,
+          alt: altura(d),
         })),
       ),
     [tx],
   )
   const tetoMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 1 }), [])
-  const telhado = useMemo(() => new THREE.MeshStandardMaterial({ color: '#8a5a44', roughness: 0.9 }), [])
+  const telhado = useMemo(() => new THREE.MeshStandardMaterial({ color: '#8e9193', roughness: 0.9 }), [])
   const vidro = useMemo(() => new THREE.MeshPhysicalMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0, side: THREE.DoubleSide }), [])
   const caixilho = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f2f2f0', roughness: 0.5 }), [])
   const relva = useMemo(() => {
@@ -72,7 +73,7 @@ export function Casa({ casa }: { casa: ReturnType<typeof useCasa> }) {
             <planeGeometry args={[p.w, p.h]} />
           </mesh>
           {p.teto && !SEM_TETO && (
-            <mesh position={[p.x, PE_DIREITO + LAJE / 2, p.z]} castShadow receiveShadow material={[telhado, telhado, telhado, tetoMat, telhado, telhado]}>
+            <mesh position={[p.x, p.alt + LAJE / 2, p.z]} castShadow receiveShadow material={[telhado, telhado, telhado, tetoMat, telhado, telhado]}>
               <boxGeometry args={[p.w + 0.22, LAJE, p.h + 0.22]} />
             </mesh>
           )}
