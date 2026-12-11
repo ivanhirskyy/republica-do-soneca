@@ -6,6 +6,7 @@ import { ABERTURAS, DIVISOES, PE_DIREITO, divisaoEm, type Divisao } from './plan
 import { B, mat, rnd, textura, type V3 } from './pecas'
 import { MesinhaSala, MovelTV, PlantasCanto } from './Sala'
 import { CamaSoneca } from './Cama'
+import { CadeiraGaming } from './Cadeira'
 
 function useTexturas() {
   return useMemo(() => {
@@ -1132,7 +1133,6 @@ function QuartoSoneca() {
   const branco = mat('#f1efea', 0.6)
   const vidro = mat('#cfdde3', 0.05, { transparent: true, opacity: 0.25 })
   const caixilho = mat('#d9c9a8', 0.55)
-  const vermelho = mat('#b51c22', 0.5)
   const preto = mat('#1b1b1d', 0.6)
   const cinza = mat('#666a71', 0.45, { metalness: 0.15 })
   const alu = mat('#f4f4f2', 0.4)
@@ -1160,19 +1160,8 @@ function QuartoSoneca() {
       <group position-x={-0.15}>
         <Secretaria />
       </group>
-      <group position={[8.2, 0, 3.42]} rotation-y={Math.PI / 2 - 0.2}>
-        <mesh position={[0, 0.05, 0]} material={preto}>
-          <cylinderGeometry args={[0.3, 0.3, 0.04, 5]} />
-        </mesh>
-        <mesh position={[0, 0.27, 0]} material={preto}>
-          <cylinderGeometry args={[0.03, 0.03, 0.42, 8]} />
-        </mesh>
-        <B p={[-0.27, 0.45, -0.25]} s={[0.54, 0.11, 0.52]} m={vermelho} />
-        <B p={[-0.26, 0.55, 0.22]} s={[0.52, 0.85, 0.11]} m={vermelho} />
-        <B p={[-0.15, 1.05, 0.2]} s={[0.3, 0.16, 0.04]} m={preto} />
-        <B p={[-0.32, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
-        <B p={[0.26, 0.62, -0.2]} s={[0.06, 0.05, 0.4]} m={preto} />
-      </group>
+      {/* cadeira gaming vermelha e preta virada para a secretária */}
+      <CadeiraGaming position={[8.2, 0, 3.42]} rotation-y={Math.PI / 2 - 0.2} />
       {/* mochila no chão, encostada à parede do quarto da mãe */}
       <B p={[8.85, 0, 5.05]} s={[0.32, 0.38, 0.2]} m={preto} r={0.2} />
       {/* roupeiro cinzento de duas portas a seguir ao nicho, até ao canto; escadote branco encostado e roupa pendurada */}
