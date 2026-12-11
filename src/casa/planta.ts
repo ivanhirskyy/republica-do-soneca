@@ -13,6 +13,8 @@ export interface Divisao {
   exterior?: boolean
   /** pé-direito próprio (o bloco da garagem é mais baixo que a casa) */
   alt?: number
+  /** as paredes de fora são só um muro com esta altura, abertas por cima até ao teto (a marquise) */
+  muro?: number
 }
 
 /** abertura numa parede: porta (até ao chão) ou janela (com peitoril) */
@@ -35,7 +37,7 @@ export const DIVISOES: Divisao[] = [
   { id: 'corredor', nome: 'Corredor', rects: [[3.5, 0.7, 1.8, 4.2], [5.3, 3.7, 2.0, 1.2]], piso: 'madeira' },
   { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 0.7, 2.0, 3.0]], piso: 'azulejo' },
   { id: 'quarto', nome: 'Quarto do Soneca', rects: [[7.3, 0.7, 3.2, 4.2]], piso: 'tijoleira' },
-  { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise' },
+  { id: 'marquise', nome: 'Marquise', rects: [[0, 4.9, 1.9, 5.0]], piso: 'marquise', muro: 1.2 },
   { id: 'sala', nome: 'Sala', rects: [[1.9, 4.9, 4.5, 5.0]], piso: 'madeira' },
   { id: 'mae', nome: 'Quarto da mãe', rects: [[6.4, 4.9, 4.1, 5.0]], piso: 'madeira' },
   { id: 'arrumos', nome: 'Arrumos', rects: [[11.9, 1.8, 4.2, 2.2]], piso: 'cimento', alt: 2.25 },

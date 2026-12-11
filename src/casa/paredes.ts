@@ -81,7 +81,9 @@ export function gerarParedes(): { caixas: Caixa[]; aberturas: typeof ABERTURAS }
         const d = id ? DIVISOES.find((v) => v.id === id) : undefined
         return d ? altura(d) : 0
       }
-      const H = Math.max(alt(p1), alt(p2))
+      // por fora de uma divisão com muro (a marquise) a parede fica só à altura do muro
+      const dDentro = fora ? DIVISOES.find((v) => v.id === (p1 ?? p2)) : undefined
+      const H = dDentro?.muro ?? Math.max(alt(p1), alt(p2))
       const u = trocos[trocos.length - 1]
       if (u && Math.abs(u[1] - a) < 1e-3 && u[2] === fora && u[3] === H) u[1] = b
       else trocos.push([a, b, fora, H])
