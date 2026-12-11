@@ -51,20 +51,20 @@ export function MovelTV() {
       ))}
       <B p={[6.0, E, z0 + E + col + 0.03]} s={[0.3, 0.22, col - 0.06]} m={mat('#e8e2d4', 0.8)} />
       <B p={[6.04, E, z0 + E + col * 3 + 0.05]} s={[0.22, 0.05, col - 0.1]} m={mat('#c7c2b8', 0.6)} />
-      {/* TV de 40" com pé, quase encostada à parede */}
-      <B p={[6.1, H, 7.17]} s={[0.2, 0.014, 0.32]} m={preto} />
-      <B p={[6.19, H + 0.014, 7.3]} s={[0.04, 0.07, 0.06]} m={preto} />
-      <B p={[6.17, H + 0.07, 6.85]} s={[0.075, 0.56, 0.92]} m={mat('#17171a', 0.3, { clearcoat: 0.6 })} />
-      <B p={[6.166, H + 0.1, 6.875]} s={[0.006, 0.5, 0.87]} m={mat('#060708', 0.08, { clearcoat: 1 })} />
-      <B p={[6.165, H + 0.078, 7.29]} s={[0.004, 0.012, 0.05]} m={mat('#9a9ca0', 0.3, { metalness: 0.8 })} />
+      {/* TV de 40" com pé, ao centro do móvel, quase encostada à parede */}
+      <B p={[6.1, H, 6.95]} s={[0.2, 0.014, 0.32]} m={preto} />
+      <B p={[6.19, H + 0.014, 7.08]} s={[0.04, 0.07, 0.06]} m={preto} />
+      <B p={[6.17, H + 0.07, 6.65]} s={[0.075, 0.56, 0.92]} m={mat('#17171a', 0.3, { clearcoat: 0.6 })} />
+      <B p={[6.166, H + 0.1, 6.675]} s={[0.006, 0.5, 0.87]} m={mat('#060708', 0.08, { clearcoat: 1 })} />
+      <B p={[6.165, H + 0.078, 7.085]} s={[0.004, 0.012, 0.05]} m={mat('#9a9ca0', 0.3, { metalness: 0.8 })} />
       {/* em cima: filodendro, caixa preta, frasco laranja e o ambientador branco */}
-      <Filodendro p={[6.13, H, 6.54]} />
-      <B p={[6.2, H, 6.68]} s={[0.1, 0.17, 0.1]} m={preto} />
-      <B p={[6.16, H, 6.77]} s={[0.14, 0.03, 0.06]} m={preto} />
-      <mesh position={[6.07, H + 0.06, 6.93]} material={mat('#e8692a', 0.3, { clearcoat: 0.5 })}>
+      <Filodendro p={[6.12, H, 6.5]} />
+      <B p={[6.25, H, 6.52]} s={[0.08, 0.17, 0.1]} m={preto} />
+      <B p={[6.26, H, 6.66]} s={[0.07, 0.03, 0.14]} m={preto} />
+      <mesh position={[6.06, H + 0.06, 6.64]} material={mat('#e8692a', 0.3, { clearcoat: 0.5 })}>
         <cylinderGeometry args={[0.025, 0.025, 0.12, 12]} />
       </mesh>
-      <mesh position={[6.07, H + 0.13, 6.93]} material={mat('#f4f4f2', 0.4)}>
+      <mesh position={[6.06, H + 0.13, 6.64]} material={mat('#f4f4f2', 0.4)}>
         <cylinderGeometry args={[0.012, 0.016, 0.03, 10]} />
       </mesh>
       <group position={[6.26, H, 7.8]}>
