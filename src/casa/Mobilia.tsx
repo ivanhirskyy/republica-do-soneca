@@ -490,8 +490,25 @@ function Cozinha() {
       {[1.47, 1.69, 1.915].map((y, i) => (
         <B key={y} p={[0.66, y, 0.9]} s={[0.1, 0.1 - i * 0.02, 0.12]} m={mat(i === 1 ? '#e8e8e2' : '#cfd6d9', 0.3, { transparent: true, opacity: 0.85 })} />
       ))}
-      {/* coluna do forno */}
-      <B p={[0.8, 0, 0.81]} s={[0.6, 2.17, 0.6]} m={mel} />
+      {/* coluna do forno: ilhargas, costas, gavetas e forno em baixo, nicho oco com o micro-ondas, armário em cima */}
+      <B p={[0.8, 0, 0.81]} s={[0.02, 2.17, 0.6]} m={mel} />
+      <B p={[1.38, 0, 0.81]} s={[0.02, 2.17, 0.6]} m={mel} />
+      <B p={[0.82, 0, 0.81]} s={[0.56, 2.17, 0.02]} m={mel} />
+      <B p={[0.82, 0, 0.83]} s={[0.56, 1.38, 0.57]} m={mel} />
+      <B p={[0.82, 1.38, 0.83]} s={[0.56, 0.02, 0.58]} m={mel} />
+      <B p={[0.82, 1.8, 0.83]} s={[0.56, 0.37, 0.57]} m={mel} />
+      {/* armário alto com portas de vidro fosco, à direita do forno */}
+      <B p={[1.4, 0, 0.81]} s={[0.6, 2.17, 0.6]} m={mel} />
+      {[
+        [0.1, 1.04],
+        [1.18, 0.96],
+      ].map(([y, h]) => (
+        <group key={y}>
+          <B p={[1.46, y + 0.07, 1.41]} s={[0.48, h - 0.14, 0.006]} m={fosco} />
+          <B p={[1.44, y + h / 2 - 0.2, 1.415]} s={[0.018, 0.4, 0.02]} m={inox} />
+        </group>
+      ))}
+      <B p={[1.41, 1.13, 1.41]} s={[0.58, 0.05, 0.006]} m={rodaPe} />
       {[0.1, 0.42].map((y) => (
         <group key={y}>
           <B p={[0.81, y, 1.405]} s={[0.58, 0.3, 0.012]} m={mel} />
@@ -502,7 +519,7 @@ function Cozinha() {
       <B p={[0.83, 0.79, 1.418]} s={[0.54, 0.44, 0.004]} m={mat('#0e0f11', 0.1, { clearcoat: 1 })} />
       <B p={[0.85, 1.25, 1.42]} s={[0.5, 0.02, 0.025]} m={inox} />
       <B p={[1.05, 1.28, 1.418]} s={[0.1, 0.05, 0.004]} m={mat('#1a0606', 0.2, { emissive: '#ff2a2a', emissiveIntensity: 0.6 })} />
-      <B p={[0.82, 1.4, 0.83]} s={[0.56, 0.38, 0.56]} m={mat('#3a2716', 0.9)} />
+      <B p={[0.82, 1.4, 0.83]} s={[0.56, 0.4, 0.005]} m={mat('#5a3c20', 0.9)} />
       <B p={[0.86, 1.41, 0.93]} s={[0.46, 0.27, 0.36]} m={mat('#f1f1ee', 0.4)} />
       <B p={[0.88, 1.44, 1.292]} s={[0.3, 0.2, 0.004]} m={mat('#16171a', 0.1, { clearcoat: 1 })} />
       <B p={[0.81, 1.8, 1.405]} s={[0.58, 0.36, 0.012]} m={mel} />
@@ -868,7 +885,7 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [1.97, 4.97, 2.97, 5.97], // cadeirão
   [0.11, 4.2, 3.44, 4.84], // bancada da cozinha
   [2.84, 2.9, 3.44, 4.84], // despensa e frigorífico
-  [0.08, 0.81, 1.4, 1.42], // placa e coluna do forno
+  [0.08, 0.81, 2.0, 1.42], // placa, coluna do forno e armário de vidro
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15], // sofá da garagem
