@@ -257,20 +257,78 @@ export function PortaEntrada() {
 
 /** o passeio mais abaixo, os degraus, a rampa da garagem e o rodapé cinzento escuro da fachada */
 export function Rua() {
+  // a rua é de alcatrão gasto até à parede: cinzento claro com a brita à vista, manchas e sem juntas
   const passeio = useMemo(() => {
-    const t = textura(256, (c, n) => {
-      c.fillStyle = '#8e8f8c'
+    const t = textura(512, (c, n) => {
+      c.fillStyle = '#878885'
       c.fillRect(0, 0, n, n)
-      for (let k = 0; k < 2500; k++) {
-        c.fillStyle = `rgba(${Math.random() < 0.5 ? '60,60,58' : '190,190,185'},${rnd(0.1, 0.35)})`
-        c.fillRect(rnd(0, n), rnd(0, n), rnd(1, 2), rnd(1, 2))
+      // manchas grandes (remendos e desgaste), repetidas nas bordas para não se ver a costura
+      for (let k = 0; k < 40; k++) {
+        const x = rnd(0, n)
+        const y = rnd(0, n)
+        const r = rnd(30, 110)
+        const tom = Math.random() < 0.5 ? '70,71,70' : '150,150,146'
+        for (const [dx, dy] of [[0, 0], [n, 0], [-n, 0], [0, n], [0, -n]]) {
+          const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r)
+          g.addColorStop(0, `rgba(${tom},${rnd(0.05, 0.14)})`)
+          g.addColorStop(1, `rgba(${tom},0)`)
+          c.fillStyle = g
+          c.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r)
+        }
       }
-      c.fillStyle = 'rgba(40,40,40,0.3)'
-      c.fillRect(0, 0, n, 2)
-      c.fillRect(0, 0, 2, n)
+      // brita: grãos claros e escuros de vários tamanhos
+      for (let k = 0; k < 26000; k++) {
+        const v = Math.random()
+        c.fillStyle = v < 0.45 ? `rgba(70,70,69,${rnd(0.1, 0.32)})` : v < 0.9 ? `rgba(165,164,158,${rnd(0.1, 0.3)})` : `rgba(140,128,112,${rnd(0.1, 0.28)})`
+        const d = Math.random() < 0.9 ? rnd(0.8, 1.6) : rnd(1.6, 2.6)
+        c.fillRect(rnd(0, n), rnd(0, n), d, d)
+      }
     }, 1)
-    t.repeat.set(50, 20)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })
+    t.repeat.set(15, 15)
+    t.anisotropy = 8
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.97 })
+  }, [])
+  // terra e pó acumulados junto à parede
+  const sujo = useMemo(() => {
+    const t = textura(256, (c, n) => {
+      const g = c.createLinearGradient(0, 0, 0, n)
+      g.addColorStop(0, 'rgba(120,104,82,0.55)')
+      g.addColorStop(0.5, 'rgba(120,104,82,0.2)')
+      g.addColorStop(1, 'rgba(120,104,82,0)')
+      c.fillStyle = g
+      c.fillRect(0, 0, n, n)
+      for (let k = 0; k < 900; k++) {
+        const y = n * Math.random() ** 2
+        c.fillStyle = `rgba(95,82,64,${rnd(0.1, 0.4) * (1 - y / n)})`
+        c.fillRect(rnd(0, n), y, rnd(1, 3), rnd(1, 3))
+      }
+    }, 1)
+    t.repeat.set(12, 1)
+    return new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1 })
+  }, [])
+  // tampa de saneamento redonda no meio da rua
+  const tampa = useMemo(() => {
+    const t = textura(128, (c, n) => {
+      const m = n / 2
+      c.fillStyle = '#4b4a47'
+      c.beginPath()
+      c.arc(m, m, m - 1, 0, 7)
+      c.fill()
+      c.strokeStyle = '#33322f'
+      c.lineWidth = 3
+      for (let i = -5; i <= 5; i++) {
+        c.beginPath()
+        c.moveTo(m + i * 9, 10)
+        c.lineTo(m + i * 9, n - 10)
+        c.stroke()
+      }
+      c.strokeStyle = '#5c5b57'
+      c.lineWidth = 6
+      c.beginPath()
+      c.arc(m, m, m - 5, 0, 7)
+      c.stroke()
+    }, 1)
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.3, transparent: true, alphaTest: 0.5 })
   }, [])
   const pedra = mat('#bcb8af', 0.85)
   const espelho = mat('#7c8085', 0.9)
@@ -288,8 +346,14 @@ export function Rua() {
   troços.push([x, 16.06])
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[(a + b) / 2, PASSEIO, FACE + 12.5]} material={passeio} receiveShadow>
-        <planeGeometry args={[b - a, 25]} />
+      <mesh rotation-x={-Math.PI / 2} position={[(a + b) / 2, PASSEIO, FACE + 30]} material={passeio} receiveShadow>
+        <planeGeometry args={[b - a, 60]} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[(a + b) / 2, PASSEIO + 0.002, FACE + 0.35]} material={sujo}>
+        <planeGeometry args={[b - a, 0.7]} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[19.5, PASSEIO + 0.003, FACE + 4.2]} material={tampa}>
+        <planeGeometry args={[0.7, 0.7]} />
       </mesh>
       {/* o desnível ao longo da frente */}
       <B p={[a, PASSEIO, FACE - 0.01]} s={[b - a, -PASSEIO - 0.005, 0.01]} m={espelho} />
