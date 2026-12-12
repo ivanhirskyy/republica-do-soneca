@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { useInterativo } from './interacao'
 import { B, mat } from './pecas'
-import { ABERTURAS, type Abertura } from './planta'
+import { ABERTURAS, divisaoEm, type Abertura } from './planta'
 import { Almofada, mognoPortas, Vidro, vidroPortas } from './PortaCozinha'
 
 const ALT = 2.05
@@ -38,7 +38,7 @@ const PORTAS: Config[] = [
   { o: 'h', em: 4.9, de: 4.0, para: 'z-', dob: 'a', nome: 'sala' },
   { o: 'v', em: 5.3, de: 3.85, para: 'x+', dob: 'a', vidro: true, nome: 'separação' },
   { o: 'h', em: 3.7, de: 6.38, para: 'z-', dob: 'b', nome: 'casa de banho' },
-  { o: 'v', em: 7.15, de: 4.04, para: 'x+', dob: 'b', nome: 'quarto do Soneca' },
+  { o: 'v', em: 7.15, de: 3.97, para: 'x+', dob: 'b', nome: 'quarto do Soneca' },
   { o: 'h', em: 4.9, de: 6.46, para: 'z+', dob: 'a', nome: 'quarto da mãe' },
 ]
 
@@ -52,6 +52,17 @@ const abertura = (c: Config): Abertura => {
 export const GUARNICAO = 0.06
 /** a abertura tem uma destas portas (com guarnições)? */
 export const temGuarnicao = (a: Abertura) => PORTAS.some((c) => c.o === a.o && Math.abs(c.em - a.em) < 1e-3 && Math.abs(c.de - a.de) < 1e-3)
+
+/** quanto cabe de guarnição de um lado do vão, numa das faces da parede: anda ao longo da parede a partir da ponta do
+ *  vão até dar com outra divisão (uma parede perpendicular) e desconta meia espessura dessa parede */
+function livre(c: Config, u0: number, dir: 1 | -1, f: 1 | -1) {
+  // f é o lado no z local; nas paredes 'v' o z local é o -x do mundo
+  const w = c.em + (c.o === 'h' ? f : -f) * 0.1
+  const em = (u: number) => (c.o === 'h' ? divisaoEm(u, w) : divisaoEm(w, u))?.id
+  const ref = em(u0 - dir * 0.05)
+  for (let d = 0; d <= GUARNICAO + 0.08; d += 0.005) if (em(u0 + dir * d) !== ref) return Math.max(0, d - T / 2)
+  return GUARNICAO
+}
 
 /** caixas de colisão (uma por porta, no vão); saem do alcance (y0 lá em cima) quando a porta abre */
 export const COLISOES_PORTAS_INTERIORES: number[][] = PORTAS.map((c) => {
@@ -145,13 +156,19 @@ function PortaInterior({ c, i }: { c: Config; i: number }) {
         <B p={[0, 0, -T / 2]} s={[A, ALT, T]} m={m} />
         <B p={[larg - A, 0, -T / 2]} s={[A, ALT, T]} m={m} />
         <B p={[0, ALT - A, -T / 2]} s={[larg, A, T]} m={m} />
-        {[1, -1].map((f) => (
-          <group key={f}>
-            <B p={[-G + 0.01, 0, f > 0 ? T / 2 : -T / 2 - 0.015]} s={[G, ALT + G - 0.01, 0.015]} m={m} />
-            <B p={[larg - 0.01, 0, f > 0 ? T / 2 : -T / 2 - 0.015]} s={[G, ALT + G - 0.01, 0.015]} m={m} />
-            <B p={[-G + 0.01, ALT - 0.01, f > 0 ? T / 2 : -T / 2 - 0.015]} s={[larg + 2 * G - 0.02, G, 0.015]} m={m} />
-          </group>
-        ))}
+        {/* (cada guarnição encolhe se do lado dela houver uma parede perpendicular, num canto) */}
+        {([1, -1] as const).map((f) => {
+          const ga = Math.min(GUARNICAO, livre(c, c.de, -1, f))
+          const gb = Math.min(GUARNICAO, livre(c, c.de + larg, 1, f))
+          const z = f > 0 ? T / 2 : -T / 2 - 0.015
+          return (
+            <group key={f}>
+              <B p={[-ga, 0, z]} s={[ga + 0.01, ALT + G - 0.01, 0.015]} m={m} />
+              <B p={[larg - 0.01, 0, z]} s={[gb + 0.01, ALT + G - 0.01, 0.015]} m={m} />
+              <B p={[-ga, ALT - 0.01, z]} s={[larg + ga + gb, G, 0.015]} m={m} />
+            </group>
+          )
+        })}
         <group ref={pivo} position={[naPonta ? larg - A - 0.003 : A + 0.003, 0.006, zf]} userData={MOVEL}>
           <Estatico>
             <group position-x={naPonta ? -L : 0}>
