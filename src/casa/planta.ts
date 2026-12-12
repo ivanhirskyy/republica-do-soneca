@@ -58,7 +58,7 @@ export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'v', em: 11.9, de: 2.4, larg: 0.8 }, // arrumos ↔ pátio
   { tipo: 'porta', o: 'v', em: 11.9, de: 4.4, larg: 0.8 }, // garagem ↔ pátio
   { tipo: 'portao', o: 'h', em: 9.9, de: 12.95, larg: 3.0 }, // portão de chapa da garagem (portão + portinha)
-  { tipo: 'janela', o: 'h', em: 0.7, de: 4.0, larg: 0.6 }, // corredor → pátio
+  { tipo: 'janela', o: 'h', em: 0.7, de: 4.15, larg: 0.9 }, // corredor → pátio (centrada no corredor)
   { tipo: 'janela', o: 'h', em: 0.7, de: 8.3, larg: 1.0 }, // quarto do Soneca → pátio (até à vitrine)
   { tipo: 'janela', o: 'h', em: 9.9, de: 8.0, larg: 1.2 }, // quarto da mãe → frente
 ]
