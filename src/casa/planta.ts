@@ -53,7 +53,7 @@ export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'v', em: 3.7, de: 0.9, larg: 0.8 }, // cozinha ↔ corredor
   { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
   { tipo: 'porta', o: 'h', em: 3.7, de: 6.38, larg: 0.7 }, // wc
-  { tipo: 'porta', o: 'v', em: 7.15, de: 3.9, larg: 0.8 }, // quarto do Soneca
+  { tipo: 'porta', o: 'v', em: 7.15, de: 4.54, larg: 0.8 }, // quarto do Soneca (colada à parede entre os dois quartos, no recanto)
   { tipo: 'porta', o: 'h', em: 5.4, de: 6.46, larg: 0.63 }, // quarto da mãe (ao fundo do recanto do hall, frente a frente com a do wc; o recanto só tem 63 cm livres: porta de 60)
   { tipo: 'porta', o: 'v', em: 5.3, de: 3.85, larg: 0.9 }, // porta de separação corredor ↔ hall dos quartos
   { tipo: 'porta', o: 'h', em: 9.9, de: 3.6, larg: 0.9 }, // entrada (sala)
