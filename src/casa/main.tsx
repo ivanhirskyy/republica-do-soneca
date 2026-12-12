@@ -14,6 +14,7 @@ import { CarroSoneca } from './Carro'
 import { COLISOES_PORTOES, Portoes } from './Portoes'
 import { PASSEIO } from './rua'
 import { colisoes } from './paredes'
+import { Mira, usarAlvo } from './interacao'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
 
@@ -26,7 +27,7 @@ const CIMA = q.has('cima')
 const CARRO: [number, number, number] = [7.4, PASSEIO, 11.9]
 const CARRO_COLISAO = [CARRO[0] - 1.36, CARRO[2] - 0.84, CARRO[0] + 1.36, CARRO[2] + 0.84, -1, 2.0]
 
-function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void }) {
+function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void; onAlvo: (n: string | null) => void }) {
   const casa = useCasa()
   const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO])
   const ultima = useRef('')
@@ -61,6 +62,7 @@ function Cena({ toque, onDivisao }: { toque: React.MutableRefObject<Toque>; onDi
       <Vizinho tx={casa.tx} />
       <CarroSoneca p={CARRO} />
       <Portoes />
+      {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
   )
@@ -121,18 +123,40 @@ function App() {
   const toque = useRef<Toque>({ mx: 0, mz: 0, dx: 0, dy: 0 })
   const [divisao, setDivisao] = useState('Sala')
   const [preso, setPreso] = useState(false)
+  const [alvo, setAlvo] = useState<string | null>(null)
   const toqueEcra = matchMedia('(pointer: coarse)').matches
   useEffect(() => {
     const f = () => setPreso(!!document.pointerLockElement)
     document.addEventListener('pointerlockchange', f)
     return () => document.removeEventListener('pointerlockchange', f)
   }, [])
+  useEffect(() => {
+    // E ou clique (com o rato preso) usa o que está debaixo da mira
+    const tecla = (e: KeyboardEvent) => {
+      if (e.code === 'KeyE' && !e.repeat) usarAlvo()
+    }
+    const clique = (e: MouseEvent) => {
+      if (e.button === 0 && document.pointerLockElement) usarAlvo()
+    }
+    addEventListener('keydown', tecla)
+    addEventListener('mousedown', clique)
+    return () => {
+      removeEventListener('keydown', tecla)
+      removeEventListener('mousedown', clique)
+    }
+  }, [])
+  const mira = !CIMA && (preso || toqueEcra || q.has('captura'))
   return (
     <>
       <Canvas shadows camera={{ fov: 60, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura') }}>
-        <Cena toque={toque} onDivisao={setDivisao} />
+        <Cena toque={toque} onDivisao={setDivisao} onAlvo={setAlvo} />
       </Canvas>
       {toqueEcra && <Toques toque={toque} />}
+      {mira && (
+        <div className={alvo ? 'mira ativa' : 'mira'} aria-hidden="true">
+          {alvo && <span className="mira-acao">{toqueEcra ? alvo : `E · ${alvo}`}</span>}
+        </div>
+      )}
       <div className="hud">
         <a className="voltar" href={import.meta.env.BASE_URL}>
           ← República

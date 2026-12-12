@@ -91,3 +91,43 @@ canvas {
   height: 48px;
   background: rgba(242, 183, 5, 0.75);
 }
+/* mira no meio do ecrã: um ponto claro com contorno escuro; cresce para um anel quando há algo para usar */
+.mira {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transition: width 0.12s, height 0.12s, margin 0.12s, background 0.12s;
+}
+.mira.ativa {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  background: transparent;
+  border: 2px solid #f2b705;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.mira-acao {
+  position: absolute;
+  left: 50%;
+  top: 30px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 14px;
+  color: #efe4cc;
+  background: rgba(28, 19, 16, 0.75);
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mira {
+    transition: none;
+  }
+}
