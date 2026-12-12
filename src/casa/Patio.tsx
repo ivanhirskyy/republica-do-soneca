@@ -87,29 +87,10 @@ export function Patio() {
       {/* portão branco para a rua, entre pilares */}
       <B p={[10.61, 0, 9.8]} s={[0.2, 2.0, 0.2]} m={muro} />
       <B p={[11.59, 0, 9.8]} s={[0.2, 2.0, 0.2]} m={muro} />
-      {/* capas brancas dos pilares e losango na almofada de baixo do portão */}
+      {/* capas brancas dos pilares (o portão está em Portoes.tsx) */}
       {[10.58, 11.56].map((x) => (
         <B key={x} p={[x, 2.0, 9.77]} s={[0.26, 0.06, 0.26]} m={branco} />
       ))}
-      {[0, 1, 2, 3].map((i) => (
-        <mesh key={i} position={[11.2 + [0.11, 0.11, -0.11, -0.11][i], 0.42 + [0.11, -0.11, -0.11, 0.11][i], 9.91]} rotation-z={(i % 2 ? 1 : -1) * Math.PI / 4} material={muro}>
-          <boxGeometry args={[0.31, 0.012, 0.005]} />
-        </mesh>
-      ))}
-      <group>
-        <B p={[10.83, 0.04, 9.88]} s={[0.74, 0.05, 0.04]} m={branco} />
-        <B p={[10.83, 1.75, 9.88]} s={[0.74, 0.05, 0.04]} m={branco} />
-        <B p={[10.83, 0.75, 9.88]} s={[0.74, 0.04, 0.04]} m={branco} />
-        <B p={[10.83, 0.04, 9.88]} s={[0.04, 1.76, 0.04]} m={branco} />
-        <B p={[11.53, 0.04, 9.88]} s={[0.04, 1.76, 0.04]} m={branco} />
-        <B p={[10.87, 0.09, 9.895]} s={[0.66, 0.66, 0.01]} m={branco} />
-        {Array.from({ length: 6 }, (_, i) => (
-          <B key={i} p={[10.93 + i * 0.1, 0.79, 9.89]} s={[0.02, 0.96, 0.02]} m={branco} />
-        ))}
-        <mesh position={[11.2, 1.27, 9.9]} material={branco}>
-          <torusGeometry args={[0.14, 0.015, 6, 20]} />
-        </mesh>
-      </group>
       {/* portão de chapa da garagem e a portinha ao lado */}
       {/* vista de dentro: portinha à esquerda, portão de duas folhas, viga preta por cima; pilar branco à direita */}
       <Chapa x0={12.95} x1={15.05} alt={2.0} />

@@ -34,7 +34,7 @@ export interface Abertura {
 export const PE_DIREITO = 2.6
 
 export const DIVISOES: Divisao[] = [
-  { id: 'patio', nome: 'Pátio', rects: [[0, -0.9, 11.9, 1.6], [10.5, 0.7, 1.4, 9.2]], piso: 'lajeado', exterior: true },
+  { id: 'patio', nome: 'Pátio', rects: [[0, -0.9, 11.9, 1.6], [10.5, 0.7, 1.4, 9.2], [11.9, 9.5, 0.45, 0.4]], piso: 'lajeado', exterior: true },
   { id: 'cozinha', nome: 'Cozinha', rects: [[0, 0.7, 3.9, 4.2]], piso: 'terracota' },
   { id: 'corredor', nome: 'Corredor', rects: [[3.9, 0.7, 1.4, 4.2], [5.3, 3.7, 1.85, 1.2]], piso: 'madeira' },
   { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 0.7, 1.85, 3.0]], piso: 'azulejo' },
@@ -43,7 +43,7 @@ export const DIVISOES: Divisao[] = [
   { id: 'sala', nome: 'Sala', rects: [[1.9, 4.9, 4.5, 5.0]], piso: 'madeira' },
   { id: 'mae', nome: 'Quarto da mãe', rects: [[6.4, 5.4, 4.1, 4.5], [6.4, 4.9, 0.75, 0.5]], piso: 'madeira' },
   { id: 'arrumos', nome: 'Arrumos', rects: [[11.9, 1.8, 4.2, 2.2]], piso: 'cimento', alt: 2.25 },
-  { id: 'garagem', nome: 'Garagem', rects: [[11.9, 4.0, 4.2, 5.9]], piso: 'granitado', alt: 2.25 },
+  { id: 'garagem', nome: 'Garagem', rects: [[11.9, 4.0, 4.2, 5.5], [12.35, 9.5, 3.75, 0.4]], piso: 'granitado', alt: 2.25 },
 ]
 
 export const ABERTURAS: Abertura[] = [

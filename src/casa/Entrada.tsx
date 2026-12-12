@@ -304,9 +304,7 @@ export function Rua() {
           <B p={[g.x0 - 0.001, PASSEIO + DEGRAU, FACE + g.cima - 0.005]} s={[g.x1 - g.x0 + 0.002, DEGRAU - 0.03, 0.01]} m={espelho} />
         </group>
       ))}
-      <mesh position={[(RAMPA.x0 + RAMPA.x1) / 2, PASSEIO / 2 - 0.14, FACE + RAMPA.comp / 2 + 0.05]} rotation-x={-Math.atan2(-PASSEIO, RAMPA.comp)} material={mat('#9c9d9a', 0.9)} receiveShadow>
-        <boxGeometry args={[RAMPA.x1 - RAMPA.x0, 0.3, Math.hypot(RAMPA.comp, PASSEIO) + 0.02]} />
-      </mesh>
+      {/* a soleira da garagem está em Portoes.tsx */}
     </group>
   )
 }
