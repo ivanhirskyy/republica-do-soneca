@@ -10,6 +10,7 @@ import { COLISOES_MOVEIS, Mobilia } from './Mobilia'
 import { COLISOES_PATIO, Patio } from './Patio'
 import { COLISAO_PORTA_ENTRADA, PortaEntrada, Rua } from './Entrada'
 import { COLISOES_PORTA_COZINHA, PortaCozinha } from './PortaCozinha'
+import { COLISOES_PORTAS_INTERIORES, PortasInteriores } from './PortasInteriores'
 import { COLISOES_VIZINHO, Vizinho } from './Vizinho'
 import { CarroSoneca } from './Carro'
 import { COLISOES_PORTOES, Portoes } from './Portoes'
@@ -31,7 +32,7 @@ const CARRO_COLISAO = [CARRO[0] - 1.36, CARRO[2] - 0.84, CARRO[0] + 1.36, CARRO[
 
 function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void; onAlvo: (n: string | null) => void }) {
   const casa = useCasa()
-  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA])
+  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA, ...COLISOES_PORTAS_INTERIORES])
   const ultima = useRef('')
   const posicao = useCallback(
     (x: number, z: number, pe: number) => {
@@ -77,6 +78,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       </Estatico>
       <PortaEntrada />
       <PortaCozinha />
+      <PortasInteriores />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>

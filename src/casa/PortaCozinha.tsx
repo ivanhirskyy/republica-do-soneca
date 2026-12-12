@@ -3,7 +3,7 @@
 // de vidro impresso (fosco, às manchas, desfoca o que está atrás) até à altura do puxador e de madeira almofadada
 // por baixo. Abre para dentro da cozinha com a mira (tecla E); fechada não se passa.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useRef } from 'react'
 import * as THREE from 'three'
 import { useInterativo } from './interacao'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
@@ -27,6 +27,12 @@ const LF = X1 - AR - (XM + MM) - 0.004
 const HF = ALT - AR - 0.012
 /** a altura do puxador, onde acaba o vidro */
 const PUX = 1.0
+
+/** o mogno das portas (um só material para todas, para se juntarem na fusão) */
+let _mogno: THREE.MeshPhysicalMaterial | null = null
+export const mognoPortas = () => (_mogno ??= mogno())
+let _vidro: THREE.MeshPhysicalMaterial | null = null
+export const vidroPortas = () => (_vidro ??= vidroImpresso())
 
 function mogno() {
   const t = textura(256, (c, n) => {
@@ -70,7 +76,7 @@ function vidroImpresso() {
 }
 
 /** almofada saliente dos dois lados de uma peça de espessura e (centrada em z = 0 local) */
-function Almofada({ x, y, w, h, e, m }: { x: number; y: number; w: number; h: number; e: number; m: THREE.Material }) {
+export function Almofada({ x, y, w, h, e, m }: { x: number; y: number; w: number; h: number; e: number; m: THREE.Material }) {
   return (
     <>
       {[1, -1].map((s) => (
@@ -84,7 +90,7 @@ function Almofada({ x, y, w, h, e, m }: { x: number; y: number; w: number; h: nu
 }
 
 /** vidro com bites dos dois lados, numa abertura (x, y, w, h) de uma peça de espessura e */
-function Vidro({ x, y, w, h, e, m, v }: { x: number; y: number; w: number; h: number; e: number; m: THREE.Material; v: THREE.Material }) {
+export function Vidro({ x, y, w, h, e, m, v }: { x: number; y: number; w: number; h: number; e: number; m: THREE.Material; v: THREE.Material }) {
   const b = 0.016
   return (
     <>
@@ -142,7 +148,8 @@ export function PortaCozinha() {
   const ang = useRef(0)
   const aberta = useRef(false)
   const { camera } = useThree()
-  const { m, v } = useMemo(() => ({ m: mogno(), v: vidroImpresso() }), [])
+  const m = mognoPortas()
+  const v = vidroPortas()
   useInterativo(tudo, () => ({
     nome: aberta.current ? 'Fechar' : 'Abrir',
     fazer: () => {
