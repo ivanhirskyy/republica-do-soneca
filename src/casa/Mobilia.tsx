@@ -608,9 +608,6 @@ function Cozinha() {
       {[0.86, 0.67, 0.48, 0.29].map((y) => (
         <B key={y} p={[0.18, y - 0.06, 4.225]} s={[0.26, 0.018, 0.02]} m={inox} />
       ))}
-      {/* armário de cima por cima do gaveteiro, a fechar a fila até à parede do azulejo (uma porta, puxador junto ao vizinho) */}
-      <B p={[0.11, 1.45, 4.29]} s={[0.4, 0.72, 0.55]} m={mel} />
-      <B p={[0.444, 1.5, 4.27]} s={[0.016, 0.22, 0.02]} m={inox} />
       {/* tapete de trapos à frente do gaveteiro e do lava-loiça */}
       <TapeteTrapos />
       {/* bancada ao longo da parede da sala (a seguir ao gaveteiro) */}
@@ -651,8 +648,12 @@ function Cozinha() {
       <B p={[2.95, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
       {/* armários de cima (parede da sala): duas portas, duas de vidro fosco ao meio, duas portas */}
       {/* armários de cima fundos (55 cm), quase até à frente do balcão */}
-      <B p={[0.11, 1.45, 4.29]} s={[3.33, 0.72, 0.55]} m={mel} />
-      {portasCima.map(([a, b, l, vidro]) => (
+      {/* vão de ponta a ponta, até à parede do azulejo por cima do gaveteiro: as seis portas esticam por igual */}
+      <B p={[-0.29, 1.45, 4.29]} s={[3.73, 0.72, 0.55]} m={mel} />
+      {portasCima.map(([a0, b0, l, vidro]) => {
+        const estica = (x: number) => -0.29 + ((x - 0.11) * 3.73) / 3.33
+        return [estica(a0), estica(b0), l, vidro] as const
+      }).map(([a, b, l, vidro]) => (
         <group key={a}>
           {vidro && <B p={[a + 0.06, 1.51, 4.285]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
           <B p={[a + 0.003, 1.45, 4.285]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
