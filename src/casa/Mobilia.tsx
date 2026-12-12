@@ -608,6 +608,9 @@ function Cozinha() {
       {[0.86, 0.67, 0.48, 0.29].map((y) => (
         <B key={y} p={[0.18, y - 0.06, 4.225]} s={[0.26, 0.018, 0.02]} m={inox} />
       ))}
+      {/* armário de cima por cima do gaveteiro, a fechar a fila até à parede do azulejo (uma porta, puxador junto ao vizinho) */}
+      <B p={[0.11, 1.45, 4.29]} s={[0.4, 0.72, 0.55]} m={mel} />
+      <B p={[0.444, 1.5, 4.27]} s={[0.016, 0.22, 0.02]} m={inox} />
       {/* tapete de trapos à frente do gaveteiro e do lava-loiça */}
       <TapeteTrapos />
       {/* bancada ao longo da parede da sala (a seguir ao gaveteiro) */}
