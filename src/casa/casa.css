@@ -131,3 +131,30 @@ canvas {
     transition: none;
   }
 }
+.mira-acao kbd {
+  display: inline-block;
+  margin-left: 4px;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid rgba(239, 228, 204, 0.6);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: 600 12px/18px 'Archivo', system-ui, sans-serif;
+  text-align: center;
+  color: #f2b705;
+}
+/* no telemóvel o que se pode fazer é um botão por baixo da mira */
+.mira-botao {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 26px);
+  z-index: 5;
+  border: 1px solid rgba(242, 183, 5, 0.7);
+  font: 600 15px 'Archivo', system-ui, sans-serif;
+  padding: 8px 16px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.mira-botao:focus-visible {
+  outline: 3px solid #f2b705;
+}

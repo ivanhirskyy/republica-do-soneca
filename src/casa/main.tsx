@@ -8,7 +8,7 @@ import { Casa, useCasa } from './Casa'
 import { Jogador, type Toque } from './Jogador'
 import { COLISOES_MOVEIS, Mobilia } from './Mobilia'
 import { COLISOES_PATIO, Patio } from './Patio'
-import { PortaEntrada, Rua } from './Entrada'
+import { COLISAO_PORTA_ENTRADA, PortaEntrada, Rua } from './Entrada'
 import { COLISOES_VIZINHO, Vizinho } from './Vizinho'
 import { CarroSoneca } from './Carro'
 import { COLISOES_PORTOES, Portoes } from './Portoes'
@@ -29,7 +29,7 @@ const CARRO_COLISAO = [CARRO[0] - 1.36, CARRO[2] - 0.84, CARRO[0] + 1.36, CARRO[
 
 function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void; onAlvo: (n: string | null) => void }) {
   const casa = useCasa()
-  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO])
+  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA])
   const ultima = useRef('')
   const posicao = useCallback(
     (x: number, z: number, pe: number) => {
@@ -154,7 +154,11 @@ function App() {
       {toqueEcra && <Toques toque={toque} />}
       {mira && (
         <div className={alvo ? 'mira ativa' : 'mira'} aria-hidden="true">
-          {alvo && <span className="mira-acao">{toqueEcra ? alvo : `E · ${alvo}`}</span>}
+          {alvo && !toqueEcra && (
+            <span className="mira-acao">
+              {alvo} <kbd>E</kbd>
+            </span>
+          )}
         </div>
       )}
       <div className="hud">
@@ -166,8 +170,13 @@ function App() {
       {!preso && !toqueEcra && !CIMA && !q.has('captura') && (
         <div className="ajuda">
           <strong>Residência Oficial do Soneca</strong>
-          <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · Esc para sair</span>
+          <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · E para abrir · Esc para sair</span>
         </div>
+      )}
+      {mira && toqueEcra && alvo && (
+        <button className="mira-acao mira-botao" onPointerDown={(e) => e.stopPropagation()} onClick={usarAlvo}>
+          {alvo}
+        </button>
       )}
       {toqueEcra && <div className="ajuda ajuda-toque">Arrasta à esquerda para andar, à direita para olhar</div>}
     </>

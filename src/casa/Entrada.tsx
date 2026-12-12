@@ -1,10 +1,11 @@
 // Entrada da casa (foto entrada_porta): porta de madeira escura com vidro martelado e grade de ferro branca com
-// volutas, almofadas em baixo, aro branco na fachada, e os dois degraus do passeio até à sala. Abre-se sozinha
-// quando alguém se aproxima.
+// volutas, almofadas em baixo, aro branco na fachada, e os dois degraus do passeio até à sala. Abre-se e fecha-se
+// com a mira (tecla E); fechada não se passa.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { B, mat, rnd, textura } from './pecas'
+import { useInterativo } from './interacao'
 import { DEGRAU, DEGRAUS, FACE, PASSEIO, RAMPA } from './rua'
 
 const [X0, X1, ALT] = [3.6, 4.5, 2.05]
@@ -223,21 +224,39 @@ function Folha() {
   )
 }
 
+/** a folha fechada no vão; quando a porta abre, a caixa passa para fora do alcance (y0 lá em cima) */
+export const COLISAO_PORTA_ENTRADA = [X0, 9.86, X1, 9.95, -1, 2.6]
+
 /** a porta da entrada: aro, folha a abrir para dentro, aro branco na fachada */
 export function PortaEntrada() {
+  const tudo = useRef<THREE.Group>(null)
   const pivo = useRef<THREE.Group>(null)
   const ang = useRef(0)
+  const aberta = useRef(false)
   const { camera } = useThree()
+  useInterativo(tudo, () => ({
+    nome: aberta.current ? 'Fechar' : 'Abrir',
+    fazer: () => {
+      // não se fecha com alguém no vão
+      const noVao = camera.position.x > X0 - 0.2 && camera.position.x < X1 + 0.2 && Math.abs(camera.position.z - 9.9) < 0.4
+      if (aberta.current && noVao) return
+      aberta.current = !aberta.current
+      COLISAO_PORTA_ENTRADA[4] = aberta.current ? 100 : -1
+    },
+  }))
   useFrame((_, dt) => {
-    const perto = Math.hypot(camera.position.x - (X0 + X1) / 2, camera.position.z - 9.9) < 1.8
-    const alvo = perto ? -1.7 : 0
-    ang.current += (alvo - ang.current) * Math.min(1, dt * 3)
+    const alvo = aberta.current ? -1.7 : 0
+    ang.current += (alvo - ang.current) * Math.min(1, dt * 4)
     if (pivo.current) pivo.current.rotation.y = ang.current
   })
   const aro = mat('#2e1a14', 0.5, { clearcoat: 0.3 })
   const branco = mat('#f1f1ee', 0.8)
   return (
-    <group>
+    <group ref={tudo}>
+      {/* volume invisível no vão, para a mira apanhar a porta mesmo aberta */}
+      <mesh visible={false} position={[(X0 + X1) / 2, ALT / 2, 9.9]}>
+        <boxGeometry args={[X1 - X0, ALT, 0.2]} />
+      </mesh>
       {/* aro de madeira no vão */}
       <B p={[X0, 0, 9.82]} s={[0.04, ALT, 0.16]} m={aro} />
       <B p={[X1 - 0.04, 0, 9.82]} s={[0.04, ALT, 0.16]} m={aro} />
@@ -270,7 +289,7 @@ export function Rua() {
         const tom = Math.random() < 0.5 ? '70,71,70' : '150,150,146'
         for (const [dx, dy] of [[0, 0], [n, 0], [-n, 0], [0, n], [0, -n]]) {
           const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r)
-          g.addColorStop(0, `rgba(${tom},${rnd(0.05, 0.14)})`)
+          g.addColorStop(0, `rgba(${tom},${rnd(0.03, 0.08)})`)
           g.addColorStop(1, `rgba(${tom},0)`)
           c.fillStyle = g
           c.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r)
