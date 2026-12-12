@@ -587,14 +587,13 @@ function Cozinha() {
     [0.11, 0.925, 'e'],
   ]
   // em cima: duas portas, duas de vidro fosco, duas portas (o armário pequeno do canto fica na parede do corredor)
-  const portasCima: [number, number, 'e' | 'o', boolean][] = [
-    [2.5, 2.89, 'o', false],
-    [2.11, 2.5, 'e', false],
-    [1.61, 2.11, 'o', true],
-    [1.11, 1.61, 'e', true],
-    [0.61, 1.11, 'o', false],
-    [0.11, 0.61, 'e', false],
-  ]
+  // seis portas iguais da parede do azulejo (x -0.29 no grupo) até ao armário pequeno perpendicular (x 3.04);
+  // aos pares com os puxadores juntos, as duas do meio de vidro fosco
+  const PORTA_CIMA = (3.04 + 0.29) / 6
+  const portasCima = Array.from({ length: 6 }, (_, i) => {
+    const a = -0.29 + i * PORTA_CIMA
+    return [a, a + PORTA_CIMA, i % 2 ? 'o' : 'e', i === 2 || i === 3] as [number, number, 'e' | 'o', boolean]
+  })
   return (
     <group>
       {/* gaveteiro de quatro gavetas no canto da parede do azulejo, ao lado do lava-loiça */}
@@ -648,12 +647,9 @@ function Cozinha() {
       <B p={[2.95, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
       {/* armários de cima (parede da sala): duas portas, duas de vidro fosco ao meio, duas portas */}
       {/* armários de cima fundos (55 cm), quase até à frente do balcão */}
-      {/* vão de ponta a ponta, até à parede do azulejo por cima do gaveteiro: as seis portas esticam por igual */}
+      {/* vão de ponta a ponta, até à parede do azulejo por cima do gaveteiro; o canto cego fica atrás do armário pequeno */}
       <B p={[-0.29, 1.45, 4.29]} s={[3.73, 0.72, 0.55]} m={mel} />
-      {portasCima.map(([a0, b0, l, vidro]) => {
-        const estica = (x: number) => -0.29 + ((x - 0.11) * 3.73) / 3.33
-        return [estica(a0), estica(b0), l, vidro] as const
-      }).map(([a, b, l, vidro]) => (
+      {portasCima.map(([a, b, l, vidro]) => (
         <group key={a}>
           {vidro && <B p={[a + 0.06, 1.51, 4.285]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
           <B p={[a + 0.003, 1.45, 4.285]} s={[0.006, 0.72, 0.008]} m={rodaPe} />
