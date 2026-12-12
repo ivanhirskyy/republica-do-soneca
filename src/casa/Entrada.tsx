@@ -6,6 +6,7 @@ import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { B, mat, rnd, textura } from './pecas'
 import { useInterativo } from './interacao'
+import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { DEGRAU, DEGRAUS, FACE, PASSEIO, RAMPA } from './rua'
 
 const [X0, X1, ALT] = [3.6, 4.5, 2.05]
@@ -246,6 +247,7 @@ export function PortaEntrada() {
   }))
   useFrame((_, dt) => {
     const alvo = aberta.current ? -1.7 : 0
+    if (Math.abs(alvo - ang.current) > 1e-4) sombrasSujas()
     ang.current += (alvo - ang.current) * Math.min(1, dt * 4)
     if (pivo.current) pivo.current.rotation.y = ang.current
   })
@@ -253,23 +255,28 @@ export function PortaEntrada() {
   const branco = mat('#f1f1ee', 0.8)
   return (
     <group ref={tudo}>
-      {/* volume invisível no vão, para a mira apanhar a porta mesmo aberta */}
-      <mesh visible={false} position={[(X0 + X1) / 2, ALT / 2, 9.9]}>
-        <boxGeometry args={[X1 - X0, ALT, 0.2]} />
-      </mesh>
-      {/* aro de madeira no vão */}
-      <B p={[X0, 0, 9.82]} s={[0.04, ALT, 0.16]} m={aro} />
-      <B p={[X1 - 0.04, 0, 9.82]} s={[0.04, ALT, 0.16]} m={aro} />
-      <B p={[X0, ALT - 0.04, 9.82]} s={[X1 - X0, 0.04, 0.16]} m={aro} />
-      <group ref={pivo} position={[X1 - 0.04, 0.01, 9.9]}>
-        <Folha />
-      </group>
-      {/* soleira de pedra no vão */}
-      <B p={[X0, -0.02, 9.79]} s={[X1 - X0, 0.025, 0.22]} m={mat('#bcb8af', 0.85)} />
-      {/* aro branco saliente à volta da porta, na fachada */}
-      <B p={[X0 - 0.16, 0, FACE]} s={[0.16, ALT + 0.16, 0.03]} m={branco} />
-      <B p={[X1, 0, FACE]} s={[0.16, ALT + 0.16, 0.03]} m={branco} />
-      <B p={[X0, ALT, FACE]} s={[X1 - X0, 0.16, 0.03]} m={branco} />
+      {/* a moldura funde-se; a folha funde-se à parte, dentro da dobradiça que roda */}
+      <Estatico>
+        {/* volume invisível no vão, para a mira apanhar a porta mesmo aberta */}
+        <mesh visible={false} position={[(X0 + X1) / 2, ALT / 2, 9.9]}>
+          <boxGeometry args={[X1 - X0, ALT, 0.2]} />
+        </mesh>
+        {/* aro de madeira no vão */}
+        <B p={[X0, 0, 9.82]} s={[0.04, ALT, 0.16]} m={aro} />
+        <B p={[X1 - 0.04, 0, 9.82]} s={[0.04, ALT, 0.16]} m={aro} />
+        <B p={[X0, ALT - 0.04, 9.82]} s={[X1 - X0, 0.04, 0.16]} m={aro} />
+        <group ref={pivo} position={[X1 - 0.04, 0.01, 9.9]} userData={MOVEL}>
+          <Estatico>
+            <Folha />
+          </Estatico>
+        </group>
+        {/* soleira de pedra no vão */}
+        <B p={[X0, -0.02, 9.79]} s={[X1 - X0, 0.025, 0.22]} m={mat('#bcb8af', 0.85)} />
+        {/* aro branco saliente à volta da porta, na fachada */}
+        <B p={[X0 - 0.16, 0, FACE]} s={[0.16, ALT + 0.16, 0.03]} m={branco} />
+        <B p={[X1, 0, FACE]} s={[0.16, ALT + 0.16, 0.03]} m={branco} />
+        <B p={[X0, ALT, FACE]} s={[X1 - X0, 0.16, 0.03]} m={branco} />
+      </Estatico>
     </group>
   )
 }

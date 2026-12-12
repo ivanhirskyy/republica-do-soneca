@@ -16,6 +16,7 @@ import { COLISOES_PORTOES, Portoes } from './Portoes'
 import { PASSEIO } from './rua'
 import { colisoes } from './paredes'
 import { Mira, usarAlvo } from './interacao'
+import { Estatico, SombrasEstaticas } from './estatico'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
 
@@ -55,15 +56,27 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
         const [x, y, w, h] = d.rects[0]
         return <pointLight key={d.id} position={[x + w / 2, 1.9, y + h / 2]} intensity={1.1} distance={Math.max(w, h) * 1.8} decay={1.2} color="#ffe6c4" />
       })}
-      <Casa casa={casa} />
-      <Mobilia />
-      <Patio />
+      <SombrasEstaticas />
+      {/* o que não se mexe é fundido por material (ver estatico.tsx); cada bloco é fundido à parte */}
+      <Estatico>
+        <Casa casa={casa} />
+      </Estatico>
+      <Estatico>
+        <Mobilia />
+      </Estatico>
+      <Estatico>
+        <Patio />
+        <Portoes />
+      </Estatico>
+      <Estatico>
+        <Rua />
+        <Vizinho tx={casa.tx} />
+      </Estatico>
+      <Estatico>
+        <CarroSoneca p={CARRO} />
+      </Estatico>
       <PortaEntrada />
       <PortaCozinha />
-      <Rua />
-      <Vizinho tx={casa.tx} />
-      <CarroSoneca p={CARRO} />
-      <Portoes />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>

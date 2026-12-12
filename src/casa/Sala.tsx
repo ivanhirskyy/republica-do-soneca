@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { B, mat, rnd, textura, type V3 } from './pecas'
+import { MOVEL } from './estatico'
 import { Espada, Filodendro, Jiboia, Miuda, SuporteAlto, SuporteRedondo } from './Plantas'
 
 /** móvel baixo de cubos (2 × 4) encostado à parede do quarto da mãe, com a TV em cima; frente virada para -x */
@@ -165,7 +166,7 @@ function Chamas({ p }: { p: V3 }) {
   const miolo = mat('#ffd35a', 0.9, { emissive: '#ffc23a', emissiveIntensity: 1.6, transparent: true, opacity: 0.9 })
   return (
     <group position={p}>
-      <group ref={g}>
+      <group ref={g} userData={MOVEL}>
         {[-0.06, -0.02, 0.025, 0.065].map((z, i) => (
           <mesh key={z} position={[i % 2 ? 0.01 : -0.01, 0.05, z]} material={i % 2 ? miolo : fogo}>
             <coneGeometry args={[0.025 + (i % 2) * 0.008, 0.11 + (i % 3) * 0.03, 8]} />

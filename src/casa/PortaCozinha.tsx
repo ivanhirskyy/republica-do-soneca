@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useInterativo } from './interacao'
+import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { B, mat, rnd, textura } from './pecas'
 
 /** o caixilho todo no vão da parede do pátio (parede em z 0.59–0.81, a cozinha para +z) */
@@ -154,6 +155,7 @@ export function PortaCozinha() {
   useFrame((_, dt) => {
     // abre para dentro da cozinha (+z), a rodar na dobradiça do lado de x maior
     const alvo = aberta.current ? 1.62 : 0
+    if (Math.abs(alvo - ang.current) > 1e-4) sombrasSujas()
     ang.current += (alvo - ang.current) * Math.min(1, dt * 4)
     if (pivo.current) pivo.current.rotation.y = ang.current
   })
@@ -163,31 +165,36 @@ export function PortaCozinha() {
   const pw = XM - MM - p0
   return (
     <group ref={tudo}>
-      {/* volume invisível no vão da porta, para a mira apanhar a porta mesmo aberta */}
-      <mesh visible={false} position={[(XM + X1) / 2, ALT / 2, 0.7]}>
-        <boxGeometry args={[X1 - XM, ALT, 0.24]} />
-      </mesh>
-      {/* caixilho: ombreiras, padieira e o montante entre o painel e a porta, com batente do lado da porta */}
-      <B p={[X0, 0, Z0]} s={[AR, ALT, d]} m={m} />
-      <B p={[X1 - AR, 0, Z0]} s={[AR, ALT, d]} m={m} />
-      <B p={[X0, ALT - AR, Z0]} s={[X1 - X0, AR, d]} m={m} />
-      <B p={[XM - MM, 0, Z0]} s={[2 * MM, ALT - AR, d]} m={m} />
-      <B p={[XM + MM, ALT - AR - 0.015, Z0]} s={[X1 - AR - XM - MM, 0.015, ZF - E / 2 - Z0]} m={m} />
-      <B p={[XM + MM, 0, Z0]} s={[0.012, ALT - AR, ZF - E / 2 - Z0]} m={m} />
-      {/* soleira de pedra */}
-      <B p={[X0, -0.02, 0.58]} s={[X1 - X0, 0.025, 0.24]} m={mat('#bcb8af', 0.85)} />
-      {/* painel fixo */}
-      <group position={[0, 0, (Z0 + Z1) / 2]}>
-        <B p={[p0, 0, -0.02]} s={[pw, 0.2, 0.04]} m={m} />
-        <B p={[p0, 0.2, -0.01]} s={[pw, PUX - 0.26, 0.02]} m={m} />
-        <Almofada x={p0 + 0.03} y={0.23} w={pw - 0.06} h={PUX - 0.32} e={0.02} m={m} />
-        <B p={[p0, PUX - 0.06, -0.02]} s={[pw, 0.13, 0.04]} m={m} />
-        <Vidro x={p0} y={PUX + 0.07} w={pw} h={ALT - AR - (PUX + 0.07)} e={0.04} m={m} v={v} />
-      </group>
-      {/* a porta, na dobradiça junto à ombreira de x maior */}
-      <group ref={pivo} position={[X1 - AR - 0.002, 0.006, ZF]}>
-        <Folha m={m} v={v} />
-      </group>
+      {/* a moldura funde-se; a folha funde-se à parte, dentro da dobradiça que roda */}
+      <Estatico>
+        {/* volume invisível no vão da porta, para a mira apanhar a porta mesmo aberta */}
+        <mesh visible={false} position={[(XM + X1) / 2, ALT / 2, 0.7]}>
+          <boxGeometry args={[X1 - XM, ALT, 0.24]} />
+        </mesh>
+        {/* caixilho: ombreiras, padieira e o montante entre o painel e a porta, com batente do lado da porta */}
+        <B p={[X0, 0, Z0]} s={[AR, ALT, d]} m={m} />
+        <B p={[X1 - AR, 0, Z0]} s={[AR, ALT, d]} m={m} />
+        <B p={[X0, ALT - AR, Z0]} s={[X1 - X0, AR, d]} m={m} />
+        <B p={[XM - MM, 0, Z0]} s={[2 * MM, ALT - AR, d]} m={m} />
+        <B p={[XM + MM, ALT - AR - 0.015, Z0]} s={[X1 - AR - XM - MM, 0.015, ZF - E / 2 - Z0]} m={m} />
+        <B p={[XM + MM, 0, Z0]} s={[0.012, ALT - AR, ZF - E / 2 - Z0]} m={m} />
+        {/* soleira de pedra */}
+        <B p={[X0, -0.02, 0.58]} s={[X1 - X0, 0.025, 0.24]} m={mat('#bcb8af', 0.85)} />
+        {/* painel fixo */}
+        <group position={[0, 0, (Z0 + Z1) / 2]}>
+          <B p={[p0, 0, -0.02]} s={[pw, 0.2, 0.04]} m={m} />
+          <B p={[p0, 0.2, -0.01]} s={[pw, PUX - 0.26, 0.02]} m={m} />
+          <Almofada x={p0 + 0.03} y={0.23} w={pw - 0.06} h={PUX - 0.32} e={0.02} m={m} />
+          <B p={[p0, PUX - 0.06, -0.02]} s={[pw, 0.13, 0.04]} m={m} />
+          <Vidro x={p0} y={PUX + 0.07} w={pw} h={ALT - AR - (PUX + 0.07)} e={0.04} m={m} v={v} />
+        </group>
+        {/* a porta, na dobradiça junto à ombreira de x maior */}
+        <group ref={pivo} position={[X1 - AR - 0.002, 0.006, ZF]} userData={MOVEL}>
+          <Estatico>
+            <Folha m={m} v={v} />
+          </Estatico>
+        </group>
+      </Estatico>
     </group>
   )
 }
