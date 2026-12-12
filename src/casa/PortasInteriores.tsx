@@ -38,8 +38,8 @@ const PORTAS: Config[] = [
   { o: 'h', em: 4.9, de: 4.0, para: 'z-', dob: 'a', nome: 'sala' },
   { o: 'v', em: 5.3, de: 3.85, para: 'x+', dob: 'a', vidro: true, nome: 'separação' },
   { o: 'h', em: 3.7, de: 6.38, para: 'z-', dob: 'b', nome: 'casa de banho' },
-  { o: 'v', em: 7.15, de: 4.54, para: 'x+', dob: 'b', nome: 'quarto do Soneca' },
-  { o: 'h', em: 5.4, de: 6.46, para: 'z+', dob: 'a', nome: 'quarto da mãe' },
+  { o: 'v', em: 7.15, de: 4.04, para: 'x+', dob: 'b', nome: 'quarto do Soneca' },
+  { o: 'h', em: 4.9, de: 6.46, para: 'z+', dob: 'a', nome: 'quarto da mãe' },
 ]
 
 const abertura = (c: Config): Abertura => {

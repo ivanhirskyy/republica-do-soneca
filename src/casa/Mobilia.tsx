@@ -920,8 +920,8 @@ function Nicho() {
   const X = 10.09
   const E = 10.39 - X
   // o nicho fica a meio da parede do lado da garagem (foto quarto_ultrawide); o recheio foi feito para z 1,55–2,85
-  const DZ = 0.88
-  const FUNDO = 5.34 // face da parede do quarto da mãe
+  const DZ = 0.63
+  const FUNDO = 4.84 // face da parede do quarto da mãe
   const [z0, z1, y1] = [1.55 + DZ, 2.85 + DZ, 2.05]
   const livros = ['#1f2a44', '#2f6f9e', '#3b8fc7', '#4aa0d8', '#d9532b', '#c23b22', '#e0662f']
   const preto = mat('#151517', 0.5)
@@ -1165,9 +1165,9 @@ function QuartoSoneca() {
       {/* cadeira gaming vermelha e preta virada para a secretária */}
       <CadeiraGaming position={[8.2, 0, 3.42]} rotation-y={Math.PI / 2 - 0.2} />
       {/* mochila no chão, encostada à parede do quarto da mãe */}
-      <B p={[8.85, 0, 5.05]} s={[0.32, 0.38, 0.2]} m={preto} r={0.2} />
+      <B p={[8.85, 0, 4.55]} s={[0.32, 0.38, 0.2]} m={preto} r={0.2} />
       {/* roupeiro cinzento de duas portas a seguir ao nicho, até ao canto; escadote branco encostado e roupa pendurada */}
-      <group position-z={0.5}>
+      <group>
         <B p={[9.53, 0, 3.54]} s={[0.56, 1.95, 1.3]} m={cinza} />
         <B p={[9.52, 1.9, 3.53]} s={[0.58, 0.06, 1.32]} m={preto} />
         <B p={[9.524, 0.04, 4.188]} s={[0.008, 1.84, 0.006]} m={mat('#2a2c30', 0.5)} />
@@ -1350,10 +1350,8 @@ function Corredor() {
     [5.16, 0.81, 5.24, 4.84],
     [5.36, 3.76, 7.09, 3.84],
     [5.36, 3.76, 5.44, 4.84],
-    [7.01, 3.76, 7.09, 5.34],
-    [5.36, 4.76, 6.46, 4.84],
-    [6.46, 4.76, 6.54, 5.34],
-    [6.46, 5.26, 7.09, 5.34],
+    [7.01, 3.76, 7.09, 4.84],
+    [5.36, 4.76, 7.09, 4.84],
   ]
   return (
     <group>
@@ -1401,8 +1399,8 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [7.21, 1.49, 9.31, 2.91], // cama
   [7.21, 0.81, 7.69, 1.27], // cómoda com o candeeiro
   [9.3, 0.81, 10.06, 1.25], // vitrine
-  [10.09, 0.81, 10.4, 5.34], // parede do nicho
-  [9.3, 4.04, 10.09, 5.34], // roupeiro cinzento e escadote
+  [10.09, 0.81, 10.4, 4.84], // parede do nicho
+  [9.3, 3.54, 10.09, 4.84], // roupeiro cinzento e escadote
   [7.21, 3.0, 7.81, 3.88], // secretária
   [1.97, 6.4, 2.9, 8.54], // sofá
   [3.66, 6.7, 4.34, 7.9], // mesinha
