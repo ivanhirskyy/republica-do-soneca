@@ -48,6 +48,11 @@ const abertura = (c: Config): Abertura => {
   return a
 }
 
+/** largura da guarnição para fora do vão (os rodapés acabam encostados a ela) */
+export const GUARNICAO = 0.06
+/** a abertura tem uma destas portas (com guarnições)? */
+export const temGuarnicao = (a: Abertura) => PORTAS.some((c) => c.o === a.o && Math.abs(c.em - a.em) < 1e-3 && Math.abs(c.de - a.de) < 1e-3)
+
 /** caixas de colisão (uma por porta, no vão); saem do alcance (y0 lá em cima) quando a porta abre */
 export const COLISOES_PORTAS_INTERIORES: number[][] = PORTAS.map((c) => {
   const { larg } = abertura(c)
@@ -128,7 +133,7 @@ function PortaInterior({ c, i }: { c: Config; i: number }) {
   const H = ALT - A - 0.012
   const zf = s * (T / 2 - E / 2 - 0.006)
   const pos: [number, number, number] = c.o === 'h' ? [c.de, 0, c.em] : [c.em, 0, c.de]
-  const G = 0.07
+  const G = GUARNICAO + 0.01
   return (
     <group ref={tudo} position={pos} rotation-y={c.o === 'h' ? 0 : -Math.PI / 2}>
       {/* volume invisível no vão, para a mira apanhar a porta mesmo aberta */}

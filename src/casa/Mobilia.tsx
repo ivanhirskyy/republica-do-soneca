@@ -7,6 +7,7 @@ import { B, mat, rnd, textura, type V3 } from './pecas'
 import { MesinhaSala, MovelTV, PlantasCanto } from './Sala'
 import { CamaSoneca } from './Cama'
 import { CadeiraGaming } from './Cadeira'
+import { GUARNICAO, temGuarnicao } from './PortasInteriores'
 
 function useTexturas() {
   return useMemo(() => {
@@ -292,8 +293,26 @@ function Rodapes() {
       const esp = azulejo ? 0.008 : 0.015
       const alt = azulejo ? PE_DIREITO : 0.08
       for (const t of trocos(d)) {
-        const c = (t.a + t.b) / 2
-        const comp = t.b - t.a + (azulejo ? 0 : 0.12)
+        // nos cantos o rodapé estica meia parede para fechar a esquina; junto a uma porta acaba no vão, ou encostado à
+        // guarnição se a porta a tiver (antes esticava para dentro do vão e via-se a ponta a sair da guarnição)
+        let [a, b] = [t.a, t.b]
+        const ponta = azulejo ? 0 : 0.06
+        let [ea, eb] = [ponta, ponta]
+        for (const ab of ABERTURAS) {
+          if (ab.tipo === 'janela' || ab.o !== t.o || Math.abs(ab.em - t.em) > 0.01) continue
+          const [d0, d1] = [ab.de, ab.de + ab.larg]
+          const g = temGuarnicao(ab) ? GUARNICAO : 0
+          if (a < d0 && b > d0 - 0.12 && b < d1) {
+            b = d0 - g
+            eb = 0
+          }
+          if (b > d1 && a < d1 + 0.12 && a > d0) {
+            a = d1 + g
+            ea = 0
+          }
+        }
+        const c = (a + b) / 2 + (eb - ea) / 2
+        const comp = b - a + ea + eb
         const off = t.em + t.dentro * (t.meia + esp / 2)
         l.push(
           t.o === 'h'
