@@ -171,6 +171,7 @@ function matricula() {
   c.strokeRect(2, 2, 516, 108)
   const t = new THREE.CanvasTexture(el)
   t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
   return t
 }
 
@@ -322,12 +323,12 @@ function SmartFortwo() {
       {/* frente: grelha em favo entre os faróis, grelha de baixo, matrícula */}
       <B p={[-0.012, 0.5, -0.42]} s={[0.04, 0.15, 0.84]} m={mat('#0b0b0c', 0.5)} />
       <B p={[0.0, 0.335, -0.5]} s={[0.03, 0.1, 1.0]} m={plastico} />
-      <mesh position={[-0.004, 0.395, 0]} rotation-y={-Math.PI / 2} material={g.placa}>
+      <mesh position={[-0.014, 0.395, 0]} rotation-y={-Math.PI / 2} material={g.placa}>
         <planeGeometry args={[0.52, 0.11]} />
       </mesh>
       {/* trás: tampa preta com o vidro, matrícula, para-choques de baixo preto */}
       <B p={[2.668, 0.55, -0.62]} s={[0.034, 0.3, 1.24]} m={preto} />
-      <mesh position={[2.702, 0.66, 0]} rotation-y={Math.PI / 2} material={g.placa}>
+      <mesh position={[2.714, 0.66, 0]} rotation-y={Math.PI / 2} material={g.placa}>
         <planeGeometry args={[0.52, 0.11]} />
       </mesh>
       <B p={[2.64, 0.22, -0.7]} s={[0.05, 0.1, 1.4]} m={plastico} />
