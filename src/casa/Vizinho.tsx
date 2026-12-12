@@ -16,7 +16,7 @@ const SEM_TETO = new URLSearchParams(location.search).has('semteto')
 const BEIRAL = 5.6
 const BEIRAL_LADO = 5.15
 /** face da frente do corpo do lado (com a porta do vizinho) */
-const ZL = 6.51
+const ZL = ESC.fundo
 
 /** caixa com o reboco da fachada em todas as faces, com a repetição certa */
 function Bloco({ p, s, tx }: { p: V3; s: V3; tx: Tx }) {
@@ -329,12 +329,9 @@ export const Vizinho = memo(function Vizinho({ tx }: { tx: Tx }) {
   const pedra = mat('#d8d1c1', 0.8)
   const espelho = mat('#c9c2b2', 0.85)
   const cinza = mat('#80878f', 0.95)
-  // degraus: o lanço 1 (maciço) sobe da frente para trás; o lanço 2 (laje com o vão por baixo) volta para a frente
-  const degraus1 = Array.from({ length: 7 }, (_, i) => ESC.pe - PISADA * (i + 1))
-  const degraus2 = Array.from({ length: 7 }, (_, j) => ESC.patamar[1] + PISADA * j)
-  const [l1a, l1b] = ESC.l1
-  const [l2a, l2b] = ESC.l2
-  const inclinacao = Math.atan2(7 * ESPELHO, 7 * PISADA)
+  // degraus maciços de pedra clara, a subir da rua para trás
+  const degraus = Array.from({ length: 15 }, (_, i) => ESC.pe - PISADA * (i + 1))
+  const [xa, xb] = ESC.x
   const alto = !SEM_TETO
   return (
     <group>
@@ -355,44 +352,26 @@ export const Vizinho = memo(function Vizinho({ tx }: { tx: Tx }) {
       {/* pilar branco no canto da marquise, debaixo da varanda */}
       <B p={[-0.12, 1.2, 9.75]} s={[0.25, 1.4, 0.285]} m={mat('#e6e6e2', 0.85)} />
 
-      {/* lanço 1: degraus maciços de pedra clara */}
-      {degraus1.map((z, i) => (
+      {/* o lanço, virado para a rua: degraus maciços de pedra clara até ao patamar de cima */}
+      {degraus.map((z, i) => (
         <group key={z}>
-          <B p={[l1a, 0, z]} s={[l1b - l1a, ESPELHO * (i + 1), PISADA]} m={pedra} />
-          <B p={[l1a, ESPELHO * i, z + PISADA - 0.004]} s={[l1b - l1a, ESPELHO, 0.01]} m={espelho} />
+          <B p={[xa, 0, z]} s={[xb - xa, ESPELHO * (i + 1), PISADA]} m={pedra} />
+          <B p={[xa, ESPELHO * i, z + PISADA - 0.004]} s={[xb - xa, ESPELHO, 0.01]} m={espelho} />
         </group>
       ))}
-      {/* patamar de trás, contra o corpo do lado */}
-      <B p={[l1a, 0, ESC.patamar[0]]} s={[l2b - l1a, 8 * ESPELHO, ESC.patamar[1] - ESC.patamar[0]]} m={pedra} />
-      {/* lanço 2: degraus sobre uma laje inclinada, com o vão por baixo (vê-se da marquise) */}
-      {degraus2.map((z, j) => (
-        <group key={z}>
-          <B p={[l2a, 8 * ESPELHO + ESPELHO * j, z]} s={[l2b - l2a, ESPELHO, PISADA]} m={pedra} />
-          <B p={[l2a, 8 * ESPELHO + ESPELHO * j, z - 0.004]} s={[l2b - l2a, ESPELHO, 0.01]} m={espelho} />
-        </group>
-      ))}
-      <mesh
-        position={[(l2a + l2b) / 2, 8 * ESPELHO + 3.5 * ESPELHO - 0.12, ESC.patamar[1] + 3.5 * PISADA]}
-        rotation-x={-inclinacao}
-        material={cinza}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[l2b - l2a, 0.16, Math.hypot(7 * PISADA, 7 * ESPELHO) + 0.1]} />
-      </mesh>
-      {/* topo do lanço 2, ao nível da varanda */}
-      <B p={[l2a, 2.6, ESC.pe]} s={[l2b - l2a, ANDAR - 2.6, 9.85 - ESC.pe]} m={pedra} />
-      <B p={[l2a, 2.45, ESC.pe]} s={[l2b - l2a, 0.15, 9.85 - ESC.pe]} m={cinza} />
-      {/* grades das escadas: do lado do quintal (lanço 1 e patamar) e entre os dois lanços (lanço 2) */}
-      <Grade a={[l1a - 0.03, 0.17, ESC.pe]} b={[l1a - 0.03, 8 * ESPELHO, ESC.patamar[1]]} h={0.95} motivo="cima" />
-      <Grade a={[l1a - 0.03, 8 * ESPELHO, ESC.patamar[1]]} b={[l1a - 0.03, 8 * ESPELHO, ESC.patamar[0]]} h={0.95} motivo="cima" />
-      <Grade a={[l2a + 0.02, 8 * ESPELHO + 2 * ESPELHO, ESC.patamar[1] + 1.5 * PISADA]} b={[l2a + 0.02, ANDAR, ESC.pe]} h={0.95} motivo="cima" />
-      <Grade a={[l2a + 0.02, ANDAR, ESC.pe]} b={[l2a + 0.02, ANDAR, 9.86]} h={0.95} motivo="cima" />
-      {/* vasos nas escadas e no patamar */}
-      <Begonia p={[l1a + 0.15, ESPELHO * 2, ESC.pe - PISADA * 1.5]} tipo="barro" />
-      <Miuda p={[l1a + 0.15, ESPELHO * 4, ESC.pe - PISADA * 3.5]} />
-      <Jiboia p={[l1a + 0.2, 8 * ESPELHO, ESC.patamar[0] + 0.2]} cair={0.35} />
-      <Lirio p={[l1a + 0.55, 8 * ESPELHO, ESC.patamar[0] + 0.2]} tipo="barro" />
+      <B p={[xa, 0, ZL]} s={[xb - xa, ANDAR, ESC.topo - ZL]} m={pedra} />
+      {/* parede de lado do lanço, rebocada, do lado do quintal */}
+      <Bloco p={[xa - 0.12, -0.01, ZL]} s={[0.12, 0.2, ESC.pe - ZL]} tx={tx} />
+      {/* grades: do lado do quintal (com a entrada aberta em baixo) e do lado da marquise */}
+      <Grade a={[xa - 0.06, ESPELHO * 3, ESC.pe - PISADA * 2.5]} b={[xa - 0.06, ANDAR, ESC.topo]} h={0.95} motivo="cima" />
+      <Grade a={[xa - 0.06, ANDAR, ESC.topo]} b={[xa - 0.06, ANDAR, ZL]} h={0.95} motivo="cima" />
+      <Grade a={[xb - 0.06, ESPELHO, ESC.pe - 0.05]} b={[xb - 0.06, ANDAR - ESPELHO, ESC.topo + 0.1]} h={0.9} motivo="cima" />
+      {/* vasos nos degraus, encostados ao lado do quintal */}
+      <Begonia p={[xa + 0.15, ESPELHO * 2, ESC.pe - PISADA * 1.5]} tipo="barro" />
+      <Miuda p={[xa + 0.15, ESPELHO * 4, ESC.pe - PISADA * 3.5]} />
+      <Lirio p={[xa + 0.16, ESPELHO * 7, ESC.pe - PISADA * 6.5]} tipo="barro" />
+      <Jiboia p={[xa + 0.18, ESPELHO * 11, ESC.pe - PISADA * 10.5]} cair={0.35} />
+      <Espada p={[xa + 0.15, ANDAR, ZL + 0.15]} />
 
       {alto && (
         <group>
@@ -400,9 +379,9 @@ export const Vizinho = memo(function Vizinho({ tx }: { tx: Tx }) {
           <Bloco p={[1.79, 2.62, 0.59]} s={[8.82, BEIRAL - 2.62, 9.43]} tx={tx} />
           <Bloco p={[-2.41, 2.62, 0.59]} s={[4.2, BEIRAL_LADO - 2.62, ZL - 0.59]} tx={tx} />
           <Telhado x0={1.24} x1={11.16} z0={0.04} z1={10.57} h={BEIRAL} t={0.32} />
-          <Telhado x0={-2.96} x1={1.79} z0={0.04} z1={7.06} h={BEIRAL_LADO} t={0.36} semTesta="x1" />
+          <Telhado x0={-2.96} x1={1.79} z0={0.04} z1={ZL + 0.55} h={BEIRAL_LADO} t={0.36} semTesta="x1" />
           {/* antena no cume do corpo do lado */}
-          <group position={[-0.6, 6.0, 3.6]}>
+          <group position={[-0.585, 5.98, 2.8]}>
             <B p={[-0.02, 0, -0.02]} s={[0.04, 1.3, 0.04]} m={mat('#9aa0a6', 0.4, { metalness: 0.7 })} />
             <B p={[-0.01, 1.15, -0.6]} s={[0.02, 0.02, 1.2]} m={mat('#9aa0a6', 0.4, { metalness: 0.7 })} />
             {Array.from({ length: 9 }, (_, i) => (
@@ -432,13 +411,12 @@ export const Vizinho = memo(function Vizinho({ tx }: { tx: Tx }) {
 
           {/* varanda por cima da marquise: chão de mosaico, floreira à frente com a grade e a porta do vizinho */}
           <B p={[-0.11, ANDAR, ZL]} s={[1.9, 0.006, 9.85 - ZL]} m={mat('#b9a58c', 0.6)} />
-          <Bloco p={[l2a, 2.45, 9.85]} s={[1.79 - l2a, 0.85, 0.17]} tx={tx} />
-          <Bloco p={[0.5, ANDAR, 9.55]} s={[1.29, 0.45, 0.06]} tx={tx} />
-          <Bloco p={[0.5, ANDAR, 9.61]} s={[0.06, 0.45, 0.24]} tx={tx} />
-          <B p={[0.56, ANDAR + 0.38, 9.61]} s={[1.23, 0.02, 0.24]} m={mat('#3b2a1e', 1)} />
-          <Grade a={[l2a, 3.3, 9.94]} b={[1.79, 3.3, 9.94]} h={0.7} motivo="cima" />
-          <Grade a={[-0.08, ANDAR, ZL]} b={[-0.08, ANDAR, ESC.pe]} h={0.95} motivo="cima" />
-          {[0.72, 1.0, 1.28, 1.58].map((x, i) => (i % 2 ? <Espada key={x} p={[x, ANDAR + 0.26, 9.72]} /> : <Lirio key={x} p={[x, ANDAR + 0.26, 9.72]} tipo="barro" />))}
+          <Bloco p={[-0.11, 2.45, 9.85]} s={[1.9, 0.85, 0.17]} tx={tx} />
+          <Bloco p={[-0.05, ANDAR, 9.55]} s={[1.84, 0.45, 0.06]} tx={tx} />
+          <B p={[-0.05, ANDAR + 0.38, 9.61]} s={[1.84, 0.02, 0.24]} m={mat('#3b2a1e', 1)} />
+          <Grade a={[-0.11, 3.3, 9.94]} b={[1.79, 3.3, 9.94]} h={0.7} motivo="cima" />
+          <Grade a={[-0.08, ANDAR, ESC.topo]} b={[-0.08, ANDAR, 9.6]} h={0.95} motivo="cima" />
+          {[0.12, 0.45, 0.78, 1.1, 1.42, 1.66].map((x, i) => (i % 2 ? <Espada key={x} p={[x, ANDAR + 0.26, 9.72]} /> : <Lirio key={x} p={[x, ANDAR + 0.26, 9.72]} tipo="barro" />))}
           <Filodendro p={[1.5, ANDAR, ZL + 0.25]} />
           <PortaVizinho x0={0.55} />
         </group>
@@ -468,12 +446,10 @@ export const Vizinho = memo(function Vizinho({ tx }: { tx: Tx }) {
 export const COLISOES_VIZINHO: (readonly number[])[] = [
   [-2.7, 9.77, -0.11, 10.03, -1, 2.1], // muro da rua e pilar
   [-2.41, 0.59, -0.11, ZL, -1, ANDAR], // rés-do-chão fechado do corpo do lado
-  [ESC.l1[0] - 0.06, ESC.patamar[0], ESC.l1[0], ESC.pe, -1, 4.6], // grade do lado do quintal
-  [ESC.l2[0] - 0.02, ESC.patamar[1] + 0.35, ESC.l2[0] + 0.04, ESC.frente, -1, 4.6], // grade entre os lanços
-  [ESC.l2[0], ESC.patamar[1], ESC.l2[1], 8.75, -1, 1.4], // vão baixo debaixo do lanço 2
-  [-0.13, 4.79, 0.11, ESC.pe, 1.0, 4.6], // parede de trás da marquise e grade da varanda
-  [-1.2, 9.85, 0.5, 10.05, 2.0, 4.6], // frente da varanda
-  [0.5, 9.55, 1.79, 10.05, 2.0, 4.6], // floreira
+  [ESC.x[0] - 0.12, ZL, ESC.x[0], ESC.pe - PISADA * 2.5, -1, 4.6], // grade do lado do quintal (aberta no pé)
+  [-0.13, ESC.topo, 0.11, ESC.frente, 0.6, 4.6], // grade do lado da marquise e da varanda
+  [-0.13, 4.79, 0.11, ESC.topo, 1.0, 2.6], // parede de trás da marquise
+  [-0.11, 9.55, 1.79, 10.05, 2.0, 4.6], // floreira e frente da varanda
   [1.79, 0.59, 2.01, 10.02, 2.5, BEIRAL], // parede do corpo principal na varanda
-  [-2.41, 6.3, 1.79, ZL, 2.5, BEIRAL_LADO], // frente do corpo do lado (porta do vizinho)
+  [-2.41, ZL - 0.21, 1.79, ZL, 2.5, BEIRAL_LADO], // frente do corpo do lado (porta do vizinho)
 ]
