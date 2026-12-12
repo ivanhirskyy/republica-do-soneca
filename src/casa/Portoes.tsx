@@ -210,13 +210,12 @@ function Soleira() {
     g.rotateY(-Math.PI / 2)
     return g
   }, [])
-  const inclin = Math.atan2(-PASSEIO, RAMPA.comp)
+  const cimento = mat('#a6a7a2', 0.95)
   return (
     <group>
-      <mesh geometry={geo} position={[RAMPA.x1, 0, FACE]} material={mat('#a6a7a2', 0.95)} receiveShadow castShadow />
-      <mesh position={[14.9, PASSEIO * 0.45 + 0.004, FACE + RAMPA.comp * 0.45]} rotation-x={-Math.PI / 2 + inclin} material={mat('#3a3a38', 0.7, { metalness: 0.4 })}>
-        <planeGeometry args={[0.45, 0.2]} />
-      </mesh>
+      <mesh geometry={geo} position={[RAMPA.x1, 0, FACE]} material={cimento} receiveShadow castShadow />
+      {/* faixa de cimento debaixo do portão, até à rampa */}
+      <B p={[RAMPA.x0, PASSEIO, 9.925]} s={[RAMPA.x1 - RAMPA.x0, -PASSEIO, FACE - 9.925 + 0.002]} m={cimento} />
     </group>
   )
 }

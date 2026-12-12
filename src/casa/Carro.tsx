@@ -506,7 +506,7 @@ function SmartFortwo() {
       ))}
       {RODAS.map(([x]) => (
         <mesh key={`d${x}`} position={[x, 0.3, 0]} material={mat('#111213', 0.9, dupla)}>
-          <circleGeometry args={[0.36, 28]} />
+          <circleGeometry args={[0.36, 28, -0.22, Math.PI + 0.44]} />
         </mesh>
       ))}
       {g.lados.map((l) => (
