@@ -47,7 +47,7 @@ export const DIVISOES: Divisao[] = [
 ]
 
 export const ABERTURAS: Abertura[] = [
-  { tipo: 'porta', o: 'h', em: 0.7, de: 2.25, larg: 0.8 }, // cozinha ↔ pátio
+  { tipo: 'porta', o: 'h', em: 0.7, de: 2.0, larg: 1.25 }, // cozinha ↔ pátio (caixilho com painel fixo + porta, PortaCozinha)
   { tipo: 'porta', o: 'v', em: 3.9, de: 0.9, larg: 0.8 }, // cozinha ↔ corredor
   { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
   { tipo: 'porta', o: 'h', em: 3.7, de: 6.4, larg: 0.7 }, // wc
