@@ -600,16 +600,17 @@ function Cozinha() {
   const preto = mat('#151517', 0.5)
   // parede da sala, de nascente (canto do frigorífico) para poente (parede do azulejo); puxador do lado 'e' ou 'o'
   // em baixo: canto cego, uma porta, máquina de lavar, e duas portas grandes debaixo do lava-loiça
-  // (a cozinha ficou 20 cm mais estreita para o corredor: as duas portas do lava-loiça passaram de 81 para 71 cm)
+  // (a cozinha ficou 30 cm mais estreita para o corredor: as duas portas do lava-loiça passaram de 81 para 71 cm e a
+  // porta ao lado da máquina de 50 para 40 cm)
   const portasBaixo: [number, number, 'e' | 'o'][] = [
-    [2.14, 2.64, 'o'],
+    [2.14, 2.54, 'o'],
     [0.825, 1.54, 'o'],
     [0.11, 0.825, 'e'],
   ]
   // em cima: duas portas, duas de vidro fosco, duas portas (o armário pequeno do canto fica na parede do corredor)
-  // seis portas iguais da parede do azulejo (x -0.29 no grupo) até ao armário pequeno perpendicular (x 2.84);
+  // seis portas iguais da parede do azulejo (x -0.29 no grupo) até ao armário pequeno perpendicular (x 2.74);
   // aos pares com os puxadores juntos, as duas do meio de vidro fosco
-  const PORTA_CIMA = (2.84 + 0.29) / 6
+  const PORTA_CIMA = (2.74 + 0.29) / 6
   const portasCima = Array.from({ length: 6 }, (_, i) => {
     const a = -0.29 + i * PORTA_CIMA
     return [a, a + PORTA_CIMA, i % 2 ? 'o' : 'e', i === 2 || i === 3] as [number, number, 'e' | 'o', boolean]
@@ -631,7 +632,7 @@ function Cozinha() {
       <TapeteTrapos />
       {/* bancada ao longo da parede da sala (a seguir ao gaveteiro) */}
       <group position-x={0.4}>
-      <B p={[2.14, 0.1, 4.25]} s={[1.1, 0.76, 0.59]} m={mel} />
+      <B p={[2.14, 0.1, 4.25]} s={[1.0, 0.76, 0.59]} m={mel} />
       <B p={[0.11, 0.1, 4.25]} s={[1.43, 0.76, 0.59]} m={mel} />
       {portasBaixo.map(([a, b, l]) => (
         <group key={a}>
@@ -639,7 +640,7 @@ function Cozinha() {
           <B p={[l === 'o' ? a + 0.05 : b - 0.068, 0.42, 4.225]} s={[0.018, 0.38, 0.02]} m={inox} />
         </group>
       ))}
-      <B p={[0.11, 0, 4.3]} s={[3.13, 0.1, 0.54]} m={rodaPe} />
+      <B p={[0.11, 0, 4.3]} s={[3.03, 0.1, 0.54]} m={rodaPe} />
       {/* máquina de lavar roupa */}
       <B p={[1.54, 0.02, 4.26]} s={[0.6, 0.84, 0.58]} m={branco} />
       <mesh position={[1.84, 0.38, 4.255]} material={branco}>
@@ -649,7 +650,7 @@ function Cozinha() {
         <cylinderGeometry args={[0.17, 0.17, 0.01, 32]} />
       </mesh>
       <B p={[1.56, 0.74, 4.255]} s={[0.56, 0.08, 0.01]} m={mat('#e2e2de', 0.4)} />
-      <B p={[0.08, 0.86, 4.2]} s={[3.16, 0.04, 0.64]} m={granito} />
+      <B p={[0.08, 0.86, 4.2]} s={[3.06, 0.04, 0.64]} m={granito} />
       {/* lava-loiça, torneira e escorredor com pratos */}
       <B p={[0.5, 0.86, 4.32]} s={[0.75, 0.045, 0.44]} m={inox} />
       <B p={[0.56, 0.75, 4.37]} s={[0.63, 0.12, 0.34]} m={mat('#8e9295', 0.35, { metalness: 0.8 })} />
@@ -664,11 +665,11 @@ function Cozinha() {
         </mesh>
       ))}
       {/* máquina de café */}
-      <B p={[2.75, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
+      <B p={[2.65, 0.9, 4.55]} s={[0.2, 0.32, 0.26]} m={mat('#16171a', 0.4)} />
       {/* armários de cima (parede da sala): duas portas, duas de vidro fosco ao meio, duas portas */}
       {/* armários de cima fundos (55 cm), quase até à frente do balcão */}
       {/* vão de ponta a ponta, até à parede do azulejo por cima do gaveteiro; o canto cego fica atrás do armário pequeno */}
-      <B p={[-0.29, 1.45, 4.29]} s={[3.53, 0.72, 0.55]} m={mel} />
+      <B p={[-0.29, 1.45, 4.29]} s={[3.43, 0.72, 0.55]} m={mel} />
       {portasCima.map(([a, b, l, vidro]) => (
         <group key={a}>
           {vidro && <B p={[a + 0.06, 1.51, 4.285]} s={[b - a - 0.12, 0.6, 0.008]} m={fosco} />}
@@ -677,7 +678,7 @@ function Cozinha() {
         </group>
       ))}
       </group>
-      <group position-x={0.2}>
+      <group position-x={0.1}>
       {/* parede do corredor, do pátio para a sala: porta, armário estreito de vidro na diagonal, frigorífico cinzento
           embutido (nicho e armário por cima), armário alto, e o balcão que continua 30 cm (com prateleiras abertas
           por baixo) antes de fazer a curva para a bancada da parede da sala */}
@@ -1363,9 +1364,9 @@ function Corredor() {
   }, [])
   // frisos da moldura: [x0, z0, x1, z1] por dentro das paredes (rectângulo do corredor e o L do hall)
   const frisos: [number, number, number, number][] = [
-    [3.76, 0.81, 5.24, 0.89],
-    [3.76, 4.76, 5.24, 4.84],
-    [3.76, 0.81, 3.84, 4.84],
+    [3.66, 0.81, 5.24, 0.89],
+    [3.66, 4.76, 5.24, 4.84],
+    [3.66, 0.81, 3.74, 4.84],
     [5.16, 0.81, 5.24, 4.84],
     [5.36, 3.76, 7.09, 3.84],
     [5.36, 3.76, 5.44, 4.84],
@@ -1378,8 +1379,8 @@ function Corredor() {
         <B key={i} p={[x0, PE_DIREITO - 0.08, z0]} s={[x1 - x0, 0.08, z1 - z0]} m={moldura} />
       ))}
       {[
-        [4.5, 1.9],
-        [4.5, 3.7],
+        [4.45, 1.9],
+        [4.45, 3.7],
         [6.2, 4.3],
       ].map(([x, z]) => (
         <group key={`${x}${z}`} position={[x, PE_DIREITO, z]}>
@@ -1392,7 +1393,7 @@ function Corredor() {
         </group>
       ))}
       {/* passadeira ao comprido do corredor, da porta da sala até perto da janela */}
-      <mesh rotation-x={-Math.PI / 2} position={[4.5, 0.006, 2.85]} material={passadeira} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} position={[4.45, 0.006, 2.85]} material={passadeira} receiveShadow>
         <planeGeometry args={[0.7, 3.4]} />
       </mesh>
     </group>
@@ -1427,10 +1428,10 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [5.85, 4.96, 6.36, 5.45], // suporte alto das plantas
   [5.99, 5.82, 6.31, 6.14], // suporte do bambu
   [1.97, 4.97, 2.97, 5.97], // cadeirão
-  [0.11, 4.2, 3.64, 4.84], // bancada da cozinha (com o gaveteiro)
-  [3.2, 2.34, 3.64, 2.74], // armário de vidro na diagonal
-  [3.04, 2.74, 3.64, 3.94], // frigorífico e armário alto
-  [3.04, 3.94, 3.64, 4.25], // balcão de 30 cm
+  [0.11, 4.2, 3.54, 4.84], // bancada da cozinha (com o gaveteiro)
+  [3.1, 2.34, 3.54, 2.74], // armário de vidro na diagonal
+  [2.94, 2.74, 3.54, 3.94], // frigorífico e armário alto
+  [2.94, 3.94, 3.54, 4.25], // balcão de 30 cm
   [0.08, 0.81, 1.97, 1.42], // placa, coluna do forno e armário de vidro
   [0.11, 2.0, 1.3, 3.6], // mesa da cozinha e bancos
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem

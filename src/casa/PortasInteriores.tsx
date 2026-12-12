@@ -34,7 +34,7 @@ interface Config {
 }
 
 const PORTAS: Config[] = [
-  { o: 'v', em: 3.7, de: 0.9, para: 'x-', dob: 'b', nome: 'cozinha' },
+  { o: 'v', em: 3.6, de: 1.15, para: 'x-', dob: 'b', nome: 'cozinha' },
   { o: 'h', em: 4.9, de: 4.0, para: 'z-', dob: 'a', nome: 'sala' },
   { o: 'v', em: 5.3, de: 3.85, para: 'x+', dob: 'a', vidro: true, nome: 'separação' },
   { o: 'h', em: 3.7, de: 6.38, para: 'z-', dob: 'b', nome: 'casa de banho' },

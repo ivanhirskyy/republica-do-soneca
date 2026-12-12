@@ -35,8 +35,8 @@ export const PE_DIREITO = 2.6
 
 export const DIVISOES: Divisao[] = [
   { id: 'patio', nome: 'Pátio', rects: [[0, -0.9, 11.9, 1.6], [10.5, 0.7, 1.4, 9.2], [11.9, 9.5, 0.45, 0.4]], piso: 'lajeado', exterior: true },
-  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 0.7, 3.7, 4.2]], piso: 'terracota' },
-  { id: 'corredor', nome: 'Corredor', rects: [[3.7, 0.7, 1.6, 4.2]], piso: 'madeira' },
+  { id: 'cozinha', nome: 'Cozinha', rects: [[0, 0.7, 3.6, 4.2]], piso: 'terracota' },
+  { id: 'corredor', nome: 'Corredor', rects: [[3.6, 0.7, 1.7, 4.2]], piso: 'madeira' },
   // hall dos quartos: atrás da porta de separação, com as portas dos dois quartos em esquina no canto do fundo
   { id: 'hall', nome: 'Hall dos quartos', rects: [[5.3, 3.7, 1.85, 1.2]], piso: 'madeira' },
   { id: 'wc', nome: 'Casa de banho', rects: [[5.3, 0.7, 1.85, 3.0]], piso: 'azulejo' },
@@ -50,7 +50,7 @@ export const DIVISOES: Divisao[] = [
 
 export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'h', em: 0.7, de: 2.0, larg: 1.25 }, // cozinha ↔ pátio (caixilho com painel fixo + porta, PortaCozinha)
-  { tipo: 'porta', o: 'v', em: 3.7, de: 0.9, larg: 0.8 }, // cozinha ↔ corredor
+  { tipo: 'porta', o: 'v', em: 3.6, de: 1.15, larg: 0.8 }, // cozinha ↔ corredor (com ~30 cm de parede até ao canto do pátio)
   { tipo: 'porta', o: 'h', em: 4.9, de: 4.0, larg: 0.9 }, // corredor ↔ sala
   { tipo: 'porta', o: 'h', em: 3.7, de: 6.38, larg: 0.7 }, // wc
   { tipo: 'porta', o: 'v', em: 7.15, de: 4.04, larg: 0.8 }, // quarto do Soneca (colada à parede entre os dois quartos)
@@ -61,7 +61,7 @@ export const ABERTURAS: Abertura[] = [
   { tipo: 'porta', o: 'v', em: 11.9, de: 2.4, larg: 0.8 }, // arrumos ↔ pátio
   { tipo: 'porta', o: 'v', em: 11.9, de: 4.4, larg: 0.8 }, // garagem ↔ pátio
   { tipo: 'portao', o: 'h', em: 9.9, de: 12.95, larg: 3.0 }, // portão de chapa da garagem (portão + portinha)
-  { tipo: 'janela', o: 'h', em: 0.7, de: 4.05, larg: 0.9 }, // corredor → pátio (centrada no corredor)
+  { tipo: 'janela', o: 'h', em: 0.7, de: 4.0, larg: 0.9 }, // corredor → pátio (centrada no corredor)
   { tipo: 'janela', o: 'h', em: 0.7, de: 8.3, larg: 1.0 }, // quarto do Soneca → pátio (até à vitrine)
   { tipo: 'janela', o: 'h', em: 9.9, de: 8.0, larg: 1.2 }, // quarto da mãe → frente
 ]
