@@ -79,5 +79,15 @@
     "condicao": "O Simão come primeiro e o Líder fica com os restos. Se aparecer cocó na sala, a culpa é do Personaije.",
     "emissor": "Os rapazes",
     "categoria": "simao"
+  },
+  {
+    "id": "gh-6",
+    "serie": 10,
+    "titulo": "Limpeza de ventoinhas",
+    "desconto": 70,
+    "condicao": "Luvas e máscaras para limpeza ( Disponibilizados pelo jumbo )",
+    "emissor": "Os rapazes",
+    "categoria": "jogo",
+    "validade": "2026-12-20"
   }
 ]
