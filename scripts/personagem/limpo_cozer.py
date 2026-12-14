@@ -13,12 +13,13 @@ import lider_cor
 
 M, aj_f, lc_f, lh_f, T, saida = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]
 d = np.load(aj_f); co, tri, tuv = d['co'], d['tri'], d['tuv']
+co_cor = d['co_cor'] if 'co_cor' in d.files else co   # onde se tira a cor (antes de a cabeça ser endireitada)
 S, base = float(d['S']), float(d['base'])
 corpo, dentro = d['corpo'], d['dentro']
 marcos = json.loads(str(d['marcos']))
 
 # ---------- rasterizar: para cada píxel do atlas, o ponto 3D e o triângulo ----------
-pts, pix, qual = [], [], []
+pts, pts_c, pix, qual = [], [], [], []
 for t in range(len(tri)):
     uv = tuv[t] * T; uv[:, 1] = T - uv[:, 1]          # linha 0 em cima
     x0, y0 = np.floor(uv.min(0)).astype(int); x1, y1 = np.ceil(uv.max(0)).astype(int)
@@ -30,14 +31,14 @@ for t in range(len(tri)):
     den = (l0 >= -0.02) & (l12[:, 0] >= -0.02) & (l12[:, 1] >= -0.02)
     if not den.any(): continue
     bc = np.c_[l0, l12][den]
-    pts.append(bc @ co[tri[t]]); pix.append(P[den].astype(int)); qual.append(np.full(den.sum(), t))
-pts = np.concatenate(pts); pix = np.concatenate(pix); qual = np.concatenate(qual)
+    pts.append(bc @ co[tri[t]]); pts_c.append(bc @ co_cor[tri[t]]); pix.append(P[den].astype(int)); qual.append(np.full(den.sum(), t))
+pts = np.concatenate(pts); pts_c = np.concatenate(pts_c); pix = np.concatenate(pix); qual = np.concatenate(qual)
 print('píxeis', len(pix))
 img = np.zeros((T, T, 3), np.float32); ok = np.zeros((T, T), bool)
 
 # ---------- pele: a cor do Líder ----------
 pele = corpo[tri[qual]].all(1)
-p_raw = pts / S + np.array([0, 0, base])               # metros -> unidades do pipeline do Líder
+p_raw = pts_c / S + np.array([0, 0, base])               # metros -> unidades do pipeline do Líder
 p3 = lider_cor.pipeline_para_three(p_raw)
 dist = {}
 for parte, f in (('corpo', lc_f), ('cabeca', lh_f)):
@@ -66,6 +67,25 @@ tom = np.median(pele_cor, 0) if len(pele_cor) else np.array([170, 120, 95])
 print('tom das mãos', tom.round(0), 'de', len(pele_cor), 'píxeis')
 wm = np.clip((mao_t - 0.5) / 0.4, 0, 1)[:, None]
 cor = cor * (1 - wm) + tom * wm
+# pescoço: a cabeça foi erguida e o pescoço que agora fica acima da borda da gola tinha a cor da gola (no Líder estava
+# lá dentro) ou a sombra do queixo. Leva o tom das bochechas, um nadinha mais escuro.
+if 'w_pesc' in d.files:
+    lc = np.load(lc_f)['co']; lc = np.c_[lc[:, :2] * S, (lc[:, 2] - base) * S]
+    gola = lc[(lc[:, 2] > 1.3) & (lc[:, 2] < 1.65)]
+    arv_g = cKDTree(gola[:, :2])
+    pp = pts[pele]
+    dd_, jj_ = arv_g.query(pp[:, :2], k=40, distance_upper_bound=0.015)
+    zg = np.where(np.isfinite(dd_), gola[np.minimum(jj_, len(gola) - 1), 2], -np.inf).max(1)
+    wpc = (d['w_pesc'] + d['w_cab'])[tri[qual[pele]]].mean(1)
+    queixo_z = marcos['queixo'][2]
+    wn = np.clip((pp[:, 2] - zg - 0.002) / 0.008, 0, 1) * np.clip((queixo_z + 0.006 - pp[:, 2]) / 0.012, 0, 1) * (wpc > 0.3)
+    bochechas = np.zeros(len(pp), bool)
+    for l_ in 'lr':
+        ponto = np.array(marcos[f'joint-{l_}-eye']) + np.array([0, -0.012, -0.035])
+        bochechas |= np.linalg.norm(pp - ponto, axis=1) < 0.012
+    tom_p = np.median(cor[bochechas], 0) * 0.93 if bochechas.sum() > 20 else tom
+    print('pescoço: tom', tom_p.round(0), 'píxeis', int((wn > 0.5).sum()))
+    cor = cor * (1 - wn[:, None]) + tom_p * wn[:, None]
 img[pix[pele, 1], pix[pele, 0]] = cor; ok[pix[pele, 1], pix[pele, 0]] = True
 
 # ---------- olhos: UV planares e a textura da íris ----------

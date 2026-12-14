@@ -324,6 +324,18 @@ const RELAXADA: FormaMao = {
   junta: 0.65,
   polegar: [0.2, 0.15],
 }
+/** a mão do telemóvel: dedos esticados por trás dele (descontam a curva que já têm em descanso) e juntos, polegar
+ *  encostado ao lado; se dobrassem, as pontas atravessavam o telemóvel */
+const TELEMOVEL: FormaMao = {
+  dedos: [
+    [-0.3, -0.18, -0.1],
+    [-0.24, -0.12, -0.1],
+    [-0.22, -0.14, -0.1],
+    [-0.3, -0.14, -0.06],
+  ],
+  junta: 0.9,
+  polegar: [0.05, -0.1],
+}
 /** roda um osso à volta de um eixo dado no mundo de descanso, relativo ao pai */
 function rodarLocal(o: Osso | undefined, eixo: THREE.Vector3, ang: number) {
   if (!o || !ang) return
@@ -485,7 +497,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       tlm.add(corpoT, ecraT)
       const xx = f.clone().cross(n).normalize()
       tlm.quaternion.setFromRotationMatrix(m4.makeBasis(xx, f, n))
-      tlm.position.copy(pos('LeftHand').lerp(pos('LeftHandMiddle1'), 0.5)).addScaledVector(n, 0.016).addScaledVector(f, 0.035)
+      tlm.position.copy(pos('LeftHand').lerp(pos('LeftHandMiddle1'), 0.5)).addScaledVector(n, 0.019).addScaledVector(f, 0.035)
       tlm.updateMatrixWorld(true)
       prender(tlm, ossos.LeftHand.bone)
       tlm.visible = false
@@ -888,10 +900,11 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     for (const o of ossosDedos) o.bone.quaternion.copy(o.restQ)
     formarMao(ossos, eixos.Right, 'Right', SEGURA, cg)
     if (cg < 1) formarMao(ossos, eixos.Right, 'Right', RELAXADA, 1 - cg)
-    formarMao(ossos, eixos.Left, 'Left', RELAXADA)
+    const tw_ = E?.telemovel ?? 0
+    if (tw_ < 1) formarMao(ossos, eixos.Left, 'Left', RELAXADA, 1 - tw_)
+    if (tw_ > 0) formarMao(ossos, eixos.Left, 'Left', TELEMOVEL, tw_)
     // o cigarro cresce a partir dos dedos quando o tira e encolhe quando o guarda
     cig.visible = cg > 0.02
-    const tw_ = E?.telemovel ?? 0
     tlm.visible = tw_ > 0.02
     tlm.scale.setScalar(Math.max(0.001, ss(tw_, 0.2, 1)))
     cig.scale.copy(cig.userData.escala).multiplyScalar(Math.max(0.001, ss(cg, 0.2, 1)))

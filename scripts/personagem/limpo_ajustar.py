@@ -89,6 +89,8 @@ U_, s_, Vt = np.linalg.svd((Q - mq).T @ (P - mp_))
 Rh = U_ @ np.diag([1, 1, np.sign(np.linalg.det(U_ @ Vt))]) @ Vt
 esc = s_.sum() / ((P - mp_) ** 2).sum()
 sim = lambda p: (p - mp_) @ Rh.T * esc + mq
+from scipy.spatial.transform import Rotation as _R
+print('cabeça: rotação (graus, x y z)', np.round(np.degrees(_R.from_matrix(Rh).as_rotvec()), 1))
 print('cabeça: escala %.3f, rotação %.1f°, deslocação %.3f m' % (esc, np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))), np.linalg.norm(mq - mp_)))
 x = x + h_w[:, None] * (sim(x) - x)
 # deformação suave da cara (só onde a cabeça manda; desaparece longe dos marcos)
@@ -199,6 +201,9 @@ for _ in range(2): orla = np.maximum(orla, np.minimum(1, A @ orla))
 peso *= 1 - 0.8 * orla
 orelha = col('g:ears')[iv] > 0.5
 peso[orelha] *= env('ORELHAS', '0.25')
+# pescoço: fica com a forma do MakeHuman (no alvo é o tubo da cabeça gerada enfiado na gola, e o registo enterrava-o
+# nos ombros)
+peso *= 1 - env('PESCOCO_SOLTO', '0.8') * np.clip((Wb[:, B['Neck']] - 0.2) / 0.4, 0, 1)
 ancora = np.where(np.isin(parte_t, [1, 2]), 0.3 * (1 - peso), 0.0) + ancora_cara
 # marcos presos (no corpo: índices em iv)
 lm_b = mapa[lm_v[ok]]; lm_q = lm_t[ok]; FORCA_LM = env('FORCA_MARCOS', '3')
@@ -287,6 +292,34 @@ marcos = {k: seguir(np.array(v)[None])[0].tolist() for k, v in json.loads(str(d[
 for lado, n in (('l', 'p:olho.L'), ('r', 'p:olho.R')):
     c = x[pecas[n]].mean(0); marcos[f'joint-{lado}-eye-target'] = (np.array(marcos[f'joint-{lado}-eye-target']) - np.array(marcos[f'joint-{lado}-eye']) + c).tolist()
     marcos[f'joint-{lado}-eye'] = c.tolist()
+
+# ---------- 5. pose da cabeça ----------
+# A cabeça gerada do Líder olha para cima (o encaixe pela cara inclinou-a ~12°) e está enfiada na gola (o queixo
+# fica abaixo da borda da gola). Endireita-se (o pescoço roda 40%, a cabeça o resto) e ergue-se, esticando o pescoço.
+# A cor continua a ser tirada das posições de antes (co_cor), que são as que coincidem com o Líder.
+x_cor = x.copy()
+ang = -float(_R.from_matrix(Rh).as_rotvec()[0]) * env('ENDIREITA', '1'); ergue = env('ERGUE', '0.03')
+def rx(p, piv, a_):
+    c_, s_ = np.cos(a_), np.sin(a_); q = p - piv
+    return piv + np.stack([q[..., 0], c_ * q[..., 1] - s_ * q[..., 2], s_ * q[..., 1] + c_ * q[..., 2]], -1)
+NHc, NTc = d['nh'].copy(), d['nt'].copy()
+pN, pH0 = NHc[B['Neck']], NHc[B['Head']]
+pH = rx(pH0, pN, 0.4 * ang)
+sobe = np.array([0, 0, ergue])
+def TN(p):   # o pescoço roda e estica (a base fica, o topo sobe com a cabeça)
+    p = np.asarray(p, float); t_ = np.clip((p[..., 2] - pN[2]) / (pH0[2] - pN[2]), 0, 1)
+    return rx(p, pN, 0.4 * ang) + t_[..., None] * sobe
+TH = lambda p: rx(rx(np.asarray(p, float), pN, 0.4 * ang), pH, 0.6 * ang) + sobe
+wN, wH = W[:, B['Neck']], W[:, B['Head']]
+x = x + wN[:, None] * (TN(x) - x) + wH[:, None] * (TH(x) - x)
+NTc[B['Neck']] = pH + sobe; NHc[B['Head']] = pH + sobe; NTc[B['Head']] = TH(NTc[B['Head']])
+marcos = {k: TH(np.array(v)).tolist() for k, v in marcos.items()}
+# a mesma transformação no espaço do glTF (y para cima, +z para a frente), para o que vai preso à cabeça (óculos)
+para3 = lambda p: np.array([p[0], p[2], -p[1]]); de3 = lambda q: np.array([q[0], -q[2], q[1]])
+o3 = para3(TH(de3(np.zeros(3)))); cab_m = np.eye(4); cab_m[:3, 3] = o3
+for k in range(3): cab_m[:3, k] = para3(TH(de3(np.eye(3)[k]))) - o3
+print('cabeça: endireitada %.1f°, erguida %.0f mm' % (np.degrees(ang), ergue * 1000))
 mao_v = sum(W[:, B[n]] for n in nomes if n.startswith(('LeftHand', 'RightHand')))
-np.savez(saida, co=x, tri=ttri, tuv=d['ttuv'], corpo=corpo, dentro=dentro, mao=mao_v, marcos=json.dumps(marcos), S=S, base=base)
+np.savez(saida, co=x, co_cor=x_cor, tri=ttri, tuv=d['ttuv'], corpo=corpo, dentro=dentro, mao=mao_v, w_cab=wH, w_pesc=wN,
+         nh=NHc, nt=NTc, cabeca_m=cab_m, marcos=json.dumps(marcos), S=S, base=base)
 print('gravado', saida)

@@ -29,7 +29,9 @@ for o in (arm, hum):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 me = hum.data
 assert len(me.vertices) == len(aj['co']), 'o ajuste não é deste humano base'
-me.vertices.foreach_set('co', aj['co'].astype(np.float32).ravel()); me.update()
+co = aj['co']
+if 'nh' in aj.files: NH, NT = aj['nh'], aj['nt']   # o ajuste endireitou e ergueu a cabeça
+me.vertices.foreach_set('co', co.astype(np.float32).ravel()); me.update()
 for p in me.polygons: p.use_smooth = True
 
 # ---------- esqueleto ----------
@@ -80,7 +82,6 @@ def gravar(nome, w):
     g.remove(list(range(nv)))
     for i in np.nonzero(w > 1e-4)[0]: g.add([int(i)], float(w[i]), 'REPLACE')
 # torção: a parte do antebraço passa, ao longo dele, do antebraço ao Torcao1 e ao Torcao2
-co = aj['co']
 for l in ('Left', 'Right'):
     ia, ib = nomes.index(l + 'ForeArm'), nomes.index(l + 'Hand')
     A_, AB = NH[ia], NH[ib] - NH[ia]
@@ -135,7 +136,8 @@ lab = col('g:lips') > 0.5
 cl = co[lab]; frente = cl[cl[:, 1] < np.percentile(cl[:, 1], 30)]
 boca = np.array([frente[:, 0].mean(), cl[:, 1].min(), cl[:, 2].mean()])
 three = lambda p: [float(p[0]), float(p[2]), float(-p[1])]
-json.dump({'boca': three(boca), 'topo': float(co[:, 2].max()),
+M = aj['cabeca_m'] if 'cabeca_m' in aj.files else np.eye(4)
+json.dump({'boca': three(boca), 'topo': float(co[:, 2].max()), 'cabeca': [round(float(x), 6) for x in M.ravel()],
            'olhos': {L: three(marcos[f'joint-{l}-eye']) for l, L in (('l', 'L'), ('r', 'R'))}},
           open(saida.replace('.glb', '_marcos.json'), 'w'), indent=1)
 print('boca', np.round(three(boca), 3), 'altura %.3f' % co[:, 2].max())
