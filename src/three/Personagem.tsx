@@ -3,13 +3,15 @@ import { createPortal, useFrame, useLoader, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DonerKebab } from './DonerKebab'
+import { Oculos, type MetaOculos } from './LiderV2'
 import MARCOS from './personaije-marcos.json'
 import ANIM from './personaije-anim.json'
 
 /*
- * O Personaije: corpo e cabeça gerados com o Pixal3D a partir de vistas da personagem (a cabeça a partir de grandes
- * planos, com os óculos e a crista na própria malha), pintados com essas imagens; esqueleto de 52 ossos (nomes do
- * Mixamo, dedos incluídos). De pé em y = 0, 1,60 m, virado para +Z. Ver scripts/personagem/README.md.
+ * O Personaije: um humano MakeHuman inteiro (mãos, cara, olhos e pálpebras do MakeHuman) com a forma do corpo e da
+ * cabeça gerados com o Pixal3D a partir de vistas da personagem, pintado com essas imagens (a cara sem óculos vem de
+ * uma folha de vistas sem eles; os óculos de sol são uma peça à parte, com `oculos`); esqueleto Mixamo com os ossos
+ * de torção, maxilar, olhos e pálpebras. De pé em y = 0, 1,60 m, virado para +Z. Ver scripts/personagem/README.md.
  * O grupo do personagem pode andar e rodar (as contas são no mundo, presas ao peito), mas não pode ser escalado.
  *
  * Animação em camadas:
@@ -38,6 +40,8 @@ export interface Modelo {
   /** o que fuma */
   fuma: 'cigarro' | 'charro'
   rugosidade?: number
+  /** óculos de sol (no espaço do alvo do ajuste; `cabeca`: a matriz, por linhas, que os leva à cabeça endireitada) */
+  oculos?: { o: MetaOculos; cabeca: number[] }
 }
 export const PERSONAIJE: Modelo = {
   glb: BASE + 'models/personagem.glb',
@@ -46,6 +50,7 @@ export const PERSONAIJE: Modelo = {
   altura: 1.6,
   andarVel: 1.27,
   fuma: 'cigarro',
+  oculos: { o: MARCOS.oculos, cabeca: MARCOS.cabeca },
 }
 
 export type Gesto = 'acenar' | 'dancar' | 'musculo' | 'fumar' | 'entregar' | 'reclamar' | 'apontar'
@@ -111,6 +116,8 @@ interface Props {
   modelo?: Modelo
   /** o que vai preso à cabeça (óculos...), dado no espaço de descanso do modelo */
   naCabeca?: ReactNode
+  /** põe-lhe os óculos de sol do modelo (a cara é sem óculos; estes vão por cima, presos à cabeça) */
+  oculos?: boolean
 }
 
 const DURACAO: Record<Gesto, number> = { acenar: 3.4, dancar: 7, musculo: 3.4, fumar: 5, entregar: 3.8, reclamar: 4.4, apontar: 3.8 }
@@ -357,7 +364,7 @@ function formarMao(ossos: Record<string, Osso>, E: EixosMao, lado: Lado, forma: 
   }
 }
 
-export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['group'] & Props>(function Personagem({ onMomento, estado, fumoNoMundo, sombra = true, poupar, modelo = PERSONAIJE, naCabeca, ...props }, ref) {
+export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['group'] & Props>(function Personagem({ onMomento, estado, fumoNoMundo, sombra = true, poupar, modelo = PERSONAIJE, naCabeca, oculos: comOculos = false, ...props }, ref) {
   const cenaMundo = useThree((s) => s.scene)
   const gltf = useLoader(GLTFLoader, modelo.glb)
   const bin = useLoader(THREE.FileLoader, modelo.anim, (l) => l.setResponseType('arraybuffer')) as unknown as ArrayBuffer
@@ -564,6 +571,15 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
   // ---------- gestos ----------
   const gestos = useRef<{ g: Gesto; t: number; fim: number; feito: boolean }[]>([])
   const kebab = useRef<THREE.Group>(null)
+  const oculos = useMemo(() => {
+    if (!modelo.oculos || !comOculos) return null
+    const m = new THREE.Matrix4().set(...(modelo.oculos.cabeca as Parameters<THREE.Matrix4['set']>))
+    return (
+      <group matrix={m} matrixAutoUpdate={false}>
+        <Oculos o={modelo.oculos.o} escuras />
+      </group>
+    )
+  }, [modelo, comOculos])
   const olhar = useRef(new THREE.Vector2())
   /** pestanejar: quando começou o último e quando vem o próximo (s) */
   const piscar = useRef({ inicio: -1, proximo: 2 })
@@ -1241,9 +1257,10 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     <group {...props}>
       <primitive object={cena} />
       {fumoNoMundo ? createPortal(fumoJSX, cenaMundo) : fumoJSX}
-      {naCabeca &&
+      {(naCabeca || oculos) &&
         createPortal(
           <group matrixAutoUpdate={false} matrix={cabecaRestInv}>
+            {oculos}
             {naCabeca}
           </group>,
           ossos.Head.bone,

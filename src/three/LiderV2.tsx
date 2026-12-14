@@ -25,7 +25,7 @@ interface MetaMalha {
   vistas: Vista[]
   n: number
 }
-interface MetaOculos {
+export interface MetaOculos {
   lenteE: number[][]
   lenteD: number[][]
   Z0: number
@@ -199,7 +199,8 @@ function contorno(pts: THREE.Vector2[], r: number, alvo: THREE.Shape | THREE.Pat
   alvo.closePath()
 }
 
-export function Oculos({ o }: { o: MetaOculos }) {
+/** os óculos do Líder (lentes claras) ou, com `escuras`, uns de sol com as lentes azuis espelhadas (os do Personaije) */
+export function Oculos({ o, escuras = false }: { o: MetaOculos; escuras?: boolean }) {
   const { armacao, lentes, hastes } = useMemo(() => {
     const curvar = (g: THREE.BufferGeometry, recuo: number) => {
       const p = g.attributes.position as THREE.BufferAttribute
@@ -253,17 +254,30 @@ export function Oculos({ o }: { o: MetaOculos }) {
   )
   const vidro = useMemo(
     () =>
-      new THREE.MeshPhysicalMaterial({
-        color: '#dfe8ee',
-        roughness: 0.04,
-        metalness: 0,
-        transparent: true,
-        opacity: 0.14,
-        envMapIntensity: 1.6,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    [],
+      escuras
+        ? new THREE.MeshPhysicalMaterial({
+            color: '#1e5a8c',
+            roughness: 0.1,
+            metalness: 0.6,
+            clearcoat: 1,
+            clearcoatRoughness: 0.05,
+            sheen: 1,
+            sheenColor: new THREE.Color('#3fb6e8'),
+            transparent: true,
+            opacity: 0.94,
+            side: THREE.DoubleSide,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: '#dfe8ee',
+            roughness: 0.04,
+            metalness: 0,
+            transparent: true,
+            opacity: 0.14,
+            envMapIntensity: 1.6,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+    [escuras],
   )
   return (
     <group>

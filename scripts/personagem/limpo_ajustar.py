@@ -53,6 +53,51 @@ lm_v = cara_idx[j]
 lm_t = al_m['p'] * np.array([S, S, S]) - np.array([0, 0, base * S])
 ok = ~np.isnan(lm_t[:, 0]) & ~np.isnan(mh_m['p'][:, 0]) & (dl < env('MARCO_LONGE', '0.006')) & (np.arange(len(dl)) < 468)
 print('marcos válidos', ok.sum())
+# óculos escuros no alvo (o Personaije): os marcos dos olhos e da cana do nariz caem nas lentes, 1 a 2 cm à frente da
+# cara. OCULOS (m, meia largura da faixa dos olhos) faz com que lá só contem de lado (x, z): ficam fora da semelhança e
+# a profundidade é a do MakeHuman já encaixado
+vidro = np.zeros(len(ok), bool)
+if env('OCULOS', '0') > 0:
+    ez = json.loads(str(d['marcos']))['joint-l-eye'][2]; pv = tco[lm_v]
+    vidro = ok & (np.abs(pv[:, 0]) < env('OCULOS', '0')) & (np.abs(pv[:, 2] - ez) < env('OCULOS_Z', '0.022'))
+    print('marcos nas lentes (só x, z):', vidro.sum())
+# FOLHA (limpo_folha.py): a profundidade dos marcos das lentes vem de uma folha de vistas sem óculos (triangulada).
+# A folha leva-se para o alvo pelos outros marcos (semelhança e mais uma escala só na profundidade, que a triangulação
+# com rotações aproximadas não fixa bem). Os marcos de lado (x, z) continuam os do alvo (são os que batem com a cor);
+# da folha conta a diferença de profundidade para o MakeHuman encaixado, alisada pela malha do mediapipe, a zero na
+# orla da zona e limitada (a triangulação de um marco solto é ruidosa: dava caroços e um bico na têmpora).
+dy_folha = None
+if os.environ.get('FOLHA') and vidro.any():
+    fz = np.load(os.environ['FOLHA']); Pf = fz['P']; Pf = np.r_[Pf, np.zeros((len(ok) - len(Pf), 3))]   # sem a íris (468+)
+    m_ = ok & ~vidro
+    A_ = Pf[m_]; Bq = lm_t[m_]
+    for _ in range(10):   # alterna: semelhança (com A_ já escalado em y) e a escala em y
+        ma, mb = A_.mean(0), Bq.mean(0)
+        U_, s_, Vt = np.linalg.svd((Bq - mb).T @ (A_ - ma))
+        Rf = U_ @ np.diag([1, 1, np.sign(np.linalg.det(U_ @ Vt))]) @ Vt; ef = s_.sum() / ((A_ - ma) ** 2).sum()
+        Y = ((Bq - mb) @ Rf / ef)
+        Pc = Pf[m_] - Pf[m_].mean(0)
+        ey = float((Y[:, 1] * Pc[:, 1]).sum() / (Pc[:, 1] ** 2).sum())
+        A_ = Pf[m_] * np.array([1, ey, 1])
+    Tf = lambda p: ((p * np.array([1, ey, 1])) - ma) @ Rf.T * ef + mb
+    err = np.linalg.norm(Tf(Pf[m_]) - lm_t[m_], axis=1)
+    print('folha: escala em y %.2f, erro nos outros marcos %.1f mm' % (ey, err.mean() * 1000))
+    y_folha = Tf(Pf)[:, 1]
+    # o contorno das pálpebras (a abertura do olho): a forma vem da folha, à volta do centro que o alvo dá
+    for cont in ([33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
+                 [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398]):
+        cont = [i for i in cont if vidro[i]]
+        if len(cont) < 10: continue
+        pf_ = Tf(Pf[cont]); c_al = lm_t[cont].mean(0); c_f = pf_.mean(0)
+        a_al = np.ptp(lm_t[cont][:, [0, 2]], 0); a_f = np.ptp(pf_[:, [0, 2]], 0)
+        print('folha: olho de %.1f x %.1f mm (no alvo %.1f x %.1f)' % (*(a_f * 1000), *(a_al * 1000)))
+        lm_t[cont, 0] = c_al[0] + (pf_[:, 0] - c_f[0]) * env('FOLHA_OLHO', '1')
+        lm_t[cont, 2] = c_al[2] + (pf_[:, 2] - c_f[2]) * env('FOLHA_OLHO', '1')
+    # vizinhos na malha do mediapipe
+    viz_f = [set() for _ in range(len(ok))]
+    for t_ in fz['tris']:
+        for a_ in t_:
+            viz_f[a_] |= set(int(b_) for b_ in t_ if b_ != a_)
 
 # ---------- por dentro: boca e órbitas ----------
 # vértices da cabeça cuja normal (no humano base) volta a bater na própria cabeça: o interior da boca, das narinas e
@@ -83,7 +128,7 @@ print('vértices por dentro (boca, narinas, órbitas):', dentro.sum())
 
 # ---------- 2. cabeça: semelhança e deformação ----------
 h_w = np.clip(W[:, B['Head']] + 0.5 * W[:, B['Neck']], 0, 1)
-P, Q = x[lm_v[ok]], lm_t[ok]
+P, Q = x[lm_v[ok & ~vidro]], lm_t[ok & ~vidro]
 mp_, mq = P.mean(0), Q.mean(0)
 U_, s_, Vt = np.linalg.svd((Q - mq).T @ (P - mp_))
 Rh = U_ @ np.diag([1, 1, np.sign(np.linalg.det(U_ @ Vt))]) @ Vt
@@ -93,6 +138,15 @@ from scipy.spatial.transform import Rotation as _R
 print('cabeça: rotação (graus, x y z)', np.round(np.degrees(_R.from_matrix(Rh).as_rotvec()), 1))
 print('cabeça: escala %.3f, rotação %.1f°, deslocação %.3f m' % (esc, np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))), np.linalg.norm(mq - mp_)))
 x = x + h_w[:, None] * (sim(x) - x)
+lm_t[vidro, 1] = x[lm_v[vidro], 1]
+if os.environ.get('FOLHA') and vidro.any():
+    dy = np.where(vidro, y_folha - x[lm_v, 1], 0.0)
+    dy -= np.median(dy[vidro])                     # o nível vem do MakeHuman; da folha só o relevo
+    for _ in range(int(env('FOLHA_ALISA', '6'))):
+        dy = np.array([np.mean([dy[j] for j in viz_f[i]] + [dy[i]]) if vidro[i] and viz_f[i] else 0.0 for i in range(len(dy))])
+    dy = np.clip(dy, -env('FOLHA_MAX', '0.008'), env('FOLHA_MAX', '0.008')) * env('FOLHA_Y', '1')
+    lm_t[vidro, 1] += dy[vidro]
+    print('folha: relevo dos olhos de %.1f a %.1f mm (+ = para dentro)' % (dy[vidro].min() * 1000, dy[vidro].max() * 1000))
 # deformação suave da cara (só onde a cabeça manda; desaparece longe dos marcos)
 G = x[lm_v[ok]]
 rbf = RBFInterpolator(G, lm_t[ok] - G, kernel='thin_plate_spline', smoothing=env('SUAVE', '1e-4'), degree=1)
@@ -134,8 +188,20 @@ tubo = cco[cco[:, 2] < cco[:, 2].min() + 0.12]
 cx_, cy_ = tubo[:, 0].mean(), tubo[:, 1].mean(); zc = cco[:, 2].min()
 gc = aco[atri].mean(1)
 corte = (gc[:, 2] > zc - 0.07) & (np.hypot(gc[:, 0] - cx_, gc[:, 1] - cy_) < 0.10)
-todos = np.concatenate([aco, cco]); ttodos = np.concatenate([atri[~corte], ctri + len(aco)])
-e_cab = np.r_[np.zeros((~corte).sum(), bool), np.ones(len(ctri), bool)]
+# as bordas abertas (o rebordo do corte do corpo e o fundo do pescoço da cabeça) saem para fora da pele: perto delas o
+# alvo não conta (BORDA, m; no Personaije o rebordo do corpo fazia um espigão na nuca)
+def perto_borda(co_, tri_, r):
+    if r <= 0: return np.zeros(len(tri_), bool)
+    e = np.sort(np.r_[tri_[:, [0, 1]], tri_[:, [1, 2]], tri_[:, [2, 0]]], 1)
+    u, c = np.unique(e, axis=0, return_counts=True); bv = np.unique(u[c == 1])
+    if not len(bv): return np.zeros(len(tri_), bool)
+    return cKDTree(co_[bv]).query(co_[tri_].mean(1))[0] < r
+# (na cabeça só no fundo do pescoço: a malha gerada da cabeça tem buraquinhos por todo o lado)
+usa_a = ~corte & ~perto_borda(aco, atri, env('BORDA', '0'))
+usa_c = ~(perto_borda(cco, ctri, env('BORDA', '0')) & (cco[ctri].mean(1)[:, 2] < cco[:, 2].min() + 0.04))
+print('alvo: triângulos fora por estarem na borda', int((~corte).sum() - usa_a.sum()), int((~usa_c).sum()))
+todos = np.concatenate([aco, cco]); ttodos = np.concatenate([atri[usa_a], ctri[usa_c] + len(aco)])
+e_cab = np.r_[np.zeros(usa_a.sum(), bool), np.ones(usa_c.sum(), bool)]
 rng = np.random.default_rng(0)
 ar = np.linalg.norm(np.cross(todos[ttodos[:, 1]] - todos[ttodos[:, 0]], todos[ttodos[:, 2]] - todos[ttodos[:, 0]]), axis=1)
 fi = rng.choice(len(ttodos), 400000, p=ar / ar.sum())
@@ -167,6 +233,12 @@ xb0 = x[iv].copy()
 Dsp = xb0 - tco[iv]
 tr = (parte_t == 0).astype(float)[:, None]
 for _ in range(int(env('ALISA_D', '150'))): Dsp = Dsp + 0.7 * tr * (An @ Dsp - Dsp)
+# a passagem da cabeça (com a semelhança, que a aumenta) para o pescoço (sem ela): com ALISA_PESCOCO o deslocamento
+# alisa-se lá também (sem isso, numa cabeça muito aumentada, a base do occipital fazia uma aba na nuca)
+if env('ALISA_PESCOCO', '0') > 0:
+    hb = h_w[iv]; tp = ((hb > 0.02) & (hb < 0.98)).astype(float)
+    for _ in range(3): tp = np.maximum(tp, np.minimum(1, An @ tp))
+    for _ in range(int(env('ALISA_PESCOCO', '0'))): Dsp = Dsp + 0.7 * tp[:, None] * (An @ Dsp - Dsp)
 xb0 = tco[iv] + Dsp
 xb = xb0.copy()
 if os.environ.get('ETAPA') == 'xb0':   # depuração: grava o ponto de partida do registo
@@ -199,6 +271,12 @@ ancora_cara = env('PRENDE_CARA', '2') * frente
 orla = dentro[iv].astype(float)
 for _ in range(2): orla = np.maximum(orla, np.minimum(1, A @ orla))
 peso *= 1 - 0.8 * orla
+# cabelo em pé (o Personaije: picos no alto da cabeça): o couro cabeludo de cima não os segue (dava uma cabeça em
+# cone); fica com a forma do crânio do MakeHuman e o cabelo vai pintado. CABELO = quanto solta (0 a 1)
+if env('CABELO', '0') > 0:
+    ez = json.loads(str(d['marcos']))['joint-l-eye'][2]
+    topo = col('g:scalp')[iv] * np.clip((tco[iv, 2] - ez - env('CABELO_Z', '0.035')) / 0.04, 0, 1)
+    peso *= 1 - env('CABELO', '0') * topo
 orelha = col('g:ears')[iv] > 0.5
 peso[orelha] *= env('ORELHAS', '0.25')
 # pescoço: PESCOCO_SOLTO > 0 deixa-o com a forma do MakeHuman (fino; sai da gola como um pau). Por omissão segue o
@@ -245,7 +323,10 @@ for alfa, voltas in ((40, 3), (15, 3), (6, 3), (3, 4)):
 
 # o interior (boca, narinas, órbitas) não tem alvo: o deslocamento dele é a interpolação harmónica do da pele à volta
 # (fica entre os valores da orla, não sai para fora)
-dd_ = dentro[iv] & cab_t
+# (o mesmo para os vértices da cabeça e do pescoço que ficaram sem alvo nenhum: o regularizador prolongava o
+# deslocamento dos vizinhos e fazia espigões, como na nuca gorda do Personaije)
+dd_ = (dentro[iv] | ((w < 0.02) & (os.environ.get('SEM_ALVO', '1') == '1'))) & cab_t
+print('cabeça: vértices sem alvo, interpolados', int(((w < 0.02) & cab_t & ~dentro[iv]).sum()))
 if dd_.any():
     D_ = xb - xb0; Lc = sp.diags(deg) - A
     li, lo_ = np.nonzero(dd_)[0], np.nonzero(~dd_)[0]
@@ -293,12 +374,45 @@ for lado, n in (('l', 'p:olho.L'), ('r', 'p:olho.R')):
     c = x[pecas[n]].mean(0); marcos[f'joint-{lado}-eye-target'] = (np.array(marcos[f'joint-{lado}-eye-target']) - np.array(marcos[f'joint-{lado}-eye']) + c).tolist()
     marcos[f'joint-{lado}-eye'] = c.tolist()
 
+
+def normais_v(p, t_):
+    fn = np.cross(p[t_[:, 1]] - p[t_[:, 0]], p[t_[:, 2]] - p[t_[:, 0]]); vn = np.zeros_like(p)
+    for k_ in range(3): np.add.at(vn, t_[:, k_], fn)
+    return vn / (np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12)
+
+
+# cabelo em pé (o Personaije, com CABELO): o couro cabeludo ficou com a forma do crânio e o cabelo curto e espetado
+# faz-lhe um volume por cima. CABELO_VOL (m) é a altura dele na risca do meio (dos lados é um terço: o corte é rapado
+# dos lados); a pele afasta-se pela normal, a crescer da testa para cima. A cor do cabelo vem depois, pintada.
+if env('CABELO_VOL', '0') > 0:
+    ec = (np.array(marcos['joint-l-eye']) + np.array(marcos['joint-r-eye'])) / 2
+    sc_ = col('g:scalp').astype(float)
+    for _ in range(4): sc_[iv] = An @ sc_[iv]
+    alt_ = np.clip((x[:, 2] - ec[2] - 0.035) / 0.045, 0, 1)
+    meio = np.exp(-((x[:, 0] - ec[0]) / 0.045) ** 2)
+    t_cab = env('CABELO_VOL', '0') * (0.33 + 0.67 * meio) * alt_ * np.clip(sc_ * 1.5, 0, 1) * corpo
+    x = x + t_cab[:, None] * normais_v(x, ttri)
+    print('cabelo: volume até %.0f mm' % (t_cab.max() * 1000))
+
 # ---------- 5. pose da cabeça ----------
 # A cabeça gerada do Líder olha para cima (o encaixe pela cara inclinou-a ~12°): endireita-se 60% (o pescoço roda 40%,
 # a cabeça o resto). ERGUE sobe-a, esticando o pescoço; por omissão não (ficava um pescoço comprido e fino a sair
 # da gola alta).
 # A cor continua a ser tirada das posições de antes (co_cor), que são as que coincidem com o Líder.
 x_cor = x.copy()
+# barriga (BARRIGA, fração): a forma gerada tinha a barriga mais vazia que a dele. Cresce à volta do eixo do tronco,
+# sobretudo para a frente (dos lados um terço, atrás nada), com o máximo um pouco abaixo do osso Spine. Depois de
+# x_cor: a cor continua a vir das posições de antes.
+if env('BARRIGA', '0') > 0:
+    pS = d['nh'][B['Spine']]; zc_ = pS[2] + env('BARRIGA_Z', '0.0')
+    tw = sum(W[:, B[n]] for n in ('Hips', 'Spine', 'Spine1', 'Spine2')) + 0.5 * (W[:, B['LeftUpLeg']] + W[:, B['RightUpLeg']])
+    q_ = x[:, :2] - np.array([0, pS[1]]); r_ = np.linalg.norm(q_, axis=1) + 1e-9
+    frente_ = np.clip(-q_[:, 1] / r_, -1, 1)
+    f_ = np.clip(0.33 + 0.67 * frente_, 0, 1) ** 1.2
+    g_ = np.exp(-((x[:, 2] - zc_) / env('BARRIGA_S', '0.12')) ** 2)
+    k_ = env('BARRIGA', '0') * f_ * g_ * np.clip(tw, 0, 1) * corpo
+    x[:, :2] = x[:, :2] + q_ * k_[:, None]
+    print('barriga: até %.0f mm' % ((k_ * r_).max() * 1000))
 ang = -float(_R.from_matrix(Rh).as_rotvec()[0]) * env('ENDIREITA', '0.6'); ergue = env('ERGUE', '0')
 def rx(p, piv, a_):
     c_, s_ = np.cos(a_), np.sin(a_); q = p - piv
@@ -322,5 +436,5 @@ for k in range(3): cab_m[:3, k] = para3(TH(de3(np.eye(3)[k]))) - o3
 print('cabeça: endireitada %.1f°, erguida %.0f mm' % (np.degrees(ang), ergue * 1000))
 mao_v = sum(W[:, B[n]] for n in nomes if n.startswith(('LeftHand', 'RightHand')))
 np.savez(saida, co=x, co_cor=x_cor, tri=ttri, tuv=d['ttuv'], corpo=corpo, dentro=dentro, mao=mao_v, w_cab=wH, w_pesc=wN,
-         nh=NHc, nt=NTc, cabeca_m=cab_m, marcos=json.dumps(marcos), S=S, base=base)
+         nh=NHc, nt=NTc, cabeca_m=cab_m, marcos=json.dumps(marcos), S=S, base=base, lm_v=lm_v, lm_ok=ok, orelha=col('g:ears'))
 print('gravado', saida)

@@ -131,6 +131,22 @@ antebraço, maxilar, olhos e pálpebras). Na pasta de trabalho do Soneca (com `l
 7. `ORDEM=src/three/personaije-anim.json python retarget.py soneca.glb soneca-anim Xbot.glb:idle:idle ...` (como no
    passo 9; `ORDEM` mantém a ordem dos ossos do JSON partilhado).
 
+O Personaije faz o mesmo, com a cor tirada das malhas pintadas (`"mol_corpo.npz::tex_m3_corpo.png"`, atlas_cor.py)
+e os marcos do alvo em unidades da malha gerada. Por ter óculos escuros e cabelo em picos na cabeça gerada, leva mais:
+
+- `limpo_folha.py folha.json face_landmarker.task folha_marcos.npz`: uma folha de vistas da cabeça sem óculos
+  (rotações à volta do eixo vertical; as caixas e os azimutes no json). Dá os marcos do mediapipe em cada vista e,
+  triangulados, em 3D (as rotações da folha afinam-se: as "45°" eram ~35°).
+- no ajuste: `OCULOS=0.065` (os marcos das lentes contam só de lado), `FOLHA=folha_marcos.npz` (a forma das pálpebras e
+  o relevo à volta dos olhos vêm da folha), `CABELO=0.9` (o couro cabeludo não segue os picos), `CABELO_VOL=0.02`
+  (o volume do cabelo por cima do crânio), `BARRIGA=0.14` (a barriga mais cheia, à frente), `BORDA=0.02` e
+  `ALISA_PESCOCO=100` (sem aba na nuca).
+- na textura: `FOTOS_CAB="tex_m3_cams.json::pasta_das_vistas" FOLHA=folha_marcos.npz` (cabeca_fotos.py): a cabeça
+  pintada diretamente com as fotografias (o cabelo deixa de sair careca), e à frente dos olhos com a folha, levada à
+  luz das vistas; nas hastes só sai o que não é armação e o resto preenche-se.
+- `limpo_oculos.py`: as medidas dos óculos de sol (os do site são uma peça à parte, `oculos` no `Personagem`, por
+  omissão sem eles).
+
 O site anima os ossos da cara por fora das animações (Personagem.tsx): os olhos vão à frente da cabeça, pestaneja de
 vez em quando e, enquanto a fala dele está no ecrã (`aFalar` em `casa/fala.ts`), o maxilar abre e fecha às sílabas.
 

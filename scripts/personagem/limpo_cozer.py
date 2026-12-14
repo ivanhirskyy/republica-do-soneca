@@ -5,11 +5,13 @@
 # (projeção plana pelo eixo do olho) e uma textura pequena com a íris pintada.
 # uso: python limpo_cozer.py pasta_models ajuste.npz lid_corpo.npz lid_cabeca.npz tamanho saida.png
 #   grava saida.png (atlas), saida_olho.png e saida.npz (tuv novos e o material de cada triângulo: 0 atlas, 1 olho)
-import sys, json, numpy as np
+#   as fontes da cor podem ser "malha.npz::textura.png" (malhas pintadas, atlas_cor.py); FOTOS_CAB / FOLHA pintam a
+#   cabeça com as fotografias e a folha sem óculos (cabeca_fotos.py); OCULOS_COR e CABELO_COR são as versões de antes
+import sys, os, json, numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 from scipy import ndimage
-import lider_cor
+import lider_cor, atlas_cor
 
 M, aj_f, lc_f, lh_f, T, saida = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]
 d = np.load(aj_f); co, tri, tuv = d['co'], d['tri'], d['tuv']
@@ -19,7 +21,10 @@ corpo, dentro = d['corpo'], d['dentro']
 marcos = json.loads(str(d['marcos']))
 
 # ---------- rasterizar: para cada píxel do atlas, o ponto 3D e o triângulo ----------
-pts, pts_c, pix, qual = [], [], [], []
+fn_ = np.cross(co_cor[tri[:, 1]] - co_cor[tri[:, 0]], co_cor[tri[:, 2]] - co_cor[tri[:, 0]]); vn_c = np.zeros_like(co_cor)
+for k_ in range(3): np.add.at(vn_c, tri[:, k_], fn_)
+vn_c /= np.linalg.norm(vn_c, axis=1, keepdims=True) + 1e-12
+pts, pts_c, pix, qual, nrm = [], [], [], [], []
 for t in range(len(tri)):
     uv = tuv[t] * T; uv[:, 1] = T - uv[:, 1]          # linha 0 em cima
     x0, y0 = np.floor(uv.min(0)).astype(int); x1, y1 = np.ceil(uv.max(0)).astype(int)
@@ -32,7 +37,9 @@ for t in range(len(tri)):
     if not den.any(): continue
     bc = np.c_[l0, l12][den]
     pts.append(bc @ co[tri[t]]); pts_c.append(bc @ co_cor[tri[t]]); pix.append(P[den].astype(int)); qual.append(np.full(den.sum(), t))
+    nrm.append(bc @ vn_c[tri[t]])
 pts = np.concatenate(pts); pts_c = np.concatenate(pts_c); pix = np.concatenate(pix); qual = np.concatenate(qual)
+nrm = np.concatenate(nrm); nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
 print('píxeis', len(pix))
 img = np.zeros((T, T, 3), np.float32); ok = np.zeros((T, T), bool)
 
@@ -40,14 +47,17 @@ img = np.zeros((T, T, 3), np.float32); ok = np.zeros((T, T), bool)
 pele = corpo[tri[qual]].all(1)
 p_raw = pts_c / S + np.array([0, 0, base])               # metros -> unidades do pipeline do Líder
 p3 = lider_cor.pipeline_para_three(p_raw)
+# a fonte da cor: o Líder (lid_*.npz, as fotografias projetadas) ou uma malha pintada ("malha.npz::textura.png",
+# atlas_cor.py: o Personaije)
+ATLAS = '::' in lc_f
 dist = {}
 for parte, f in (('corpo', lc_f), ('cabeca', lh_f)):
-    dist[parte], _ = cKDTree(np.load(f)['p3']).query(p3[pele])
+    dist[parte] = atlas_cor.distancia(f, p_raw[pele]) if ATLAS else cKDTree(np.load(f)['p3']).query(p3[pele])[0]
 w_cab = 1 / (1 + np.exp(-(dist['corpo'] - dist['cabeca']) / 0.004))   # 1 = cabeça
 cor = np.zeros((pele.sum(), 3))
 for parte, f, wp in (('corpo', lc_f, 1 - w_cab), ('cabeca', lh_f, w_cab)):
     usa = wp > 1e-3
-    cor[usa] += wp[usa, None] * lider_cor.cor(M, parte, f, p3[pele][usa])
+    cor[usa] += wp[usa, None] * (atlas_cor.cor(f, p_raw[pele][usa]) if ATLAS else lider_cor.cor(M, parte, f, p3[pele][usa]))
 # interior da boca e das narinas: escuro e avermelhado (mistura pela fração de vértices por dentro do triângulo)
 # (mais o primeiro anel à volta: a face de dentro dos lábios, que se vê com a boca aberta)
 anel = dentro.copy()
@@ -69,7 +79,7 @@ wm = np.clip((mao_t - 0.5) / 0.4, 0, 1)[:, None]
 cor = cor * (1 - wm) + tom * wm
 # pescoço: a cabeça foi erguida e o pescoço que agora fica acima da borda da gola tinha a cor da gola (no Líder estava
 # lá dentro) ou a sombra do queixo. Leva o tom das bochechas, um nadinha mais escuro.
-if 'w_pesc' in d.files:
+if 'w_pesc' in d.files and not ATLAS:
     lc = np.load(lc_f)['co']; lc = np.c_[lc[:, :2] * S, (lc[:, 2] - base) * S]
     gola = lc[(lc[:, 2] > 1.3) & (lc[:, 2] < 1.65)]
     arv_g = cKDTree(gola[:, :2])
@@ -91,6 +101,113 @@ if 'w_pesc' in d.files:
     tom_p = np.median(cor[bochechas], 0) * 0.93 if bochechas.sum() > 20 else tom
     print('pescoço: tom', tom_p.round(0), 'píxeis', int((wn > 0.5).sum()))
     cor = cor * (1 - wn[:, None]) + tom_p * wn[:, None]
+# a cabeça pintada diretamente com as fotografias (cabeca_fotos.py; o Personaije: a cabeça gerada tinha o cabelo em
+# picos e óculos escuros). FOTOS_CAB = "câmaras.json::pasta das vistas", FOLHA = os marcos da folha sem óculos
+if os.environ.get('FOTOS_CAB'):
+    import cabeca_fotos
+    cams_f, pasta_v = os.environ['FOTOS_CAB'].split('::')
+    wc_t = (d['w_cab'] + d['w_pesc'])[tri[qual[pele]]].mean(1)
+    sel = np.nonzero(wc_t > 0.15)[0]
+    a_cab = np.clip((wc_t[sel] - 0.15) / 0.35, 0, 1)
+    para_raw = lambda p: p / S + np.array([0, 0, base])
+    co_raw = para_raw(co_cor); tri_c = tri[corpo[tri].all(1)]
+    Pq = p_raw[pele][sel]; Nq = nrm[pele][sel]; pp = pts_c[pele][sel]
+    # as zonas dos óculos nas posições de antes de endireitar (as que batem com as fotografias): o meio dos olhos
+    # pelos cantos das pálpebras (mediapipe 33, 133, 362, 263)
+    ec = co_cor[d['lm_v'][[33, 133, 362, 263]]].mean(0)
+    orelha_t = d['orelha'][tri[qual[pele]]].mean(1)[sel] if 'orelha' in d.files else np.zeros(len(sel))
+    zf = ((np.abs(pp[:, 0] - ec[0]) < 0.078) & (pp[:, 2] > ec[2] - 0.05) & (pp[:, 2] < ec[2] + 0.04) & (pp[:, 1] < ec[1] + 0.04)).astype(float)
+    zh = ((np.abs(pp[:, 0] - ec[0]) > 0.04) & (pp[:, 2] > ec[2] - 0.016 - 0.12 * np.clip(pp[:, 1] - ec[1] - 0.1, 0, 0.1)) & (pp[:, 2] < ec[2] + 0.038) & (pp[:, 1] < ec[1] + 0.17)).astype(float) * (orelha_t < 0.3)
+    _, vz = cKDTree(pp).query(pp, k=16)
+    for _ in range(4): zh = zh[vz].mean(1)
+    for _ in range(12): zf = zf[vz].mean(1)   # a fronteira da folha em degradê (uma linha seca via-se)
+    zf = np.clip(zf * 1.6, 0, 1); zh = np.clip(zh * 1.6, 0, 1) * (1 - zf)
+    lm_p = co_raw[d['lm_v'][:468]]; lm_ok = d['lm_ok'][:468]
+    if os.environ.get('CACHE_CAB') and os.path.exists(os.environ.get('DEPURAR_CAB', '')):   # depuração: as projeções já feitas
+        dc_ = np.load(os.environ['DEPURAR_CAB']); r_ = [dc_[f'r{i}'] for i in range(4) if f'r{i}' in dc_.files]
+    else:
+        r_ = cabeca_fotos.pintar(Pq, Nq, co_raw, tri_c, cams_f, pasta_v, os.environ.get('FOLHA'), lm_p, lm_ok, zf, zh)
+    Cv, Wv = r_[0], r_[1]
+    if os.environ.get('DEPURAR_CAB'): np.savez(os.environ['DEPURAR_CAB'], P=Pq, pp=pp, zf=zf, zh=zh, ec=ec, **{f'r{i}': v for i, v in enumerate(r_)})
+    cv = np.clip(Wv / 0.03, 0, 1)
+    novo = Cv.copy()
+    if len(r_) > 2:
+        Cf, Wf = r_[2], r_[3]
+        # a folha só onde se vê bem (onde mal se vê, a cor levada à luz das vistas dava pintas escuras)
+        cf = np.clip((Wf / 0.03 - 0.3) / 0.5, 0, 1) * (np.clip(Cf, 0, 255).mean(1) > 50)
+        Cf = np.clip(Cf, 0, 255)
+        # na zona dos óculos manda a folha; nas hastes a folha só onde as vistas não deram nada
+        b_ = np.maximum(zf * cf, zh * cf * (1 - cv))
+        novo = novo * (1 - b_[:, None]) + Cf * b_[:, None]
+        conhecido = (cv > 0.5) | (b_ > 0.5)
+    else:
+        conhecido = cv > 0.5
+    # a dobradiça dos óculos (à beira da zona da frente, ao canto da sobrancelha): o que lá ficou escuro preenche-se
+    rel_ = pp - ec
+    dobr = (np.abs(rel_[:, 0]) > 0.055) & (np.abs(rel_[:, 0]) < 0.1) & (rel_[:, 2] > -0.012) & (rel_[:, 2] < 0.042) & (rel_[:, 1] > -0.02) & (rel_[:, 1] < 0.075)
+    esc_ = dobr & ((novo.mean(1) < 115) | (novo[:, 0] - novo[:, 2] < 35))
+    esc_ = cabeca_fotos.alisar(esc_.astype(float), vz, 3) > 0.15
+    print('dobradiça: píxeis escuros', int(esc_.sum()))
+    conhecido &= ~esc_
+    conhecido |= a_cab < 0.05
+    # o tom: as fotografias da cabeça são mais tostadas que as do corpo. Ganho por canal para o tom de antes (o da
+    # cabeça gerada pintada, que já casava com o corpo) na pele das bochechas e do pescoço
+    pele_n = conhecido & (novo[:, 0] - novo[:, 2] > 30) & (novo.mean(1) > 80) & (zf < 0.05) & (zh < 0.05)
+    pele_a = pele_n & (cor[sel][:, 0] - cor[sel][:, 2] > 20) & (cor[sel].mean(1) > 80)
+    if pele_a.sum() > 1000:
+        ganho = np.median(cor[sel][pele_a], 0) / np.median(novo[pele_a], 0)
+        print('cabeça: ganho de cor', ganho.round(3))
+        novo = novo * ganho
+    novo[a_cab < 0.05] = cor[sel][a_cab < 0.05]
+    print('cabeça pelas fotografias: %d píxeis, por preencher %d' % (len(sel), int((~conhecido).sum())))
+    novo = cabeca_fotos.preencher(Pq, novo, conhecido)
+    cor[sel] = cor[sel] * (1 - a_cab[:, None]) + novo * a_cab[:, None]
+# óculos escuros pintados na cara (o Personaije: o site põe-lhe uns óculos de verdade por cima): à volta dos olhos, o
+# que não tem cor de pele (as lentes azuis, a armação escura) passa a pele, por difusão a partir da pele à volta
+if os.environ.get('OCULOS_COR'):
+    import scipy.sparse as sp, scipy.sparse.linalg as spl
+    pp = pts[pele]; ec = (np.array(marcos['joint-l-eye']) + np.array(marcos['joint-r-eye'])) / 2
+    # a frente (lentes e armação) e as hastes, para trás até depois das orelhas
+    frente_o = (np.abs(pp[:, 0] - ec[0]) < 0.085) & (pp[:, 2] > ec[2] - 0.046) & (pp[:, 2] < ec[2] + 0.038) & (pp[:, 1] < ec[1] + 0.05)
+    caixa = frente_o.copy()
+    caixa |= (np.abs(pp[:, 0] - ec[0]) < 0.1) & (pp[:, 2] > ec[2] - 0.01) & (pp[:, 2] < ec[2] + 0.03) & (pp[:, 1] < ec[1] + 0.16)
+    # a pele (mesmo na sombra) é bem mais vermelha que azul; as lentes são azuis e a armação cinzenta
+    vid = caixa & (cor[:, 0] - cor[:, 2] < np.where(frente_o, 28, 20))
+    arv_p = cKDTree(pp)
+    m2 = np.zeros(len(pp), bool); m2[np.unique(np.concatenate(arv_p.query_ball_point(pp[vid], 0.005)))] = True
+    vid = m2 & caixa   # alargada: a orla tem cor misturada
+    print('óculos pintados: píxeis', int(vid.sum()))
+    # preenchimento harmónico (a cor da pele à volta, sem manchas): grafo dos vizinhos mais perto, só onde interessa
+    sub = np.unique(np.concatenate(arv_p.query_ball_point(pp[vid][::7], 0.012)))
+    _, jn = cKDTree(pp[sub]).query(pp[sub], k=9)
+    n_ = len(sub); I_ = np.repeat(np.arange(n_), 8); J_ = jn[:, 1:].ravel()
+    A_ = sp.csr_matrix((np.ones(len(I_)), (I_, J_)), shape=(n_, n_)); A_ = ((A_ + A_.T) > 0).astype(float)
+    L_ = sp.diags(np.asarray(A_.sum(1)).ravel()) - A_
+    u = vid[sub]; f_ = ~u
+    rhs = -(L_[u][:, f_] @ cor[sub][f_])
+    fac = spl.factorized(L_[u][:, u].tocsc())
+    c_ = cor[sub].copy(); c_[u] = np.stack([fac(rhs[:, k]) for k in range(3)], 1)
+    cor[sub] = c_
+# cabelo em pé (o Personaije, com CABELO no ajuste): o couro cabeludo ficou com a forma do crânio, abaixo dos picos, e
+# a cor mais perto era a do fundo entre eles (pele). Onde a cabeça gerada tem cabelo acima do crânio, a cor passa a ser
+# a do cabelo (a mediana desses pontos), com a variação de luz que lá estava
+if os.environ.get('CABELO_COR') and ATLAS:
+    pc = pts_c[pele]; ec = (np.array(marcos['joint-l-eye']) + np.array(marcos['joint-r-eye'])) / 2
+    topo = np.nonzero(pc[:, 2] > ec[2] + 0.03)[0]
+    arv_c, cores_c = atlas_cor._nuvem(lh_f)
+    Q = arv_c.data * np.array([S, S, S]) - np.array([0, 0, base * S])   # a cabeça gerada em metros
+    perto_t = Q[:, 2] > ec[2] + 0.03
+    dq, jq = cKDTree(pc[topo]).query(Q[perto_t])
+    alto = dq > float(os.environ.get('CABELO_ALTO', '0.008'))
+    cnt = np.zeros(len(topo)); np.add.at(cnt, jq[alto & (dq < 0.03)], 1)
+    _, jn = cKDTree(pc[topo]).query(pc[topo], k=16)
+    wc = (cnt > 0).astype(float)
+    for _ in range(10): wc = wc[jn].mean(1)
+    wc = np.clip((wc - 0.12) * 2.5, 0, 1)   # orla limpa (sem pintas soltas na testa)
+    cab_cor = np.median(cores_c[perto_t][alto], 0)
+    lum = cor[topo].mean(1); var = np.clip(lum / np.median(lum), 0.7, 1.3) ** 0.4
+    print('cabelo: cor', cab_cor.round(0), 'píxeis', int((wc > 0.5).sum()))
+    cor[topo] = cor[topo] * (1 - wc[:, None]) + (cab_cor * var[:, None]) * wc[:, None]
 img[pix[pele, 1], pix[pele, 0]] = cor; ok[pix[pele, 1], pix[pele, 0]] = True
 
 # ---------- olhos: UV planares e a textura da íris ----------
