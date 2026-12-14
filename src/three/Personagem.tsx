@@ -38,6 +38,17 @@ export interface EstadoPersonagem {
   cigarro: number
   /** para onde vira a cabeça (como o rato: x e y entre -1 e 1); null segue o rato */
   olhar: THREE.Vector2 | null
+  /** 0 = de pé, 1 = sentado (assento à altura SENTADO.assento, atrás dele: o grupo fica onde estão os pés) */
+  sentar?: number
+}
+
+/** pose sentada, no espaço do personagem (metros; +z para a frente, +x para a esquerda dele) */
+export const SENTADO = {
+  /** quanto a anca desce e recua (num sofá de assento a ~0,55 m, fundo) */
+  anca: new THREE.Vector3(0, -0.19, -0.43),
+  /** tornozelos: afastados e um nadinha para trás dos pés de pé */
+  tornozeloX: 0.17,
+  tornozeloZ: -0.02,
 }
 interface Props {
   /** chamado no momento em que um gesto chega ao ponto alto (o fumo sai, o kebab é entregue) */
@@ -773,9 +784,38 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         ossos[n].bone.quaternion.multiply(tq.copy(ID).slerp(tq2, en.w))
       }
     }
+    // sentado: a anca desce e recua, a bacia roda para trás e as costas encostam-se; a cabeça endireita-se
+    const sw = E ? ss(clamp(E.sentar ?? 0, 0, 1), 0, 1) : 0
+    if (sw > 0.001) {
+      anca.bone.position.addScaledVector(SENTADO.anca, sw)
+      torcer('Hips', X, -0.3 * sw)
+      torcer('Spine1', X, -0.1 * sw)
+      torcer('Neck', X, 0.2 * sw)
+      torcer('Head', X, 0.12 * sw)
+    }
     cena.updateMatrixWorld(true)
 
     // ---- 3. IK ----
+    // sentado: pés no chão à frente do assento, joelhos para a frente e um pouco para fora
+    if (sw > 0.001) {
+      cena.getWorldQuaternion(tq2)
+      for (const p of PES) {
+        const A = ossos[p.lado + 'UpLeg'].bone
+        const F = ossos[p.lado + 'Leg'].bone
+        const H = ossos[p.lado + 'Foot'].bone
+        const sx = p.lado === 'Left' ? 1 : -1
+        T.q0[0].copy(A.quaternion)
+        T.q0[1].copy(F.quaternion)
+        cena.localToWorld(alvo.set(sx * SENTADO.tornozeloX, p.tornozelo.y, p.tornozelo.z + SENTADO.tornozeloZ))
+        ik2(A, F, H, alvo, polo.set(sx * 0.3, 0, 1).applyQuaternion(tq2))
+        A.quaternion.copy(T.q0[0].slerp(A.quaternion, sw))
+        F.quaternion.copy(T.q0[1].slerp(F.quaternion, sw))
+        A.updateMatrixWorld(true)
+        // planta do pé paralela ao chão (a pose de descanso dele, rodada com o grupo)
+        H.getWorldQuaternion(T.qCur)
+        rodarMundo(H, qc.copy(tq2).multiply(p.rest).multiply(T.qCur.invert()).slerp(ID, 1 - sw))
+      }
+    }
     // pernas: na dança os pés ficam onde estão em descanso e os joelhos dobram (sempre para a frente)
     if (dw > 0) {
       for (const p of PES) {
@@ -835,6 +875,17 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         ded.copy(alvo).sub(cot).normalize().addScaledVector(palmaC, -0.3).normalize()
       }
       braco('Right', alvo, polo, qm, sobe * fu.w, 0.12)
+    }
+
+    // sentado: a mão livre pousa na coxa, palma para baixo e dedos para o joelho
+    if (sw > 0.001 && dw <= 0) {
+      ossos.LeftUpLeg.bone.getWorldPosition(va)
+      ossos.LeftLeg.bone.getWorldPosition(vb)
+      alvo.copy(va).lerp(vb, 0.42)
+      alvo.y += 0.075
+      cena.getWorldQuaternion(tq2)
+      const ded = T.ded.copy(vb).sub(va).normalize()
+      braco('Left', alvo, polo.set(0.6, 0, -1).applyQuaternion(tq2), maoPara('Left', ded, vd.set(0, -1, 0), T.qMao), sw, 0.1)
     }
 
     // braço esquerdo: na dança bomba também, com o punho fechado

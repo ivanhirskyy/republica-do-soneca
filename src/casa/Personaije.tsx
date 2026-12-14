@@ -1,5 +1,5 @@
 // O Personaije cá em casa (NPC). Passa o tempo na cozinha, ao pé da mesa, e de vez em quando vai à sala fumar um
-// cigarro e volta. Anda por uma rota de pontos marcados:
+// cigarro, sentado no sofá, e volta. Anda por uma rota de pontos marcados:
 // - abre as portas que encontrar fechadas, parado fora do raio da folha;
 // - espera se o jogador lhe estiver à frente;
 // - o clipe de andar acompanha a velocidade, para os pés não patinarem.
@@ -28,13 +28,15 @@ const ROTA: Ponto[] = [
   { x: 4.4, z: 1.75 },
   { x: 4.6, z: 3.95 }, // fora do raio da porta da sala (abre para o corredor)
   { x: 4.45, z: 4.9, porta: 'sala' },
-  { x: 4.6, z: 5.6 },
-  { x: 5.2, z: 6.15 }, // na sala, entre a mesinha e o móvel da TV
+  { x: 4.3, z: 5.6 },
+  { x: 3.3, z: 6.3 }, // entre o cadeirão e a mesinha
+  { x: 3.22, z: 7.1 },
+  { x: 2.97, z: 7.47 }, // à frente do lugar do meio do sofá (a 11 cm da frente do assento), onde se senta
 ]
 const VOLTA = [...ROTA].reverse()
-/** para onde fica virado: na cozinha para a mesa, na sala para o sofá */
+/** para onde fica virado: na cozinha para a mesa; na sala de costas para o sofá, para se sentar (virado para a TV) */
 const YAW_COZINHA = -Math.PI / 2
-const YAW_SALA = Math.atan2(-1, 0.45)
+const YAW_SALA = Math.PI / 2
 
 const VMAX = 0.95
 const ACEL = 1.6
@@ -88,8 +90,8 @@ function NPC() {
   const grupo = useRef<THREE.Group>(null)
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
-  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: VMAX / ANDAR_VEL, cigarro: 0, olhar: new THREE.Vector2() })
   const sala = INICIO === 'sala'
+  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: VMAX / ANDAR_VEL, cigarro: 0, olhar: new THREE.Vector2(), sentar: sala ? 1 : 0 })
   const S = useRef({
     modo: (sala ? 'fumar' : 'casa') as Modo,
     /** tempo no modo atual */
@@ -108,7 +110,8 @@ function NPC() {
     /** segundos de conversa que faltam (fica virado para o jogador) */
     conversa: 0,
     fumadas: 0,
-    proxima: 2,
+    /** quando é a próxima passa (Infinity até estar sentado) */
+    proxima: sala ? 1.5 : Infinity,
     falas: 0,
   })
   const ocupante = useMemo(() => ({ x: S.current.pos.x, z: S.current.pos.y }), [])
@@ -151,6 +154,7 @@ function NPC() {
     let vAlvo = 0
     let yawAlvo = s.yaw
     let cigarro = 0
+    let sentar = 0
     if (s.modo === 'casa') {
       yawAlvo = YAW_COZINHA
       if (s.t > s.espera && s.conversa <= 0) {
@@ -162,15 +166,20 @@ function NPC() {
       }
     } else if (s.modo === 'fumar') {
       yawAlvo = YAW_SALA
-      // tira o cigarro, dá umas quantas passas com tempo entre elas, guarda-o e volta para a cozinha
-      cigarro = s.fumadas < FUMADAS || s.t < s.proxima ? 1 : 0
+      // vira-se de costas para o sofá e senta-se; tira o cigarro, dá umas quantas passas com tempo entre elas, guarda-o,
+      // levanta-se e volta para a cozinha
+      const acabou = s.fumadas >= FUMADAS && s.t > s.proxima
+      if (acabou) sentar = e.cigarro < 0.02 ? 0 : 1
+      else sentar = e.sentar! > 0 || Math.abs(angulo(YAW_SALA - s.yaw)) < 0.12 ? 1 : 0
+      if (e.sentar! >= 0.98 && s.proxima === Infinity) s.proxima = s.t + 1.2
+      cigarro = e.sentar! > 0.9 && !acabou ? 1 : 0
       if (s.fumadas < FUMADAS && s.t > s.proxima && s.conversa <= 0) {
         p.current?.gesto('fumar')
         s.fumadas++
         // depois da última passa guarda o cigarro quando o gesto acaba
         s.proxima = s.t + (s.fumadas < FUMADAS ? 7.5 + Math.random() * 3 : 5.5)
       }
-      if (s.fumadas >= FUMADAS && s.t > s.proxima + 1.2 && e.cigarro < 0.02) {
+      if (acabou && e.cigarro < 0.02 && e.sentar! < 0.02) {
         s.modo = 'voltar'
         s.t = 0
         s.rota = VOLTA
@@ -202,7 +211,7 @@ function NPC() {
             s.modo = s.rota === ROTA ? 'fumar' : 'casa'
             s.t = 0
             s.fumadas = 0
-            s.proxima = 2.2
+            s.proxima = Infinity
             s.espera = 45 + Math.random() * 45
             vAlvo = 0
           } else s.i++
@@ -219,7 +228,7 @@ function NPC() {
     // a conversar: para e vira-se para o jogador
     if (s.conversa > 0) {
       vAlvo = 0
-      yawAlvo = paraJogador
+      if (s.modo !== 'fumar') yawAlvo = paraJogador // (sentado no sofá fica onde está, só vira a cabeça)
       cigarro = Math.max(cigarro, e.cigarro > 0.5 ? 1 : 0)
     }
 
@@ -238,6 +247,7 @@ function NPC() {
     e.andar += (andar - e.andar) * Math.min(1, dt * 8)
     e.ritmo = VMAX / ANDAR_VEL
     e.cigarro = THREE.MathUtils.clamp(e.cigarro + Math.sign(cigarro - e.cigarro) * dt * 1.4, 0, 1)
+    e.sentar = THREE.MathUtils.clamp(e.sentar! + Math.sign(sentar - e.sentar!) * dt * 0.9, 0, 1)
     // cabeça: segue o jogador se estiver perto e à frente (a andar, olha para o caminho)
     const off = angulo(paraJogador - s.yaw)
     if (distJogador < 4.5 && Math.abs(off) < 1.7 && s.v < 0.3) {
