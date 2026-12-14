@@ -201,9 +201,9 @@ for _ in range(2): orla = np.maximum(orla, np.minimum(1, A @ orla))
 peso *= 1 - 0.8 * orla
 orelha = col('g:ears')[iv] > 0.5
 peso[orelha] *= env('ORELHAS', '0.25')
-# pescoço: fica com a forma do MakeHuman (no alvo é o tubo da cabeça gerada enfiado na gola, e o registo enterrava-o
-# nos ombros)
-peso *= 1 - env('PESCOCO_SOLTO', '0.8') * np.clip((Wb[:, B['Neck']] - 0.2) / 0.4, 0, 1)
+# pescoço: PESCOCO_SOLTO > 0 deixa-o com a forma do MakeHuman (fino; sai da gola como um pau). Por omissão segue o
+# tubo grosso do pescoço do Líder, que é o que um gordo de fato Mao tem
+peso *= 1 - env('PESCOCO_SOLTO', '0') * np.clip((Wb[:, B['Neck']] - 0.2) / 0.4, 0, 1)
 ancora = np.where(np.isin(parte_t, [1, 2]), 0.3 * (1 - peso), 0.0) + ancora_cara
 # marcos presos (no corpo: índices em iv)
 lm_b = mapa[lm_v[ok]]; lm_q = lm_t[ok]; FORCA_LM = env('FORCA_MARCOS', '3')
@@ -294,11 +294,12 @@ for lado, n in (('l', 'p:olho.L'), ('r', 'p:olho.R')):
     marcos[f'joint-{lado}-eye'] = c.tolist()
 
 # ---------- 5. pose da cabeça ----------
-# A cabeça gerada do Líder olha para cima (o encaixe pela cara inclinou-a ~12°) e está enfiada na gola (o queixo
-# fica abaixo da borda da gola). Endireita-se (o pescoço roda 40%, a cabeça o resto) e ergue-se, esticando o pescoço.
+# A cabeça gerada do Líder olha para cima (o encaixe pela cara inclinou-a ~12°): endireita-se 60% (o pescoço roda 40%,
+# a cabeça o resto). ERGUE sobe-a, esticando o pescoço; por omissão não (ficava um pescoço comprido e fino a sair
+# da gola alta).
 # A cor continua a ser tirada das posições de antes (co_cor), que são as que coincidem com o Líder.
 x_cor = x.copy()
-ang = -float(_R.from_matrix(Rh).as_rotvec()[0]) * env('ENDIREITA', '1'); ergue = env('ERGUE', '0.03')
+ang = -float(_R.from_matrix(Rh).as_rotvec()[0]) * env('ENDIREITA', '0.6'); ergue = env('ERGUE', '0')
 def rx(p, piv, a_):
     c_, s_ = np.cos(a_), np.sin(a_); q = p - piv
     return piv + np.stack([q[..., 0], c_ * q[..., 1] - s_ * q[..., 2], s_ * q[..., 1] + c_ * q[..., 2]], -1)

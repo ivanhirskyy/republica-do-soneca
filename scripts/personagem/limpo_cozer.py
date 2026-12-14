@@ -78,7 +78,12 @@ if 'w_pesc' in d.files:
     zg = np.where(np.isfinite(dd_), gola[np.minimum(jj_, len(gola) - 1), 2], -np.inf).max(1)
     wpc = (d['w_pesc'] + d['w_cab'])[tri[qual[pele]]].mean(1)
     queixo_z = marcos['queixo'][2]
-    wn = np.clip((pp[:, 2] - zg - 0.002) / 0.008, 0, 1) * np.clip((queixo_z + 0.006 - pp[:, 2]) / 0.012, 0, 1) * (wpc > 0.3)
+    # acima da borda da gola (à frente, dos lados e atrás) passa a pele o que tirou a cor do fato do Líder (w_cab
+    # pequeno: estava dentro da gola) e, debaixo do queixo, também a sombra da cabeça
+    acima = np.clip((pp[:, 2] - zg - 0.002) / 0.008, 0, 1) * (wpc > 0.3)
+    do_fato = np.clip((0.6 - w_cab) / 0.3, 0, 1)
+    sob_queixo = np.clip((queixo_z + 0.006 - pp[:, 2]) / 0.012, 0, 1)
+    wn = acima * np.maximum(do_fato, sob_queixo)
     bochechas = np.zeros(len(pp), bool)
     for l_ in 'lr':
         ponto = np.array(marcos[f'joint-{l_}-eye']) + np.array([0, -0.012, -0.035])
@@ -100,11 +105,13 @@ for k, lado in ((1, 'l'), (2, 'r')):
     tuv[t_] = 0.5 + 0.5 * np.stack([p @ e1, p @ e2], -1) / r
     print('olho', lado, 'triângulos', len(t_), 'raio %.1f mm' % (r * 1000))
 TO = 128; yy, xx = np.mgrid[0:TO, 0:TO]; rr = np.hypot(xx + 0.5 - TO / 2, yy + 0.5 - TO / 2) / (TO / 2)
-olho = np.ones((TO, TO, 3)) * np.array([226, 220, 210])
-olho[rr < 0.44] = [70, 46, 32]
-olho[(rr < 0.44) & (rr > 0.30)] = [92, 62, 42]
-olho[(rr >= 0.40) & (rr < 0.46)] = [32, 22, 18]
-olho[rr < 0.17] = [10, 8, 8]
+# esclera nada branca de mais (senão os olhos estreitos dele ficam arregalados) e íris grande, castanha-escura
+olho = np.ones((TO, TO, 3)) * np.array([196, 186, 176])
+olho[rr > 0.75] = [150, 136, 126]
+olho[rr < 0.56] = [52, 34, 24]
+olho[(rr < 0.56) & (rr > 0.36)] = [74, 50, 34]
+olho[(rr >= 0.50) & (rr < 0.58)] = [24, 17, 14]
+olho[rr < 0.2] = [8, 7, 7]
 olho[(np.hypot(xx - TO * 0.42, yy - TO * 0.40) < TO * 0.045)] = [245, 245, 245]   # o brilho
 olho = ndimage.gaussian_filter(olho, (0.8, 0.8, 0))
 Image.fromarray(olho.astype(np.uint8)).save(saida.replace('.png', '_olho.png'))

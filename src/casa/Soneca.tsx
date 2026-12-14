@@ -22,20 +22,20 @@ const BASE = import.meta.env.BASE_URL
 const SONECA: Modelo = {
   glb: BASE + 'models/soneca.glb',
   anim: BASE + 'models/soneca-anim.bin',
-  boca: [0.006, 1.562, 0.163],
+  boca: [0.005, 1.543, 0.161],
   altura: 1.771,
   andarVel: 1.43,
   fuma: 'charro',
   rugosidade: 0.85,
 }
 const NOME = 'Rei Soneca'
-/** o modelo limpo endireitou e ergueu a cabeça na pose de descanso (a do Líder olhava para cima e estava enfiada na
- *  gola): os óculos, dados no espaço do Líder, vão com ela (a matriz "cabeca" do soneca_marcos.json do limpo_rig.py, por linhas) */
+/** o modelo limpo endireitou a cabeça na pose de descanso (a do Líder olhava para cima): os óculos, dados no espaço
+ *  do Líder, vão com ela (a matriz "cabeca" do soneca_marcos.json do limpo_rig.py, por linhas) */
 // prettier-ignore
 const CABECA = new THREE.Matrix4().set(
   1, 0, 0, 0,
-  0, 0.977659, -0.210195, 0.065769,
-  0, 0.210195, 0.977659, -0.320063,
+  0, 0.991938, -0.126723, 0.013217,
+  0, 0.126723, 0.991938, -0.193017,
   0, 0, 0, 1,
 )
 

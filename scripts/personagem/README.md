@@ -121,7 +121,8 @@ antebraço, maxilar, olhos e pálpebras). Na pasta de trabalho do Soneca (com `l
    com a cara pintada) e o interior da boca e das narinas segue a pele por interpolação harmónica. `ETAPA=deformar` ou
    `ETAPA=xb0` param a meio e `DEPURAR=x.npz` grava os pesos do registo, para ver onde é que a malha se estraga.
    No fim endireita a cabeça (`ENDIREITA`, fração da inclinação que o encaixe pela cara lhe deu: a do Líder olha 12°
-   para cima) e ergue-a (`ERGUE`, 0,03 m: o queixo do Líder fica abaixo da borda da gola), esticando o pescoço; grava
+   para cima; 0,6) e pode erguê-la (`ERGUE`, m, esticando o pescoço; 0: comparadas três variantes, a cabeça erguida
+   num pescoço fino a sair da gola alta ficava pior que o pescoço grosso do Líder); grava
    `co_cor` (as posições de antes, para tirar a cor), os ossos novos do pescoço e da cabeça e `cabeca_m`, a mesma
    transformação no espaço do glTF (o site aplica-a aos óculos).
 5. `python limpo_cozer.py public/models aj.npz lid_corpo.npz lid_cabeca.npz 2048 tex.png` — o atlas (cor do Líder;
