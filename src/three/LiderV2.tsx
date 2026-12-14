@@ -78,7 +78,7 @@ async function carregar(base: string, lo: number[], ext: number[]) {
   return g
 }
 
-function useMeta() {
+export function useMeta() {
   return suspend(() => fetch(BASE + 'meta.json').then((r) => r.json() as Promise<Meta>), ['lider2-meta']) as Meta
 }
 
@@ -199,7 +199,7 @@ function contorno(pts: THREE.Vector2[], r: number, alvo: THREE.Shape | THREE.Pat
   alvo.closePath()
 }
 
-function Oculos({ o }: { o: MetaOculos }) {
+export function Oculos({ o }: { o: MetaOculos }) {
   const { armacao, lentes, hastes } = useMemo(() => {
     const curvar = (g: THREE.BufferGeometry, recuo: number) => {
       const p = g.attributes.position as THREE.BufferAttribute

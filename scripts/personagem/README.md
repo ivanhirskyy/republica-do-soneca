@@ -77,6 +77,26 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
    O andar usa o primeiro frame do idle como referência (o `:idle` no fim): com o primeiro frame do próprio andar,
    esse passo passava a ser a pose de descanso dele e a passada saía torta.
 
+## O Soneca (o Líder de fato, articulado)
+
+O NPC do Soneca na Residência Oficial é o Líder V2 do site (fato preto, a cabeça com a cara dele) com o corpo-molde
+do passo 8 por baixo: a mesma pele que estica, dedos e esqueleto, e as cores tiradas das fotografias do Líder.
+
+1. `python lider_extrair.py public/models` — as malhas do Líder V2 em `lid_corpo.npz` e `lid_cabeca.npz`, com os pesos
+   das vistas de cada vértice.
+2. `blender -b -P lider_blend.py` — `lid.blend`; a cabeça é decimada (0,3: tinha 52 mil triângulos), lisa e com UV.
+3. `python juntas.py lid cams.json frente_q.png juntas.json` — as juntas numa vista de frente do Líder posta num
+   quadrado cinzento (num recorte alto o mediapipe não encontra a pose); `cams.json` é a câmara dessa vista.
+4. Molde como no passo 8, com 1,776 m: `molde_exportar.py -- antigo.glb juntas.json 1.776 molde_in.npz` (em `lid.blend`)
+   e `python molde_ajustar.py molde_in.npz lid mol`.
+5. Em vez do `pintar.py`, `cozer.py` coze a cor do Líder (as fotografias projetadas, com os pesos das vistas) nos UV:
+   `python cozer.py public/models mol_corpo.npz lid_corpo.npz corpo 2048 tex_corpo.png` e
+   `python cozer.py public/models lid_cabeca.npz lid_cabeca.npz cabeca 1024 tex_cabeca.png`.
+6. `molde_rig.py -- antigo.glb juntas.json molde_in.npz mol_molde.npz tex 1.776 soneca.glb` e o passo 9 com
+   `soneca.glb soneca-anim` (o JSON sai igual ao do Personaije: só o `.bin` vai para `public/models/soneca-anim.bin`).
+
+Os óculos não fazem parte da malha: o site põe os do Líder V2 presos ao osso da cabeça.
+
 `render.py in.glb prefixo` faz renders de verificação em Blender (corpo de 5 ângulos e grandes planos da cabeça).
 
 Os scripts da versão anterior (humano MakeHuman deformado para a folha) estão em `antigo-mpfb/`.

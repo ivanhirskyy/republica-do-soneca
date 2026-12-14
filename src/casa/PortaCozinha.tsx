@@ -3,11 +3,12 @@
 // de vidro impresso (fosco, às manchas, desfoca o que está atrás) até à altura do puxador e de madeira almofadada
 // por baixo. Abre para dentro da cozinha com a mira (tecla E); fechada não se passa.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useInterativo } from './interacao'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { B, mat, rnd, textura } from './pecas'
+import { OCUPANTES, registarPorta } from './portas'
 
 /** o caixilho todo no vão da parede do pátio (parede em z 0.59–0.81, a cozinha para +z) */
 const X0 = 2.0
@@ -153,12 +154,14 @@ export function PortaCozinha() {
   useInterativo(tudo, () => ({
     nome: aberta.current ? 'Fechar' : 'Abrir',
     fazer: () => {
-      const noVao = camera.position.x > XM - 0.2 && camera.position.x < X1 + 0.2 && Math.abs(camera.position.z - 0.7) < 0.4
-      if (aberta.current && noVao) return
+      const noVao = (p: { x: number; z: number }) => p.x > XM - 0.2 && p.x < X1 + 0.2 && Math.abs(p.z - 0.7) < 0.4
+      if (aberta.current && (noVao(camera.position) || [...OCUPANTES].some(noVao))) return
       aberta.current = !aberta.current
       COLISOES_PORTA_COZINHA[1][4] = aberta.current ? 100 : -1
     },
   }))
+  // (o Soneca abre-a quando vai à garagem)
+  useEffect(() => registarPorta('pátio', { aberta, ang, col: COLISOES_PORTA_COZINHA[1] }), [])
   useFrame((_, dt) => {
     // abre para dentro da cozinha (+z), a rodar na dobradiça do lado de x maior
     const alvo = aberta.current ? 1.62 : 0
