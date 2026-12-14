@@ -1,0 +1,292 @@
+# Modelo limpo, passo 3: o humano base toma a forma do alvo, cabeça incluída.
+# 1) segue o esqueleto novo pelos pesos (como o molde_ajustar);
+# 2) cabeça: semelhança (escala, rotação, posição) que leva os marcos da cara do MakeHuman aos do alvo (mediapipe,
+#    limpo_marcos.py) e depois uma deformação suave (thin plate) para os marcos coincidirem;
+# 3) registo não rígido contra a superfície do alvo, com os marcos da cara presos. A frente da cara fica como a
+#    deformação a deixou (no alvo os olhos e a boca são só pintura), as orelhas puxam pouco, as mãos não puxam (as do
+#    alvo são blocos) e o interior da boca e das narinas segue a pele à volta;
+# 4) olhos e dentes (peças à parte) acompanham a cara: translação e escala.
+# uso: python limpo_ajustar.py entrada.npz marcos_mh.npz marcos_alvo.npz saida.npz
+import sys, os, json, numpy as np, scipy.sparse as sp, scipy.sparse.linalg as spl
+from scipy.spatial import cKDTree
+from scipy.interpolate import RBFInterpolator
+
+d = dict(np.load(sys.argv[1])); mh_m = np.load(sys.argv[2]); al_m = np.load(sys.argv[3]); saida = sys.argv[4]
+env = lambda k, v: float(os.environ.get(k, v))
+nomes = [str(n) for n in d['nomes']]; B = {n: i for i, n in enumerate(nomes)}
+tco, ttri, W = d['tco'], d['ttri'], d['W']
+W = W / np.maximum(W.sum(1, keepdims=True), 1e-9)
+xn = [str(n) for n in d['xnomes']]; Xg = d['X']
+col = lambda n: Xg[:, xn.index(n)]
+S, base = float(d['S']), float(d['base'])
+nv = len(tco)
+corpo = col('p:corpo') > 0.5
+pecas = {n: np.nonzero(col(n) > 0.5)[0] for n in ('p:olho.L', 'p:olho.R', 'p:dentes_cima', 'p:dentes_baixo')}
+
+# ---------- 1. reesqueletizar ----------
+def rot(a, b):
+    a = a / np.linalg.norm(a); b = b / np.linalg.norm(b); v = np.cross(a, b); c = a @ b
+    if np.linalg.norm(v) < 1e-9: return np.eye(3)
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K / (1 + c)
+x = np.zeros_like(tco)
+for i, n in enumerate(nomes):
+    if not W[:, i].any(): continue
+    a0, a1, b0, b1 = d['vh'][i], d['vt'][i], d['nh'][i], d['nt'][i]
+    R = rot(a1 - a0, b1 - b0); ax = (a1 - a0) / np.linalg.norm(a1 - a0)
+    k = np.linalg.norm(b1 - b0) / np.linalg.norm(a1 - a0)
+    if (n.startswith(('LeftHand', 'RightHand')) and n not in ('LeftHand', 'RightHand')) or n == 'Head': k = 1.0
+    loc = tco - a0; t = loc @ ax; Lb = np.linalg.norm(a1 - a0); tc = np.clip(t, 0, Lb)
+    loc = loc + ((k - 1) * tc)[:, None] * ax
+    x += W[:, i:i + 1] * (loc @ R.T + b0)
+print('reesqueletizado: deslocamento médio %.3f m' % np.linalg.norm(x - tco, axis=1).mean())
+
+# ---------- marcos da cara ----------
+# do MakeHuman: o vértice da cara mais perto de cada marco (as coordenadas do render são as do humano base)
+cara_idx = np.nonzero(corpo & (W[:, B['Head']] > 0.5))[0]
+# (o render do humano base leva os olhos e os dentes: um raio entre as pálpebras ou os lábios bate no globo ou nos
+# dentes, perto da beira, e não no fundo da órbita ou da garganta; o que mesmo assim fica longe da pele sai, e a íris
+# (468+) é do globo, não da pele)
+mh_p = np.nan_to_num(mh_m['p'], nan=1e3)
+dl, j = cKDTree(tco[cara_idx]).query(mh_p)
+lm_v = cara_idx[j]
+lm_t = al_m['p'] * np.array([S, S, S]) - np.array([0, 0, base * S])
+ok = ~np.isnan(lm_t[:, 0]) & ~np.isnan(mh_m['p'][:, 0]) & (dl < env('MARCO_LONGE', '0.006')) & (np.arange(len(dl)) < 468)
+print('marcos válidos', ok.sum())
+
+# ---------- por dentro: boca e órbitas ----------
+# vértices da cabeça cuja normal (no humano base) volta a bater na própria cabeça: o interior da boca, das narinas e
+# das órbitas. No alvo não há nada disto (é uma superfície pintada): não puxam no registo, seguem os vizinhos.
+def normais(co, tri):
+    fn = np.cross(co[tri[:, 1]] - co[tri[:, 0]], co[tri[:, 2]] - co[tri[:, 0]])
+    vn = np.zeros_like(co)
+    for k in range(3): np.add.at(vn, tri[:, k], fn)
+    return vn / (np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12)
+def dentro_mask():
+    cab = corpo & (W[:, B['Head']] > 0.3)
+    tc = ttri[cab[ttri].all(1) & corpo[ttri].all(1)]
+    vn = normais(tco, ttri[corpo[ttri].all(1)])
+    A0, A1, A2 = tco[tc[:, 0]], tco[tc[:, 1]], tco[tc[:, 2]]
+    e1, e2 = A1 - A0, A2 - A0
+    out = np.zeros(nv, bool)
+    for i in np.nonzero(cab)[0]:
+        o = tco[i] + vn[i] * 1e-4; dv = vn[i]
+        pv = np.cross(dv, e2); det = (e1 * pv).sum(1)
+        okd = np.abs(det) > 1e-12; inv = 1 / np.where(okd, det, 1)
+        tv = o - A0; u = (tv * pv).sum(1) * inv
+        qv = np.cross(tv, e1); v = (qv @ dv) * inv; t = (e2 * qv).sum(1) * inv
+        hit = okd & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-4) & (t < 0.06)
+        out[i] = hit.any()
+    return out
+dentro = dentro_mask()
+print('vértices por dentro (boca, narinas, órbitas):', dentro.sum())
+
+# ---------- 2. cabeça: semelhança e deformação ----------
+h_w = np.clip(W[:, B['Head']] + 0.5 * W[:, B['Neck']], 0, 1)
+P, Q = x[lm_v[ok]], lm_t[ok]
+mp_, mq = P.mean(0), Q.mean(0)
+U_, s_, Vt = np.linalg.svd((Q - mq).T @ (P - mp_))
+Rh = U_ @ np.diag([1, 1, np.sign(np.linalg.det(U_ @ Vt))]) @ Vt
+esc = s_.sum() / ((P - mp_) ** 2).sum()
+sim = lambda p: (p - mp_) @ Rh.T * esc + mq
+print('cabeça: escala %.3f, rotação %.1f°, deslocação %.3f m' % (esc, np.degrees(np.arccos(np.clip((np.trace(Rh) - 1) / 2, -1, 1))), np.linalg.norm(mq - mp_)))
+x = x + h_w[:, None] * (sim(x) - x)
+# deformação suave da cara (só onde a cabeça manda; desaparece longe dos marcos)
+G = x[lm_v[ok]]
+rbf = RBFInterpolator(G, lm_t[ok] - G, kernel='thin_plate_spline', smoothing=env('SUAVE', '1e-4'), degree=1)
+print('marcos antes da deformação: erro médio %.1f mm' % (np.linalg.norm(lm_t[ok] - G, axis=1).mean() * 1000))
+dist_lm, _ = cKDTree(G).query(x)
+fall = h_w * np.exp(-(dist_lm / env('ALCANCE', '0.035')) ** 2)
+cab_v = np.nonzero(fall > 1e-3)[0]
+x0w = x.copy()
+x[cab_v] += fall[cab_v, None] * rbf(x[cab_v])
+print('marcos depois da deformação: erro médio %.1f mm' % (np.linalg.norm(lm_t[ok] - x[lm_v[ok]], axis=1).mean() * 1000))
+if os.environ.get('ETAPA') == 'deformar':   # depuração: grava a malha só com a deformação pelos marcos
+    np.savez(saida, co=x, tri=ttri, tuv=d['ttuv'], corpo=corpo, marcos=d['marcos'], S=S, base=base); sys.exit('parado depois da deformação')
+
+# ---------- 3. registo não rígido (só o corpo; as peças vêm depois) ----------
+iv = np.nonzero(corpo)[0]; nb = len(iv)
+mapa = np.full(nv, -1); mapa[iv] = np.arange(nb)
+tri = mapa[ttri[corpo[ttri].all(1)]]
+I = np.r_[tri[:, 0], tri[:, 1], tri[:, 2]]; Jx = np.r_[tri[:, 1], tri[:, 2], tri[:, 0]]
+A = sp.csr_matrix((np.ones(2 * len(I)), (np.r_[I, Jx], np.r_[Jx, I])), shape=(nb, nb)); A.data[:] = 1
+deg = np.asarray(A.sum(1)).ravel()
+L = sp.diags(np.ones(nb)) - sp.diags(1 / deg) @ A
+LtL = (L.T @ L).tocsc()
+An = sp.diags(1 / deg) @ A
+
+Wb = W[iv]
+def soma(pref): return sum(Wb[:, B[n]] for n in nomes if any(n.startswith(p) for p in pref))
+braco = {l: soma([l + 'Arm', l + 'ForeArm', l + 'Hand']) for l in ('Left', 'Right')}
+perna = {l: soma([l + 'UpLeg', l + 'Leg', l + 'Foot', l + 'ToeBase']) for l in ('Left', 'Right')}
+mao = soma(['LeftHand', 'RightHand'])
+parte_t = np.zeros(nb, int)            # 0 tronco, 1/2 braços, 3/4 pernas, 5 cabeça
+parte_t[braco['Left'] > 0.5] = 1; parte_t[braco['Right'] > 0.5] = 2
+parte_t[(perna['Left'] > 0.5) & (parte_t == 0)] = 3; parte_t[(perna['Right'] > 0.5) & (parte_t == 0)] = 4
+parte_t[(h_w[iv] > 0.5) & (parte_t == 0)] = 5
+
+# alvo: amostras na superfície (corpo e cabeça), com normais
+aco, atri, cco, ctri = d['aco'], d['atri'], d['cco'], d['ctri']
+# o corpo alvo à volta do pescoço foi cortado para a cabeça encaixar: dentro do tubo do pescoço da cabeça não conta
+tubo = cco[cco[:, 2] < cco[:, 2].min() + 0.12]
+cx_, cy_ = tubo[:, 0].mean(), tubo[:, 1].mean(); zc = cco[:, 2].min()
+gc = aco[atri].mean(1)
+corte = (gc[:, 2] > zc - 0.07) & (np.hypot(gc[:, 0] - cx_, gc[:, 1] - cy_) < 0.10)
+todos = np.concatenate([aco, cco]); ttodos = np.concatenate([atri[~corte], ctri + len(aco)])
+e_cab = np.r_[np.zeros((~corte).sum(), bool), np.ones(len(ctri), bool)]
+rng = np.random.default_rng(0)
+ar = np.linalg.norm(np.cross(todos[ttodos[:, 1]] - todos[ttodos[:, 0]], todos[ttodos[:, 2]] - todos[ttodos[:, 0]]), axis=1)
+fi = rng.choice(len(ttodos), 400000, p=ar / ar.sum())
+r1, r2 = rng.random(len(fi)), rng.random(len(fi)); s1 = np.sqrt(r1)
+bc = np.stack([1 - s1, s1 * (1 - r2), s1 * r2], 1)
+amo = (todos[ttodos[fi]] * bc[..., None]).sum(1)
+an = normais(todos, ttodos)
+amo_n = (an[ttodos[fi]] * bc[..., None]).sum(1); amo_n /= np.linalg.norm(amo_n, axis=1, keepdims=True) + 1e-12
+# partes do alvo: braços pela distância ao osso (os do alvo estão afastados do corpo), pernas abaixo da virilha,
+# cabeça a malha da cabeça
+nh = d['nh']
+def dist_seg(P, a, b):
+    ab = b - a; t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1); return np.linalg.norm(P - (a + t[:, None] * ab), axis=1)
+parte_a = np.zeros(len(amo), int)
+for l, cod in (('Left', 1), ('Right', 2)):
+    dd = np.minimum(dist_seg(amo, nh[B[l + 'Arm']], nh[B[l + 'ForeArm']]), dist_seg(amo, nh[B[l + 'ForeArm']], nh[B[l + 'Hand']]) * 0.9)
+    dt = np.minimum(dist_seg(amo, nh[B['Hips']], nh[B['Neck']]), 1)
+    parte_a[(dd < 0.11) & (dd < dt * 0.8)] = cod
+anca_z = (nh[B['LeftUpLeg']][2] + nh[B['RightUpLeg']][2]) / 2
+vir = (parte_a == 0) & (amo[:, 2] < anca_z + 0.02)
+parte_a[vir & (amo[:, 0] > 0)] = 3; parte_a[vir & (amo[:, 0] <= 0)] = 4
+parte_a[e_cab[fi] & (amo[:, 2] > nh[B['Neck']][2] + 0.02)] = 5
+pode = {0: [0, 3, 4, 5], 1: [1], 2: [2], 3: [3, 0], 4: [4, 0], 5: [5, 0]}
+arv = {p: (cKDTree(amo[np.isin(parte_a, v)]), np.nonzero(np.isin(parte_a, v))[0]) for p, v in pode.items()}
+print('alvo: amostras por parte', np.bincount(parte_a), ' humano:', np.bincount(parte_t))
+
+xb0 = x[iv].copy()
+# o tronco: o deslocamento do reesqueletizado alisado (sem pregas da mistura de ossos)
+Dsp = xb0 - tco[iv]
+tr = (parte_t == 0).astype(float)[:, None]
+for _ in range(int(env('ALISA_D', '150'))): Dsp = Dsp + 0.7 * tr * (An @ Dsp - Dsp)
+xb0 = tco[iv] + Dsp
+xb = xb0.copy()
+if os.environ.get('ETAPA') == 'xb0':   # depuração: grava o ponto de partida do registo
+    x[iv] = xb0; np.savez(saida, co=x, tri=ttri, tuv=d['ttuv'], corpo=corpo, marcos=d['marcos'], S=S, base=base); sys.exit('parado antes do registo')
+peso = np.ones(nb)
+peso[mao > 0.5] = 0.0
+for l in ('Left', 'Right'):
+    a_, b_ = nh[B[l + 'ForeArm']], nh[B[l + 'Hand']]
+    t_ = ((xb0 - a_) @ (b_ - a_)) / ((b_ - a_) @ (b_ - a_))
+    lado = parte_t == (1 if l == 'Left' else 2)
+    peso[lado] *= np.clip((env('PULSO_T', '0.8') - t_[lado]) / 0.6, 0, 1)
+# cara: perto dos olhos e da boca o alvo é só pintura; orelhas do alvo são placas
+olhos_c = [np.array(json.loads(str(d['marcos']))[k]) for k in ('joint-l-eye', 'joint-r-eye')]
+def zona(centro, r):   # pela distância ao ponto (no humano base), suave
+    dd = np.linalg.norm(tco[iv] - centro, axis=1); return np.clip(1.5 - dd / r, 0, 1)
+olho_z = np.maximum(zona(olhos_c[0], 0.022), zona(olhos_c[1], 0.022))
+peso *= 1 - env('OLHOS_SOLTOS', '0.85') * olho_z
+peso *= 1 - 0.7 * np.clip(col('g:lips')[iv] * 1.0, 0, 1)
+peso[dentro[iv]] = 0
+# a frente da cara fica como a deformação pelos marcos a deixou (o MakeHuman com as proporções do alvo): o alvo ali é
+# uma superfície com a cara pintada e o registo só a estragava. Conta o crânio, o cabelo, o maxilar e o pescoço.
+d_cara, _ = cKDTree(x[lm_v[ok]]).query(xb0)
+frente = np.clip((env('CARA_R', '0.022') - d_cara) / 0.01, 0, 1) * (h_w[iv] > 0.05)
+peso *= 1 - frente
+# e fica presa à forma deformada: sem alvo, o regularizador (bilaplaciano) prolongava o declive da orla e empurrava o
+# interior da boca e do nariz para fora
+cab_t = h_w[iv] > 0.05
+ancora_cara = env('PRENDE_CARA', '2') * frente
+# e uma orla à volta (a beira dos lábios e das pálpebras dobra para dentro)
+orla = dentro[iv].astype(float)
+for _ in range(2): orla = np.maximum(orla, np.minimum(1, A @ orla))
+peso *= 1 - 0.8 * orla
+orelha = col('g:ears')[iv] > 0.5
+peso[orelha] *= env('ORELHAS', '0.25')
+ancora = np.where(np.isin(parte_t, [1, 2]), 0.3 * (1 - peso), 0.0) + ancora_cara
+# marcos presos (no corpo: índices em iv)
+lm_b = mapa[lm_v[ok]]; lm_q = lm_t[ok]; FORCA_LM = env('FORCA_MARCOS', '3')
+for alfa, voltas in ((40, 3), (15, 3), (6, 3), (3, 4)):
+    for _ in range(voltas):
+        vn = normais(xb, tri)
+        alvo_p = np.zeros_like(xb); w = np.zeros(nb)
+        for p, (t, idx) in arv.items():
+            s = np.nonzero(parte_t == p)[0]
+            dist, j = t.query(xb[s], k=8)
+            j = idx[j]
+            okn = (amo_n[j] * vn[s][:, None]).sum(-1) > 0.5
+            dist = np.where(okn, dist, np.inf); kk = dist.argmin(1)
+            jj = j[np.arange(len(s)), kk]; dd = dist[np.arange(len(s)), kk]
+            q = amo[jj]; nq = amo_n[jj]
+            proj = xb[s] - ((xb[s] - q) * nq).sum(1, keepdims=True) * nq
+            val = np.isfinite(dd) & (dd < 0.08)
+            alvo_p[s[val]] = proj[val]; w[s[val]] = peso[s[val]] * np.exp(-(dd[val] / 0.05) ** 2)
+        # termo inverso: o alvo puxa o vértice mais perto (formas que o humano não tem)
+        tv = cKDTree(xb)
+        dist, j = tv.query(amo[::4])
+        okr = (dist < 0.06) & (peso[j] > 0.3) & ((parte_a[::4] == parte_t[j]) | np.isin(parte_a[::4], [0, 3, 4]) & np.isin(parte_t[j], [0, 3, 4]))
+        acc = np.zeros_like(xb); cnt = np.zeros(nb)
+        np.add.at(acc, j[okr], amo[::4][okr]); np.add.at(cnt, j[okr], 1)
+        tem = cnt > 0
+        alvo_p[tem] = (alvo_p[tem] * w[tem, None] + acc[tem] / cnt[tem, None] * 0.5 * peso[tem, None]) / (w[tem, None] + 0.5 * peso[tem, None] + 1e-9)
+        w[tem] = w[tem] + 0.5 * peso[tem]
+        # marcos da cara
+        alvo_p[lm_b] = (alvo_p[lm_b] * w[lm_b, None] + lm_q * FORCA_LM) / (w[lm_b, None] + FORCA_LM)
+        w[lm_b] += FORCA_LM
+        alvo_p = (alvo_p * w[:, None] + xb0 * ancora[:, None]) / np.maximum(w + ancora, 1e-9)[:, None]
+        w = w + ancora
+        M = alfa * LtL + sp.diags(w)
+        rhs = alfa * (LtL @ xb0) + w[:, None] * alvo_p
+        fac = spl.factorized(M.tocsc())
+        xb = np.stack([fac(rhs[:, k]) for k in range(3)], 1)
+    dist, _ = cKDTree(amo).query(xb[peso > 0.5])
+    print(f'alfa {alfa}: distância ao alvo mediana {np.median(dist) * 1000:.1f} mm, p95 {np.percentile(dist, 95) * 1000:.1f} mm; marcos {np.linalg.norm(xb[lm_b] - lm_q, axis=1).mean() * 1000:.1f} mm')
+
+# o interior (boca, narinas, órbitas) não tem alvo: o deslocamento dele é a interpolação harmónica do da pele à volta
+# (fica entre os valores da orla, não sai para fora)
+dd_ = dentro[iv] & cab_t
+if dd_.any():
+    D_ = xb - xb0; Lc = sp.diags(deg) - A
+    li, lo_ = np.nonzero(dd_)[0], np.nonzero(~dd_)[0]
+    Ldd = Lc[li][:, li].tocsc(); Lds = Lc[li][:, lo_]
+    fac = spl.factorized(Ldd)
+    rhs = -(Lds @ D_[lo_])
+    xb[li] = xb0[li] + np.stack([fac(rhs[:, k]) for k in range(3)], 1)
+if os.environ.get('DEPURAR'):   # depuração: pesos e alvos do registo
+    np.savez(os.environ['DEPURAR'], iv=iv, peso=peso, w=w, xb=xb, xb0=xb0, alvo_p=alvo_p, parte_t=parte_t, lm_b=lm_b, lm_q=lm_q)
+# pulso: Taubin numa faixa onde o peso passa do antebraço para a mão (o antebraço do alvo acabava em degrau)
+fa_w = Wb[:, B['LeftForeArm']] + Wb[:, B['RightForeArm']]; mao_w = Wb[:, B['LeftHand']] + Wb[:, B['RightHand']]
+dedo_w = sum(Wb[:, B[n]] for n in nomes if n.startswith(('LeftHand', 'RightHand')) and n not in ('LeftHand', 'RightHand'))
+mw = ((fa_w > 0.02) & (mao_w > 0.02)).astype(float)
+for _ in range(4): mw = np.maximum(mw, np.minimum(1, A @ mw))
+for _ in range(2): mw = An @ mw
+mw = (mw * np.clip(1 - dedo_w / 0.3, 0, 1))[:, None]
+for _ in range(int(env('PULSO_IT', '30'))):
+    xb = xb + 0.5 * mw * (An @ xb - xb); xb = xb - 0.53 * mw * (An @ xb - xb)
+x[iv] = xb
+
+# ---------- 4. olhos e dentes acompanham a cara ----------
+arv_r = cKDTree(tco[iv])
+def seguir(p, k=24):
+    dd, j = arv_r.query(p, k=k); w_ = 1 / (dd + 1e-3) ** 2; w_ /= w_.sum(-1, keepdims=True)
+    return p + (w_[..., None] * (xb[j] - tco[iv][j])).sum(-2)
+# a abertura de cada peça: os olhos pelo contorno das pálpebras, os dentes pelos lábios (marcos do mediapipe); a peça guarda a posição em relação à abertura que tinha no humano base
+LABIOS = [61, 291, 0, 17, 13, 14, 78, 308, 37, 267, 84, 314]   # mediapipe: cantos e meio dos lábios
+OLHOS_MP = [[33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
+            [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398]]
+for n, idx in pecas.items():
+    c0 = tco[idx].mean(0)
+    if n.startswith('p:olho'):
+        # o contorno do olho (mediapipe) que fica mais perto desta peça
+        sel = min(OLHOS_MP, key=lambda c: np.linalg.norm(tco[lm_v[c]].mean(0) - c0))
+    else:
+        sel = LABIOS
+    sel = [i for i in sel if ok[i]]
+    r0, r1 = tco[lm_v[sel]].mean(0), x[lm_v[sel]].mean(0)
+    c1 = r1 + (c0 - r0) @ Rh.T * esc
+    x[idx] = c1 + (tco[idx] - c0) @ Rh.T * esc
+    print(n, 'centro desloca %.3f m' % np.linalg.norm(c1 - c0), '(abertura com %d marcos)' % len(sel))
+marcos = {k: seguir(np.array(v)[None])[0].tolist() for k, v in json.loads(str(d['marcos'])).items()}
+# os centros dos olhos: os das peças (o osso do olho roda o globo à volta do seu centro)
+for lado, n in (('l', 'p:olho.L'), ('r', 'p:olho.R')):
+    c = x[pecas[n]].mean(0); marcos[f'joint-{lado}-eye-target'] = (np.array(marcos[f'joint-{lado}-eye-target']) - np.array(marcos[f'joint-{lado}-eye']) + c).tolist()
+    marcos[f'joint-{lado}-eye'] = c.tolist()
+mao_v = sum(W[:, B[n]] for n in nomes if n.startswith(('LeftHand', 'RightHand')))
+np.savez(saida, co=x, tri=ttri, tuv=d['ttuv'], corpo=corpo, dentro=dentro, mao=mao_v, marcos=json.dumps(marcos), S=S, base=base)
+print('gravado', saida)

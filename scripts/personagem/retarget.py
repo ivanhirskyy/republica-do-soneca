@@ -2,10 +2,10 @@
 # Cada osso recebe a mesma rotação no mundo que o osso da fonte fez desde uma pose de referência
 # (Δ = Wsrc(t) · Wsrc(ref)⁻¹), aplicada à pose de descanso dele: os braços partem de onde ele os tem,
 # por isso não entram pela barriga. Saída: Int16 (quaterniões locais × 32767) + JSON com os metadados.
-# uso: python retarget.py alvo.glb saida_prefixo fonte.glb:clipe:nome[:ref[:t0:t1]] ...
+# uso: [ORDEM=anim.json] python retarget.py alvo.glb saida_prefixo fonte.glb:clipe:nome[:ref[:t0:t1]] ...
 # ref é um frame do próprio clipe (0 por defeito) ou o nome de outro clipe da mesma fonte (o frame 0 dele): o andar
 # usa o idle como referência, senão o primeiro passo passava a ser a pose de descanso e a passada saía torta.
-import json, struct, sys
+import json, os, struct, sys
 import numpy as np
 
 FPS = 30
@@ -110,6 +110,8 @@ class Cena:
 alvo = Cena(sys.argv[1])
 pref = sys.argv[2]
 ossos = [n['name'] for n in alvo.nos if n['name'].startswith('mixamorig:')]
+# ORDEM=x.json: os ossos pela ordem de um JSON que já existe (um modelo novo com o mesmo esqueleto usa o mesmo JSON)
+if os.environ.get('ORDEM'): ossos = ['mixamorig:' + n for n in json.load(open(os.environ['ORDEM']))['ossos']]
 ia = [alvo.nome[o] for o in ossos]
 WRa, WTa = alvo.mundo(alvo.R[None], alvo.T[None])
 anca_a = alvo.nome['mixamorig:Hips']

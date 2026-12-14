@@ -75,6 +75,8 @@ export interface EstadoPersonagem {
   inclinar?: number
   /** cabeça baixa (rad; para o telemóvel, para o ecrã) */
   baixar?: number
+  /** 0 = calado, 1 = a falar (o maxilar mexe; só nos modelos com o osso Maxilar) */
+  falar?: number
 }
 export interface AlvoMao {
   p: THREE.Vector3
@@ -132,6 +134,8 @@ interface Clipe {
 const CLIPES = ANIM.clipes as Record<'idle' | 'agree' | 'nao' | 'andar', Clipe>
 const NB = ANIM.ossos.length
 
+/** os ossos da cara dos modelos limpos (limpo_rig.py) */
+const OSSOS_CARA = ['Maxilar', 'OlhoL', 'OlhoR', 'PalpCimaL', 'PalpCimaR', 'PalpBaixoL', 'PalpBaixoR']
 const X = new THREE.Vector3(1, 0, 0)
 const Y = new THREE.Vector3(0, 1, 0)
 const Z = new THREE.Vector3(0, 0, 1)
@@ -549,6 +553,9 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
   const gestos = useRef<{ g: Gesto; t: number; fim: number; feito: boolean }[]>([])
   const kebab = useRef<THREE.Group>(null)
   const olhar = useRef(new THREE.Vector2())
+  /** pestanejar: quando começou o último e quando vem o próximo (s) */
+  const piscar = useRef({ inicio: -1, proximo: 2 })
+  const falaW = useRef(0)
   useImperativeHandle(ref, () => ({
     gesto: (g) => {
       // o gesto novo manda: os outros acabam depressa (sem saltos)
@@ -857,6 +864,26 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     torcer('Head', Y, lx * 0.6)
     torcer('Neck', X, -ly * 0.4)
     torcer('Head', X, -ly * 0.6)
+    // cara (modelos limpos: Maxilar, OlhoL/R, PalpCima/PalpBaixo L/R; nos outros os ossos não existem e nada mexe).
+    // Os olhos vão à frente da cabeça para onde ela olha; pestaneja de vez em quando; a falar, o maxilar abre e fecha
+    // às sílabas.
+    for (const n of OSSOS_CARA) ossos[n]?.bone.quaternion.copy(ossos[n].restQ)   // não vêm nas animações
+    for (const o of ['OlhoL', 'OlhoR']) {
+      torcer(o, Y, lx * 1.1)
+      torcer(o, X, -ly * 0.7)   // pouco: os olhos dele são estreitos e a íris sumia debaixo da pálpebra
+    }
+    if (t > piscar.current.proximo) piscar.current = { inicio: t, proximo: t + 1.8 + Math.random() * 3.6 }
+    const pp = (t - piscar.current.inicio) / 0.16
+    const fecho = pp < 1 ? Math.sin(pp * Math.PI) : 0
+    torcer('PalpCimaL', X, 0.5 * fecho)
+    torcer('PalpCimaR', X, 0.5 * fecho)
+    torcer('PalpBaixoL', X, -0.12 * fecho)
+    torcer('PalpBaixoR', X, -0.12 * fecho)
+    falaW.current += ((E?.falar ?? 0) - falaW.current) * (1 - Math.exp(-dt * 10))
+    if (falaW.current > 0.01) {
+      const silaba = Math.abs(Math.sin(t * 10.5)) * (0.55 + 0.45 * Math.sin(t * 3.3 + 1))
+      torcer('Maxilar', X, 0.16 * silaba * falaW.current)
+    }
     // dedos: a mão direita segura o cigarro, a esquerda fica relaxada (o idle não mexe nos dedos)
     for (const o of ossosDedos) o.bone.quaternion.copy(o.restQ)
     formarMao(ossos, eixos.Right, 'Right', SEGURA, cg)

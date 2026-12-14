@@ -99,6 +99,36 @@ Os óculos não fazem parte da malha: o site põe os do Líder V2 presos ao osso
 
 `render.py in.glb prefixo` faz renders de verificação em Blender (corpo de 5 ângulos e grandes planos da cabeça).
 
+### Modelo limpo (o Soneca desde dezembro de 2026)
+
+A pele esticada do molde dava pescoço amarrotado, mãos de almofada e a cabeça colada à parte. O modelo limpo é um
+humano MakeHuman inteiro (uma malha só, cabeça incluída, ~13,7 mil vértices, mãos e cara do MakeHuman) que toma a
+forma do alvo, com a cor do alvo cozida nos UV do MakeHuman, o esqueleto Mixamo e os ossos que lhe faltam (torção do
+antebraço, maxilar, olhos e pálpebras). Na pasta de trabalho do Soneca (com `lid.blend`, `lid_*.npz`, `juntas.json`):
+
+1. `blender -b -P limpo_base.py -- macros.json base.blend` — o humano (macros do MakeHuman: género, idade, peso, ...),
+   os pesos Mixamo e, do rig completo do MakeHuman, os pesos do maxilar (com os descendentes: lábio de baixo, queixo),
+   dos olhos e das pálpebras em grupos `x:`; os marcos das juntas da cara. Soneca:
+   `{"gender": 1, "age": 0.5, "muscle": 0.5, "weight": 0.55, "height": 0.6, "proportions": 0.5, "race": {"asian": 1}}`.
+2. `blender -b lid.blend -P limpo_exportar.py -- base.blend juntas.json 1.776 in.npz` — o esqueleto nas juntas do alvo
+   (as mãos do MakeHuman vão rígidas com o osso da mão: as do alvo são blocos) e tudo em metros.
+3. Marcos da cara (mediapipe, `face_landmarker.task`): grandes planos de frente com
+   `blender -b -P limpo_render.py -- malha.npz 0 1.63 0.3 cab.png` do humano base (todos os triângulos, olhos e dentes
+   incluídos: um raio entre as pálpebras bate no globo e não no fundo da órbita) e do alvo (com cor), e
+   `python limpo_marcos.py malha.npz cab.png face_landmarker.task marcos.npz` em cada um.
+4. `python limpo_ajustar.py in.npz marcos_mh.npz marcos_alvo.npz aj.npz` — esqueleto, cabeça (semelhança e deformação
+   pelos marcos) e registo não rígido contra o alvo. A frente da cara fica fora do registo (no alvo é uma superfície
+   com a cara pintada) e o interior da boca e das narinas segue a pele por interpolação harmónica. `ETAPA=deformar` ou
+   `ETAPA=xb0` param a meio e `DEPURAR=x.npz` grava os pesos do registo, para ver onde é que a malha se estraga.
+5. `python limpo_cozer.py public/models aj.npz lid_corpo.npz lid_cabeca.npz 2048 tex.png` — o atlas (cor do Líder;
+   mãos com o tom de pele liso; dentes e boca), `tex_olho.png` (a íris) e `tex.npz` (UV planares dos olhos).
+6. `blender -b -P limpo_rig.py -- base.blend in.npz aj.npz tex.png soneca.glb` — o GLB e `soneca_marcos.json` (boca).
+7. `ORDEM=src/three/personaije-anim.json python retarget.py soneca.glb soneca-anim Xbot.glb:idle:idle ...` (como no
+   passo 9; `ORDEM` mantém a ordem dos ossos do JSON partilhado).
+
+O site anima os ossos da cara por fora das animações (Personagem.tsx): os olhos vão à frente da cabeça, pestaneja de
+vez em quando e, enquanto a fala dele está no ecrã (`aFalar` em `casa/fala.ts`), o maxilar abre e fecha às sílabas.
+
 Os scripts da versão anterior (humano MakeHuman deformado para a folha) estão em `antigo-mpfb/`.
 
 ## Créditos

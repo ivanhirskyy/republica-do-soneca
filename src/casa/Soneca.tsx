@@ -13,7 +13,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Oculos, useMeta } from '../three/LiderV2'
 import { Personagem, type AlvoMao, type EstadoPersonagem, type Modelo, type PersonagemHandle } from '../three/Personagem'
-import { dizer } from './fala'
+import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
@@ -22,8 +22,8 @@ const BASE = import.meta.env.BASE_URL
 const SONECA: Modelo = {
   glb: BASE + 'models/soneca.glb',
   anim: BASE + 'models/soneca-anim.bin',
-  boca: [0.009, 1.554, 0.155],
-  altura: 1.776,
+  boca: [0.005, 1.561, 0.155],
+  altura: 1.771,
   andarVel: 1.43,
   fuma: 'charro',
   rugosidade: 0.85,
@@ -337,6 +337,7 @@ function NPC() {
     const a = A.current
     const e = estado.current
     s.t += dt
+    e.falar = aFalar(NOME) ? 1 : 0
     s.conversa = Math.max(0, s.conversa - dt)
     const cam = camera.position
     const vp = VIDA.personaije

@@ -9,7 +9,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Personagem, PERSONAIJE, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
-import { dizer } from './fala'
+import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
@@ -114,6 +114,7 @@ function NPC() {
     const a = A.current
     const e = estado.current
     s.t += dt
+    e.falar = aFalar(NOME) ? 1 : 0
     s.conversa = Math.max(0, s.conversa - dt)
     const cam = camera.position
     const paraJogador = Math.atan2(cam.x - a.pos.x, cam.z - a.pos.y)
