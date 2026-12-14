@@ -2,7 +2,9 @@
 # Cada osso recebe a mesma rotação no mundo que o osso da fonte fez desde uma pose de referência
 # (Δ = Wsrc(t) · Wsrc(ref)⁻¹), aplicada à pose de descanso dele: os braços partem de onde ele os tem,
 # por isso não entram pela barriga. Saída: Int16 (quaterniões locais × 32767) + JSON com os metadados.
-# uso: python retarget.py alvo.glb saida_prefixo fonte.glb:clipe:nome[:ref_frame[:t0:t1]] ...
+# uso: python retarget.py alvo.glb saida_prefixo fonte.glb:clipe:nome[:ref[:t0:t1]] ...
+# ref é um frame do próprio clipe (0 por defeito) ou o nome de outro clipe da mesma fonte (o frame 0 dele): o andar
+# usa o idle como referência, senão o primeiro passo passava a ser a pose de descanso e a passada saía torta.
 import json, struct, sys
 import numpy as np
 
@@ -120,14 +122,19 @@ for arg in sys.argv[3:]:
     k_ = arg.index('.glb') + 4
     partes = [arg[:k_]] + arg[k_ + 1:].split(':')
     fonte, clipe, nome = partes[0], partes[1], partes[2]
-    ref = int(partes[3]) if len(partes) > 3 and partes[3] else 0
+    ref = partes[3] if len(partes) > 3 and partes[3] else '0'
     src = Cena(fonte)
     a = next(x for x in src.j['animations'] if x['name'] == clipe)
     dur = max(acessor(src.j, src.bin, sm['input']).max() for sm in a['samplers'])
     t0 = float(partes[4]) if len(partes) > 4 else 0.0
     t1 = float(partes[5]) if len(partes) > 5 else float(dur)
     ts = np.arange(t0, t1 + 1e-6, 1 / FPS)
-    R, T = src.amostrar(clipe, np.concatenate([[ref / FPS], ts]))
+    if ref.isdigit():
+        R, T = src.amostrar(clipe, np.concatenate([[int(ref) / FPS], ts]))
+    else:
+        R0, T0 = src.amostrar(ref, np.zeros(1))
+        R, T = src.amostrar(clipe, ts)
+        R, T = np.concatenate([R0, R]), np.concatenate([T0, T])
     WR, WT = src.mundo(R, T)
     anca_s = src.nome['mixamorig:Hips']
     altura_s = WT[0, anca_s, 1]

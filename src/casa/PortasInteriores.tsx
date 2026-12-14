@@ -4,7 +4,7 @@
 // abre para o corredor e fica encostada à parede da cozinha) e com as dobradiças do lado em que a folha aberta
 // não estorva (encostada a uma parede ou ao canto).
 import { useFrame, useThree } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { useInterativo } from './interacao'
@@ -70,6 +70,20 @@ export const COLISOES_PORTAS_INTERIORES: number[][] = PORTAS.map((c) => {
   return c.o === 'h' ? [c.de, c.em - T / 2, c.de + larg, c.em + T / 2, -1, 2.6] : [c.em - T / 2, c.de, c.em + T / 2, c.de + larg, -1, 2.6]
 })
 
+/** o estado de cada porta, por nome, para quem anda pela casa sem ser o jogador (o Personaije) as poder abrir */
+const ESTADO = new Map<string, { aberta: { current: boolean }; ang: { current: number }; col: number[] }>()
+/** abre uma porta pelo nome (as que já estão abertas ficam) */
+export function abrirPorta(nome: string) {
+  const e = ESTADO.get(nome)
+  if (!e) return
+  e.aberta.current = true
+  e.col[4] = 100
+}
+/** a porta já está aberta o bastante para se passar? (as que não existem contam como abertas) */
+export const portaAberta = (nome: string) => (ESTADO.get(nome)?.ang.current ?? 2) > 1.2
+/** onde estão (x, z) os que andam pela casa sem ser o jogador: as portas não se fecham em cima deles */
+export const OCUPANTES = new Set<{ x: number; z: number }>()
+
 /** folha: origem no canto de baixo do lado das dobradiças, estende-se para +x; z = 0 no meio da espessura */
 function Folha({ L, H, vidro, fech }: { L: number; H: number; vidro?: boolean; fech: 1 | -1 }) {
   const m = mognoPortas()
@@ -121,15 +135,20 @@ function PortaInterior({ c, i }: { c: Config; i: number }) {
     nome: aberta.current ? 'Fechar' : 'Abrir',
     fazer: () => {
       // não fecha em cima de quem está no vão
-      const p = camera.position
-      const noVao = p.x > col[0] - 0.3 && p.x < col[2] + 0.3 && p.z > col[1] - 0.3 && p.z < col[3] + 0.3
-      if (aberta.current && noVao) return
+      const noVao = (p: { x: number; z: number }) => p.x > col[0] - 0.3 && p.x < col[2] + 0.3 && p.z > col[1] - 0.3 && p.z < col[3] + 0.3
+      if (aberta.current && (noVao(camera.position) || [...OCUPANTES].some(noVao))) return
       aberta.current = !aberta.current
       col[4] = aberta.current ? 100 : -1
     },
   }))
   // referencial da porta: x ao longo do vão (0 → larg), z atravessa a parede; nas paredes 'v' o x local é o z do
   // mundo e o z local é o -x do mundo
+  useEffect(() => {
+    ESTADO.set(c.nome, { aberta, ang, col })
+    return () => {
+      ESTADO.delete(c.nome)
+    }
+  }, [c.nome, col])
   const s = c.o === 'h' ? (c.para === 'z+' ? 1 : -1) : c.para === 'x-' ? 1 : -1
   const naPonta = c.dob === 'b'
   const ABRE = 1.55

@@ -71,9 +71,11 @@ Todas têm fundo cinzento liso e enquadramento igual dentro de cada grupo.
      leva um Taubin (`PULSO_IT`).
 
    `rig.py` é a versão anterior, que anima a própria malha gerada com pesos automáticos (sem dedos).
-9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao`
+9. `python retarget.py personagem.glb anim Xbot.glb:idle:idle Xbot.glb:agree:agree Xbot.glb:headShake:nao Xbot.glb:walk:andar:idle`
    — clipes Mixamo (dos exemplos do three.js) reaproveitados no esqueleto dele -> `anim.bin` + `anim.json`
    (vão para `public/models/personaije-anim.bin` e `src/three/personaije-anim.json`).
+   O andar usa o primeiro frame do idle como referência (o `:idle` no fim): com o primeiro frame do próprio andar,
+   esse passo passava a ser a pose de descanso dele e a passada saía torta.
 
 `render.py in.glb prefixo` faz renders de verificação em Blender (corpo de 5 ângulos e grandes planos da cabeça).
 

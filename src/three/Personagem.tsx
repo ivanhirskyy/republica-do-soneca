@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
-import { useFrame, useLoader } from '@react-three/fiber'
+import { createPortal, useFrame, useLoader, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DonerKebab } from './DonerKebab'
@@ -10,7 +10,7 @@ import ANIM from './personaije-anim.json'
  * O Personaije: corpo e cabeça gerados com o Pixal3D a partir de vistas da personagem (a cabeça a partir de grandes
  * planos, com os óculos e a crista na própria malha), pintados com essas imagens; esqueleto de 52 ossos (nomes do
  * Mixamo, dedos incluídos). De pé em y = 0, 1,60 m, virado para +Z. Ver scripts/personagem/README.md.
- * Assume-se que o grupo do personagem não está rodado nem escalado (mundo = espaço do personagem).
+ * O grupo do personagem pode andar e rodar (as contas são no mundo, presas ao peito), mas não pode ser escalado.
  *
  * Animação em camadas:
  *  1. base de captura de movimento (idle do Mixamo, reaproveitado por scripts/personagem/retarget.py);
@@ -28,9 +28,27 @@ export type Gesto = 'acenar' | 'dancar' | 'musculo' | 'fumar' | 'entregar'
 export interface PersonagemHandle {
   gesto: (g: Gesto) => void
 }
+/** o que manda nele de fora, frame a frame (a Residência Oficial usa isto para o pôr a andar pela casa) */
+export interface EstadoPersonagem {
+  /** 0 = parado (idle), 1 = a andar */
+  andar: number
+  /** velocidade do ciclo de andar (1 = o clipe como é, ANDAR_VEL m/s) */
+  ritmo: number
+  /** 0 = mãos vazias, 1 = de cigarro na mão direita */
+  cigarro: number
+  /** para onde vira a cabeça (como o rato: x e y entre -1 e 1); null segue o rato */
+  olhar: THREE.Vector2 | null
+}
 interface Props {
   /** chamado no momento em que um gesto chega ao ponto alto (o fumo sai, o kebab é entregue) */
   onMomento?: (g: Gesto) => void
+  estado?: React.MutableRefObject<EstadoPersonagem>
+  /** o fumo fica no mundo em vez de andar atrás dele */
+  fumoNoMundo?: boolean
+  /** faz sombra (lá fora com o sol); dentro de casa não vale a pena recalcular o mapa de sombras a cada frame */
+  sombra?: boolean
+  /** não faz a pose nem se desenha quando está fora do campo de visão da câmara */
+  poupar?: boolean
 }
 
 const DURACAO: Record<Gesto, number> = { acenar: 3.4, dancar: 7, musculo: 3.4, fumar: 5, entregar: 3.8 }
@@ -51,7 +69,9 @@ interface Clipe {
   q: number
   p: number
 }
-const CLIPES = ANIM.clipes as Record<'idle' | 'agree' | 'nao', Clipe>
+const CLIPES = ANIM.clipes as Record<'idle' | 'agree' | 'nao' | 'andar', Clipe>
+/** a que velocidade anda com o clipe de andar a ritmo 1 (o pé no chão recua isto por segundo) */
+export const ANDAR_VEL = 1.27
 const NB = ANIM.ossos.length
 
 const X = new THREE.Vector3(1, 0, 0)
@@ -213,7 +233,8 @@ function formarMao(ossos: Record<string, Osso>, E: EixosMao, lado: Lado, forma: 
   }
 }
 
-export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['group'] & Props>(function Personagem({ onMomento, ...props }, ref) {
+export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['group'] & Props>(function Personagem({ onMomento, estado, fumoNoMundo, sombra = true, poupar, ...props }, ref) {
+  const cenaMundo = useThree((s) => s.scene)
   const gltf = useLoader(GLTFLoader, URL_MODELO)
   const bin = useLoader(THREE.FileLoader, URL_ANIM, (l) => l.setResponseType('arraybuffer')) as unknown as ArrayBuffer
   const dados = useMemo(() => new Int16Array(bin), [bin])
@@ -223,7 +244,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     cena.traverse((o) => {
       const m = o as THREE.SkinnedMesh
       if (m.isSkinnedMesh) {
-        m.castShadow = true
+        m.castShadow = sombra
         m.receiveShadow = true
         m.frustumCulled = false
         const mat = m.material as THREE.MeshStandardMaterial
@@ -328,6 +349,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     cig.updateMatrixWorld(true)
     const bocalNaMao = new THREE.Vector3().setFromMatrixPosition(bocal.matrixWorld).applyMatrix4(ossos.RightHand.bone.matrixWorld.clone().invert())
     prender(cig, ossos.RightHandIndex1.bone)
+    cig.userData.escala = cig.scale.clone() // (o esqueleto pode ter escala; o cigarro cresce a partir desta)
     for (const o of Object.values(ossos)) o.bone.quaternion.copy(o.restQ)
     cena.updateMatrixWorld(true)
 
@@ -348,10 +370,20 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     const ossosDedos = Object.keys(ossos)
       .filter((n) => /Hand(Thumb|Index|Middle|Ring|Pinky)\d$/.test(n))
       .map((n) => ossos[n])
-    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES }
-  }, [gltf])
+    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES, cig }
+  }, [gltf, sombra])
 
-  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES } = rig
+  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES, cig } = rig
+
+  // o clipe de andar é no sítio mas com a anca uns centímetros atrás da do idle: tira-se a média para os pés ficarem
+  // por baixo do grupo
+  const ancaAndar = useMemo(() => {
+    const c = CLIPES.andar
+    const m = new THREE.Vector3()
+    for (let f = 0; f < c.frames - 1; f++) m.add(lerPos(dados, c, f, vc))
+    return m.divideScalar(c.frames - 1).setY(0)
+  }, [dados])
+  const faseAndar = useRef(0)
 
   // ---------- fumo ----------
   const fumo = useMemo(() => {
@@ -541,6 +573,30 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     out.set(x, y, z).applyQuaternion(qa.copy(ossos.Spine2.bone.getWorldQuaternion(qb)).multiply(peitoRestQInv))
 
   const tempo = useRef(0)
+  /** fumo: o fio fino da brasa (se `fio`) e as baforadas a subir e a desfazer-se */
+  const mexerFumo = (dt: number, t: number, fio: boolean) => {
+    if (grupoFumo.current && fio && Math.random() < dt * 9) {
+      ponta.getWorldPosition(va)
+      soltar(va, vb.set((Math.random() - 0.5) * 0.02, 0.16 + Math.random() * 0.05, (Math.random() - 0.5) * 0.02), 2.2, 0.02, 0.09)
+    }
+    for (const f of fumo) {
+      if (f.vida <= 0) continue
+      f.vida -= dt
+      if (f.vida <= 0) {
+        f.s.visible = false
+        continue
+      }
+      const k = 1 - f.vida / f.max
+      f.vel.y += dt * 0.05
+      f.vel.multiplyScalar(1 - dt * 0.9)
+      f.s.position.addScaledVector(f.vel, dt)
+      f.s.position.x += Math.sin(t * 1.7 + f.max * 10 + k * 4) * dt * 0.03
+      f.s.scale.addScalar(f.cresce * dt)
+      ;(f.s.material as THREE.SpriteMaterial).opacity = Math.sin(Math.PI * Math.min(1, k * 1.4)) * 0.6 * (1 - k * 0.5)
+    }
+  }
+  /** fora do campo de visão não se faz a pose (é o que custa: IK, dedos, matrizes dos ossos) nem se desenha */
+  const vista = useMemo(() => ({ fr: new THREE.Frustum(), m: new THREE.Matrix4(), esfera: new THREE.Sphere(new THREE.Vector3(), 1.2) }), [])
 
   useFrame((s, dtCru) => {
     const dt = Math.min(dtCru, 1 / 20)
@@ -559,6 +615,16 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         onMomento?.(gx.g)
       }
     }
+    if (poupar) {
+      const c = s.camera
+      vista.fr.setFromProjectionMatrix(vista.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse))
+      cena.getWorldPosition(vista.esfera.center).y += 0.9
+      cena.visible = vista.fr.intersectsSphere(vista.esfera)
+      if (!cena.visible) {
+        mexerFumo(dt, t, false)
+        return
+      }
+    }
     const da = peso.dancar
     const dw = da ? ss(da.e, 0, 0.6) * (1 - ss(da.e, DURACAO.dancar - 0.7, DURACAO.dancar)) : 0
     const ac = peso.acenar
@@ -575,6 +641,20 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     }
     const anca = ossos.Hips
     anca.bone.position.copy(anca.restPos).add(lerPos(dados, cI, fI, hp))
+    // a andar: o clipe de andar por cima do idle, com o peso que vem de fora
+    const E = estado?.current
+    const aw = E ? clamp(E.andar, 0, 1) : 0
+    if (aw > 0.001) {
+      const cA = CLIPES.andar
+      faseAndar.current += dt * (E?.ritmo ?? 1) * ANIM.fps
+      const fA = ((faseAndar.current % (cA.frames - 1)) + (cA.frames - 1)) % (cA.frames - 1)
+      for (let k = 0; k < NB; k++) {
+        const o = porIndice[k]
+        if (o) o.bone.quaternion.slerp(lerQuat(dados, cA, fA, k, tq), aw)
+      }
+      anca.bone.position.lerp(vd.copy(anca.restPos).add(lerPos(dados, cA, fA, hp)).sub(ancaAndar), aw)
+    }
+    const cg = E ? clamp(E.cigarro, 0, 1) : 1
 
     // ---- 2. ajustes locais ----
     // dança: anca a balançar de lado a lado, a descer em cada batida (os joelhos dobram, os pés ficam no chão)
@@ -602,7 +682,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     }
     // a cabeça segue o rato (devagar e pouco), menos quando está ocupado
     const ocupado = Math.max(dw, fu?.w ?? 0, mu?.w ?? 0)
-    olhar.current.lerp(s.pointer, 1 - Math.exp(-dt * 2.5))
+    olhar.current.lerp(E?.olhar ?? s.pointer, 1 - Math.exp(-dt * 2.5))
     const lx = clamp(olhar.current.x, -1, 1) * 0.32 * (1 - ocupado)
     const ly = clamp(olhar.current.y, -1, 1) * 0.14 * (1 - ocupado)
     torcer('Neck', Y, lx * 0.4)
@@ -611,8 +691,12 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     torcer('Head', X, -ly * 0.6)
     // dedos: a mão direita segura o cigarro, a esquerda fica relaxada (o idle não mexe nos dedos)
     for (const o of ossosDedos) o.bone.quaternion.copy(o.restQ)
-    formarMao(ossos, eixos.Right, 'Right', SEGURA)
+    formarMao(ossos, eixos.Right, 'Right', SEGURA, cg)
+    if (cg < 1) formarMao(ossos, eixos.Right, 'Right', RELAXADA, 1 - cg)
     formarMao(ossos, eixos.Left, 'Left', RELAXADA)
+    // o cigarro cresce a partir dos dedos quando o tira e encolhe quando o guarda
+    cig.visible = cg > 0.02
+    cig.scale.copy(cig.userData.escala).multiplyScalar(Math.max(0.001, ss(cg, 0.2, 1)))
 
     if (ac) {
       torcer('Spine1', Z, -0.05 * ac.w)
@@ -720,7 +804,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       f1.lerp(vd.set(0.5, 0.1, -0.5), teto * dw)
       f2.lerp(vd.set(0, 1, 0.15), teto * dw)
     }
-    braco('Right', alvo, dirPeito(-0.3, -1, -0.5 + 0.3 * teto, polo), maoPara('Right', dirPeito(f1.x, f1.y, f1.z, f1), dirPeito(f2.x, f2.y, f2.z, f2), T.qMao), 1)
+    braco('Right', alvo, dirPeito(-0.3, -1, -0.5 + 0.3 * teto, polo), maoPara('Right', dirPeito(f1.x, f1.y, f1.z, f1), dirPeito(f2.x, f2.y, f2.z, f2), T.qMao), Math.max(cg, dw))
 
     if (fu) {
       // leva o bocal do cigarro aos lábios: palma virada para a cara, dedos para cima, o pulso onde o bocal bate na boca
@@ -814,42 +898,29 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         K.position.copy(va).addScaledVector(frente, 0.07).add(vc.set(0, 0.075 * Math.max(k, 0) + 0.015, 0))
         m4.makeBasis(frente, Y, vd.copy(frente).cross(Y))
         K.quaternion.setFromRotationMatrix(m4)
+        // (as contas acima são no mundo; o kebab é filho do grupo do personagem)
+        K.parent!.worldToLocal(K.position)
+        K.quaternion.premultiply(K.parent!.getWorldQuaternion(qa).invert())
       }
     } else if (kebab.current) kebab.current.visible = false
 
     repartirTorcao('Left')
     repartirTorcao('Right')
 
-    // ---- fumo: fio fino da brasa e as baforadas ----
-    if (grupoFumo.current && Math.random() < dt * 9) {
-      ponta.getWorldPosition(va)
-      soltar(va, vb.set((Math.random() - 0.5) * 0.02, 0.16 + Math.random() * 0.05, (Math.random() - 0.5) * 0.02), 2.2, 0.02, 0.09)
-    }
-    for (const f of fumo) {
-      if (f.vida <= 0) continue
-      f.vida -= dt
-      if (f.vida <= 0) {
-        f.s.visible = false
-        continue
-      }
-      const k = 1 - f.vida / f.max
-      f.vel.y += dt * 0.05
-      f.vel.multiplyScalar(1 - dt * 0.9)
-      f.s.position.addScaledVector(f.vel, dt)
-      f.s.position.x += Math.sin(t * 1.7 + f.max * 10 + k * 4) * dt * 0.03
-      f.s.scale.addScalar(f.cresce * dt)
-      ;(f.s.material as THREE.SpriteMaterial).opacity = Math.sin(Math.PI * Math.min(1, k * 1.4)) * 0.6 * (1 - k * 0.5)
-    }
+    mexerFumo(dt, t, cg > 0.6)
   })
 
+  const fumoJSX = (
+    <group ref={grupoFumo}>
+      {fumo.map((f, i) => (
+        <primitive key={i} object={f.s} />
+      ))}
+    </group>
+  )
   return (
     <group {...props}>
       <primitive object={cena} />
-      <group ref={grupoFumo}>
-        {fumo.map((f, i) => (
-          <primitive key={i} object={f.s} />
-        ))}
-      </group>
+      {fumoNoMundo ? createPortal(fumoJSX, cenaMundo) : fumoJSX}
       <group ref={kebab} visible={false}>
         <DonerKebab />
       </group>

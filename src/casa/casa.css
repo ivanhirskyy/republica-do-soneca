@@ -158,3 +158,23 @@ canvas {
 .mira-botao:focus-visible {
   outline: 3px solid #f2b705;
 }
+/* legenda do que as personagens dizem: por cima da ajuda, a meio em baixo */
+.fala {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100vw - 32px));
+  background: rgba(28, 19, 16, 0.85);
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+.fala strong {
+  color: #f2b705;
+  font-weight: 700;
+  margin-right: 4px;
+}
