@@ -151,8 +151,16 @@ e os marcos do alvo em unidades da malha gerada. Por ter óculos escuros e cabel
   inteiras com a raiz), `FOLHA_PERFIS` (as caixas dos perfis, a câmara pela ponta do nariz) e `FOLHA_COSTAS` (as vistas
   de trás, com a câmara acertada pela silhueta da cabeça; sem elas a nuca ficava com uma crista). `CABELO=0.3`,
   `CABELO_ALISA=40` e sem `CABELO_LADO`. `FOLHA_ORELHAS` (as caixas das orelhas nos perfis e, de frente, até onde
-  saem): as do MakeHuman ficavam ~1,5 cm atrás, um terço mais baixas e coladas; vão para a caixa (escala quase
-  uniforme: só na altura ficavam em bico), com a pele à volta a acompanhar. Na textura, `FOLHA_CAB=1` pinta a cabeça toda projetando cada vista da folha
+  saem): as do MakeHuman ficavam ~1,5 cm atrás, um terço mais baixas e coladas. A orelha que lá fica é a do humano
+  base inteira (a que o ajuste ia deformando ficava em bico, com a concha esmagada), rodada com a cabeça, escalada por
+  igual para a caixa e aberta até à largura de frente; a pele à volta acompanha. `FOLHA_OLHOS=1`: as pálpebras do
+  humano base em bloco (semelhança, até `FOLHA_OLHOS_R1`=2,2 cm do globo, ligada à cara até `FOLHA_OLHOS_R`=4 cm);
+  sem isto ficavam amarrotadas, um globo saía pela abertura e a prega da pálpebra passava à frente da sobrancelha.
+  O bloco vai para os cantos do olho da folha (o contorno do mediapipe no humano base cai todo na pálpebra de baixo:
+  por ele a abertura ficava 3 mm acima do olho pintado). `FOLHA_PALPEBRAS='[8,2]'`: fecha a de cima 8° e a de baixo
+  2° (rodam como no piscar), que ele tem os olhos estreitos.
+  `FOLHA_NARIZ_BOCA='[[0.022,0.035],[0.028,0.042]]'`: o nariz e a boca em bloco afim (raios de dentro e de fora), pela
+  mesma razão (as asas do nariz e o lábio de baixo são duas camadas de pele juntas, que se cruzavam). Na textura, `FOLHA_CAB=1` pinta a cabeça toda projetando cada vista da folha
   (cabeca_fotos.pintar_folha) em vez das fotografias, que já não batem com a cabeça mais pequena.
 - `limpo_oculos.py`: as medidas dos óculos de sol (os do site são uma peça à parte, `oculos` no `Personagem`, por
   omissão sem eles).

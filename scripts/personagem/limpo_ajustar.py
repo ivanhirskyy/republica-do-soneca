@@ -432,34 +432,45 @@ if os.environ.get('FOLHA_FORMA') and 'Tf' in dir():
     x[iv] = xb_
     # FOLHA_ORELHAS: as orelhas para o sítio e o tamanho das da folha (as do MakeHuman ficavam ~1,5 cm atrás e um
     # terço mais pequenas). {"90": [u0, u1, v0, v1], "-90": [...], "0": [u esquerda, u direita]}: a caixa da orelha
-    # em cada perfil e, de frente, até onde sai. A orelha escala-se (fundo e altura) e muda-se para a caixa; para fora
-    # escala-se a partir da raiz. A pele à volta acompanha (campo biharmónico, parado a 3 cm da orelha).
+    # em cada perfil e, de frente, até onde sai. A orelha (a do humano base) escala-se por igual e muda-se para a
+    # caixa, e abre para fora até à largura de frente. A pele à volta acompanha (campo biharmónico, parado a 3 cm).
     if os.environ.get('FOLHA_ORELHAS'):
         alvo_o = json.loads(os.environ['FOLHA_ORELHAS']); cam = {int(round(v.az)): v for v in vs}
         Q = volta_f(x[iv]); Qn = Q.copy(); raiz = orelha & (A @ (~orelha).astype(float) > 0)
+        # a forma vem da orelha do humano base, inteira (a que ia sendo deformada pelo ajuste ficava em bico, com a
+        # concha esmagada e a frente rasgada): roda com a cabeça (Procrustes da cabeça base para a ajustada) e fica
+        # presa ao centro da raiz de agora; depois escala por igual nos três eixos para a altura e o fundo da folha
+        B0 = tco[iv]; hc = (h_w[iv] > 0.5) & ~orelha
+        a0_, b0_ = B0[hc].mean(0), x[iv][hc].mean(0)
+        U_, _, Vt_ = np.linalg.svd((x[iv][hc] - b0_).T @ (B0[hc] - a0_))
+        R_o = U_ @ np.diag([1, 1, np.sign(np.linalg.det(U_ @ Vt_))]) @ Vt_
         for az_s, sinal in (('90', 1), ('-90', -1)):
             v = cam[int(az_s)]; m = orelha & (np.sign(Q[:, 0]) == sinal)
             if az_s not in alvo_o or not m.any(): continue
+            r_ = m & raiz
+            Xe = (B0[m] - B0[r_].mean(0)) @ R_o.T + x[iv][r_].mean(0)
+            Qe = volta_f(Xe); Qr = volta_f(x[iv][r_]).mean(0)
             u0, u1, v0, v1 = alvo_o[az_s]
             ty = np.sort([sinal * (u0 - v.cx) / v.k, sinal * (u1 - v.cx) / v.k]); tz = np.sort([(v.cy - v1) / v.k, (v.cy - v0) / v.k])
-            my = np.array([Q[m, 1].min(), Q[m, 1].max()]); mz = np.array([Q[m, 2].min(), Q[m, 2].max()])
-            sy = np.clip(np.ptp(ty) / np.ptp(my), 0.7, 1.6); sz = np.clip(np.ptp(tz) / np.ptp(mz), 0.7, 1.6)
-            sy = (sy + sz) / 2   # quase uniforme (só na altura a orelha ficava em bico; a caixa do grupo inclui a raiz)
-            rx_ = Q[m & raiz, 0].mean(); sx = 1.0
+            my = np.array([Qe[:, 1].min(), Qe[:, 1].max()]); mz = np.array([Qe[:, 2].min(), Qe[:, 2].max()])
+            e_o = float(np.clip((np.ptp(ty) / np.ptp(my) + np.ptp(tz) / np.ptp(mz)) / 2, 0.7, 1.6))
+            c_de = np.array([Qr[0], my.mean(), mz.mean()]); c_para = np.array([Qr[0], ty.mean(), tz.mean()])
+            Qm = c_para + (Qe - c_de) * e_o
+            # aberta para fora até onde as da folha saem de frente: roda à volta de um eixo vertical na raiz da
+            # frente (a parte de trás sai), no máximo FOLHA_ORELHA_ABRE graus
+            ab = 0.0
             if '0' in alvo_o:
                 v0_ = cam[0]; fora = (alvo_o['0'][1 if sinal > 0 else 0] - v0_.cx) / v0_.k
-                mfora = Q[m, 0].max() if sinal > 0 else Q[m, 0].min()
-                sx = np.clip((fora - rx_) / (mfora - rx_), 0.8, 1.5)   # (mais achatada ficava colada à cabeça)
-            Qn[m, 0] = rx_ + (Q[m, 0] - rx_) * sx
-            Qn[m, 1] = ty.mean() + (Q[m, 1] - my.mean()) * sy
-            Qn[m, 2] = tz.mean() + (Q[m, 2] - mz.mean()) * sz
-            # aberta para fora (as do MakeHuman ficam coladas; as dele veem-se de frente): roda à volta de um eixo
-            # vertical na raiz da frente, a parte de trás sai
-            ab = np.radians(float(env('FOLHA_ORELHA_ABRE', '0'))) * sinal
-            rz_ = m & raiz; pv = np.array([Qn[rz_, 0].mean(), Qn[rz_, 1].min()])
-            d0, d1 = Qn[m, 0] - pv[0], Qn[m, 1] - pv[1]
-            Qn[m, 0] = pv[0] + d0 * np.cos(ab) + d1 * np.sin(ab); Qn[m, 1] = pv[1] - d0 * np.sin(ab) + d1 * np.cos(ab)
-            print('orelha %s: escala fundo %.2f altura %.2f para fora %.2f, centro anda %.1f mm' % (az_s, sy, sz, sx,
+                rq = np.isin(np.nonzero(m)[0], np.nonzero(r_)[0]); pv = np.array([Qm[rq, 0].mean(), Qm[rq, 1].min()])
+                def rodar(a_):
+                    d0, d1 = Qm[:, 0] - pv[0], Qm[:, 1] - pv[1]; a_ = a_ * sinal
+                    return np.c_[pv[0] + d0 * np.cos(a_) + d1 * np.sin(a_), pv[1] - d0 * np.sin(a_) + d1 * np.cos(a_), Qm[:, 2]]
+                angs = np.radians(np.linspace(-10, float(env('FOLHA_ORELHA_ABRE', '12')), 89))
+                ext = (lambda q: q[:, 0].max()) if sinal > 0 else (lambda q: q[:, 0].min())
+                ab = float(min(angs, key=lambda a_: abs(ext(rodar(a_)) - fora)))
+                Qm = rodar(ab)
+            Qn[m] = Qm
+            print('orelha %s: a do humano base, escala %.2f, aberta %.0f°, centro anda %.1f mm' % (az_s, e_o, np.degrees(ab),
                   np.linalg.norm(Tf(Qn[m]).mean(0) - x[iv][m].mean(0)) * 1000))
         T_o = Tf(Qn) - x[iv]
         d_o = cKDTree(x[iv][orelha]).query(x[iv])[0]
@@ -468,6 +479,47 @@ if os.environ.get('FOLHA_FORMA') and 'Tf' in dir():
         x[iv] = x[iv] + np.stack([fac_o(c_o * T_o[:, k]) for k in range(3)], 1)
     xb = x[iv].copy()
 
+# FOLHA_OLHOS: as pálpebras do humano base. O ajuste aos marcos (com vários marcos das pálpebras no mesmo vértice)
+# amarrotava-as e um globo saía pela abertura (olhos arregalados), e onde o humano base tem duas camadas de pele
+# juntas (a prega da pálpebra por trás da sobrancelha, a asa do nariz por cima da cara, o lábio de baixo por cima do
+# queixo) a de trás passava para a frente (abas soltas). Esses sítios vão em bloco com a forma do humano base.
+if os.environ.get('FOLHA_OLHOS'):
+    # cada olho (pálpebras, prega e o debaixo da sobrancelha, até R1) vai rígido (semelhança ajustada no anel R1..R2
+    # do deslocamento de agora); entre R1 e R2 o campo biharmónico liga-o à cara. Sem esmagar: a prega da pálpebra,
+    # que no humano base fica por trás da sobrancelha, não passa para a frente dela
+    B0 = tco[iv]; X0 = x[iv].copy(); alvo_ = X0.copy(); c_ = np.full(nb, 1e3)
+    R1, R2 = env('FOLHA_OLHOS_R1', '0.022'), env('FOLHA_OLHOS_R', '0.04')
+    blocos = [(tco[pecas[n]].mean(0), R1, R2, 'semelhança') for n in ('p:olho.L', 'p:olho.R')]
+    # FOLHA_NARIZ_BOCA: o nariz (as asas por cima da cara) e a boca (o lábio de baixo por cima do queixo) em bloco
+    # afim (fica a largura, a altura e o fundo deles, sem as camadas se cruzarem)
+    if os.environ.get('FOLHA_NARIZ_BOCA'):
+        rn = json.loads(os.environ['FOLHA_NARIZ_BOCA'])   # [[R1, R2] do nariz, [R1, R2] da boca]
+        blocos += [(tco[lm_v[1]], rn[0][0], rn[0][1], 'afim'), (tco[lm_v[[13, 14]]].mean(0), rn[1][0], rn[1][1], 'afim')]
+    fixo_b = np.zeros(nb, bool)    # os de dentro dos blocos anteriores
+    for c0, r1_, r2_, modo in blocos:
+        dd = np.linalg.norm(B0 - c0, axis=1); dentro_r = (dd <= r1_) & ~fixo_b
+        if modo == 'semelhança':
+            anel = (dd > r1_) & (dd < r2_) & ~orelha
+            a0_, b0_ = B0[anel].mean(0), X0[anel].mean(0)
+            U_, s_, Vt_ = np.linalg.svd((X0[anel] - b0_).T @ (B0[anel] - a0_))
+            R_ = U_ @ np.diag([1, 1, np.sign(np.linalg.det(U_ @ Vt_))]) @ Vt_; e_ = s_.sum() / ((B0[anel] - a0_) ** 2).sum()
+            alvo_[dentro_r] = (B0[dentro_r] - a0_) @ R_.T * e_ + b0_
+            # e a abertura vai para onde a folha tem o olho (x, z: é aí que a cor o pinta), pelos cantos do olho (o
+            # contorno do mediapipe no humano base cai todo na pálpebra de baixo: por ele a abertura ficava 3 mm acima,
+            # com a íris pintada na pálpebra de baixo)
+            cant_ = min(([33, 133], [362, 263]), key=lambda c: np.linalg.norm(tco[lm_v[c]].mean(0) - c0))
+            sh_ = lm_t[cant_].mean(0) - alvo_[mapa[lm_v[cant_]]].mean(0); sh_[1] = 0
+            alvo_[dentro_r] += sh_
+            print('bloco olho: escala %.2f, para o olho da folha %.1f mm (x %.1f, z %.1f)' % (e_, np.linalg.norm(sh_) * 1000, sh_[0] * 1000, sh_[2] * 1000))
+        else:
+            M_, *_ = np.linalg.lstsq(np.c_[B0[dentro_r], np.ones(dentro_r.sum())], X0[dentro_r], rcond=None)
+            alvo_[dentro_r] = np.c_[B0[dentro_r], np.ones(dentro_r.sum())] @ M_
+            print('bloco afim: escalas %s' % np.round(np.linalg.svd(M_[:3])[1], 2))
+        c_[(dd > r1_) & (dd < r2_) & ~fixo_b] = 0.0; c_[dentro_r] = 1e3; fixo_b |= dentro_r
+    fac_ = spl.factorized((sp.diags(c_) + LtL).tocsc())
+    x[iv] = np.stack([fac_(c_ * alvo_[:, k_]) for k_ in range(3)], 1)
+    print('olhos: pálpebras do humano base (%d blocos, %d vértices à volta ligam-nos à cara)' % (len(blocos), int((c_ == 0).sum())))
+    xb = x[iv].copy()
 # ---------- 4. olhos e dentes acompanham a cara ----------
 arv_r = cKDTree(tco[iv])
 def seguir(p, k=24):
@@ -494,6 +546,19 @@ marcos = {k: seguir(np.array(v)[None])[0].tolist() for k, v in json.loads(str(d[
 for lado, n in (('l', 'p:olho.L'), ('r', 'p:olho.R')):
     c = x[pecas[n]].mean(0); marcos[f'joint-{lado}-eye-target'] = (np.array(marcos[f'joint-{lado}-eye-target']) - np.array(marcos[f'joint-{lado}-eye']) + c).tolist()
     marcos[f'joint-{lado}-eye'] = c.tolist()
+# FOLHA_PALPEBRAS = [graus da de cima, graus da de baixo]: fecha um pouco as pálpebras (rodam à volta do centro do
+# globo, como no piscar, pelos pesos x:lid_up / x:lid_lo). Ele tem os olhos estreitos, a de cima por cima da íris
+if os.environ.get('FOLHA_PALPEBRAS'):
+    g_c, g_b = json.loads(os.environ['FOLHA_PALPEBRAS'])
+    eixo = Rh @ np.array([1.0, 0, 0])
+    for lado, n in (('L', 'p:olho.L'), ('R', 'p:olho.R')):
+        c = x[pecas[n]].mean(0)
+        for grupo, g in ((f'x:lid_up.{lado}', g_c), (f'x:lid_lo.{lado}', -g_b)):
+            w = col(grupo); m = w > 0.01
+            if not m.any(): continue
+            for i in np.nonzero(m)[0]:
+                x[i] = c + _R.from_rotvec(eixo * np.radians(g * w[i])).apply(x[i] - c)
+    print('pálpebras: de cima %.0f°, de baixo %.0f°' % (g_c, g_b))
 
 
 def normais_v(p, t_):
