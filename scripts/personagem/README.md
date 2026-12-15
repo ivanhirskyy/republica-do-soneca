@@ -144,6 +144,14 @@ e os marcos do alvo em unidades da malha gerada. Por ter óculos escuros e cabel
 - na textura: `FOTOS_CAB="tex_m3_cams.json::pasta_das_vistas" FOLHA=folha_marcos.npz` (cabeca_fotos.py): a cabeça
   pintada diretamente com as fotografias (o cabelo deixa de sair careca), e à frente dos olhos com a folha, levada à
   luz das vistas; nas hastes só sai o que não é armação e o resto preenche-se.
+- a cabeça gerada era uma versão mais gorda dele (não se parecia, sobretudo de perfil); agora a cabeça vem toda da
+  folha (folha_util.py): `FOLHA_TUDO=1` (os marcos da cara são todos os da folha, com a profundidade alisada),
+  `FOLHA_FORMA=1` (a cabeça vai para o casco visual das silhuetas da folha: um campo de deslocamento biharmónico em
+  toda a cabeça, só os pontos de contorno crescem, a frente da cara presa aos marcos com `FOLHA_FRENTE=0.2`, as orelhas
+  inteiras com a raiz), `FOLHA_PERFIS` (as caixas dos perfis, a câmara pela ponta do nariz) e `FOLHA_COSTAS` (as vistas
+  de trás, com a câmara acertada pela silhueta da cabeça; sem elas a nuca ficava com uma crista). `CABELO=0.3`,
+  `CABELO_ALISA=40` e sem `CABELO_LADO`. Na textura, `FOLHA_CAB=1` pinta a cabeça toda projetando cada vista da folha
+  (cabeca_fotos.pintar_folha) em vez das fotografias, que já não batem com a cabeça mais pequena.
 - `limpo_oculos.py`: as medidas dos óculos de sol (os do site são uma peça à parte, `oculos` no `Personagem`, por
   omissão sem eles).
 

@@ -125,6 +125,9 @@ if os.environ.get('FOTOS_CAB'):
     lm_p = co_raw[d['lm_v'][:468]]; lm_ok = d['lm_ok'][:468]
     if os.environ.get('CACHE_CAB') and os.path.exists(os.environ.get('DEPURAR_CAB', '')):   # depuração: as projeções já feitas
         dc_ = np.load(os.environ['DEPURAR_CAB']); r_ = [dc_[f'r{i}'] for i in range(4) if f'r{i}' in dc_.files]
+    elif os.environ.get('FOLHA_CAB'):   # a cabeça toda da folha (FOLHA_FORMA: as vistas já não batem com a cabeça)
+        r_ = cabeca_fotos.pintar_folha(Pq, Nq, co_raw, tri_c, os.environ['FOLHA'], json.loads(os.environ.get('FOLHA_PERFIS', '[]')),
+                                       json.loads(os.environ.get('FOLHA_COSTAS', '[]')), lm_p, lm_ok)
     else:
         r_ = cabeca_fotos.pintar(Pq, Nq, co_raw, tri_c, cams_f, pasta_v, os.environ.get('FOLHA'), lm_p, lm_ok, zf, zh)
     Cv, Wv = r_[0], r_[1]
@@ -145,7 +148,7 @@ if os.environ.get('FOTOS_CAB'):
     # a dobradiça dos óculos (à beira da zona da frente, ao canto da sobrancelha): o que lá ficou escuro preenche-se
     rel_ = pp - ec
     dobr = (np.abs(rel_[:, 0]) > 0.055) & (np.abs(rel_[:, 0]) < 0.1) & (rel_[:, 2] > -0.012) & (rel_[:, 2] < 0.042) & (rel_[:, 1] > -0.02) & (rel_[:, 1] < 0.075)
-    esc_ = dobr & ((novo.mean(1) < 115) | (novo[:, 0] - novo[:, 2] < 35))
+    esc_ = dobr & ((novo.mean(1) < 115) | (novo[:, 0] - novo[:, 2] < 35)) & (len(r_) > 2)
     esc_ = cabeca_fotos.alisar(esc_.astype(float), vz, 3) > 0.15
     print('dobradiça: píxeis escuros', int(esc_.sum()))
     conhecido &= ~esc_
@@ -223,12 +226,16 @@ for k, lado in ((1, 'l'), (2, 'r')):
     print('olho', lado, 'triângulos', len(t_), 'raio %.1f mm' % (r * 1000))
 TO = 128; yy, xx = np.mgrid[0:TO, 0:TO]; rr = np.hypot(xx + 0.5 - TO / 2, yy + 0.5 - TO / 2) / (TO / 2)
 # esclera nada branca de mais (senão os olhos estreitos dele ficam arregalados) e íris grande, castanha-escura
-olho = np.ones((TO, TO, 3)) * np.array([196, 186, 176])
-olho[rr > 0.75] = [150, 136, 126]
-olho[rr < 0.56] = [52, 34, 24]
-olho[(rr < 0.56) & (rr > 0.36)] = [74, 50, 34]
-olho[(rr >= 0.50) & (rr < 0.58)] = [24, 17, 14]
-olho[rr < 0.2] = [8, 7, 7]
+# (OLHO_IRIS, OLHO_COR, OLHO_ESCLERA: o Personaije tem a íris mais pequena e castanha-clara e vê-se mais o branco)
+ri = float(os.environ.get('OLHO_IRIS', '0.56')); k_ = ri / 0.56
+esclera = np.array([float(v) for v in os.environ.get('OLHO_ESCLERA', '196,186,176').split(',')])
+iris = np.array([float(v) for v in os.environ.get('OLHO_COR', '74,50,34').split(',')])
+olho = np.ones((TO, TO, 3)) * esclera
+olho[rr > 0.75] = esclera * 0.77
+olho[rr < ri] = iris * 0.7
+olho[(rr < ri) & (rr > 0.36 * k_)] = iris
+olho[(rr >= 0.50 * k_) & (rr < 0.58 * k_)] = iris * 0.35
+olho[rr < 0.2 * k_] = [8, 7, 7]
 olho[(np.hypot(xx - TO * 0.42, yy - TO * 0.40) < TO * 0.045)] = [245, 245, 245]   # o brilho
 olho = ndimage.gaussian_filter(olho, (0.8, 0.8, 0))
 Image.fromarray(olho.astype(np.uint8)).save(saida.replace('.png', '_olho.png'))

@@ -141,6 +141,51 @@ def pintar(P, N, co, tri, cams_f, pasta, folha_f, lm_p, lm_ok, zona_f, zona_h, E
     return Cv, Wv, Cf, Wf
 
 
+def pintar_folha(P, N, co, tri, folha_f, perfis, costas, lm_p, lm_ok, ESP=4.0, TOL=0.004, log=print):
+    """a cabeça toda pintada pela folha sem óculos (FOLHA_FORMA: a cabeça já tem a forma das silhuetas dela): cada
+    vista projeta-se direto pela câmara dela (folha_util), com a folha levada ao humano pelos marcos. perfis: as vistas
+    de perfil [(caixa, az)]; costas: as de trás [(caixa, az)], com a câmara acertada pela silhueta.
+    Devolve a cor (n, 3) e o peso (n,)."""
+    import folha_util as fu
+    fz = np.load(folha_f); Pf = fz['P']
+    ida, volta = fu.alinhar(Pf, lm_p, lm_ok)
+    folha = Image.open(str(fz['imagem'])).convert('RGB')
+    vs = fu.vistas(fz, perfis)
+    Qm = volta(co); Qp = volta(P)
+    Nf = volta(P + N * 1e-3) - Qp; Nf /= np.linalg.norm(Nf, axis=1, keepdims=True) + 1e-12
+    tol = TOL * np.linalg.norm(volta(np.array([[1.0, 0, 0]])) - volta(np.zeros((1, 3))))   # TOL nas unidades da folha
+    if costas:
+        k0 = float(np.mean([v.k for v in vs if abs(v.az) > 40]))
+        k0 *= np.mean([c[3] - c[1] for c, _ in costas]) / (vs[1].caixa[3] - vs[1].caixa[1])
+        for caixa, az in costas:
+            v, iou = fu.ajustar_camara(folha, caixa, az, Qm, tri, Pf[152, 2], k0)
+            log('  folha: vista de trás az %.0f, sobreposição %.2f' % (az, iou)); vs.append(v)
+    sobe = Qm[tri].mean(1)[:, 2] > Qp[:, 2].min() - 20
+    _, viz = cKDTree(P).query(P, k=12)
+    n = len(P); C = np.zeros((n, 3)); W = np.zeros(n)
+    for v in vs:
+        x0, y0, x1, y1 = v.caixa; A = v.AMP; dz = fu.dcam(v.az)
+        xy = (v.proj(Qm[tri[sobe]]) - np.array([x0, y0])) * A
+        Hd, Wd = v.fig.shape
+        zb = rasterizar_z(xy, Qm[tri[sobe]] @ dz, Wd, Hd)
+        uv = (v.proj(Qp) - np.array([x0, y0])) * A
+        dentro = (uv[:, 0] > 2) & (uv[:, 0] < Wd - 3) & (uv[:, 1] > 2) & (uv[:, 1] < Hd - 3)
+        ui = np.clip(uv[:, 0].astype(int), 0, Wd - 1); vi = np.clip(uv[:, 1].astype(int), 0, Hd - 1)
+        zmax = np.max([zb[np.clip(vi + dy, 0, Hd - 1), np.clip(ui + dx, 0, Wd - 1)] for dx in (-2, 0, 2) for dy in (-2, 0, 2)], 0)
+        vis = dentro & (Qp @ dz >= zmax - tol)
+        # dentro da silhueta (sem o fundo), com folga de 2 px da folha
+        dentro_s = ndimage.binary_erosion(v.fig, iterations=2 * A)[vi, ui]
+        w = np.clip(Nf @ dz, 0, 1) ** ESP * vis * dentro_s
+        w *= 2.0 if (x1 - x0) > 150 else 1.0          # a de frente da 2.ª fila tem o dobro da resolução
+        w *= 0.6 if y0 > 300 and (x1 - x0) < 150 else 1.0   # as de trás são mais pequenas
+        w = alisar(w, viz, 3) * (w > 0)
+        cor = bilinear(v.img, uv[:, 0], uv[:, 1])
+        log('  folha az %.0f: %d pontos' % (v.az, int((w > 0.01).sum())))
+        C += w[:, None] * cor; W += w
+    C /= np.maximum(W, 1e-9)[:, None]
+    return C, W
+
+
 def preencher(P, C, conhecido, raio=0.012):
     """preenchimento harmónico (raio nas unidades de P): os pontos não conhecidos levam a cor que interpola a dos
     conhecidos à volta (grafo dos vizinhos mais perto, só perto dos buracos)"""
