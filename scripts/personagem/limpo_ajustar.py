@@ -430,6 +430,42 @@ if os.environ.get('FOLHA_FORMA') and 'Tf' in dir():
     for _ in range(int(env('FOLHA_ORLA', '20'))):
         xb_ = xb_ + 0.6 * orla * (An @ xb_ - xb_); xb_ = xb_ - 0.63 * orla * (An @ xb_ - xb_)
     x[iv] = xb_
+    # FOLHA_ORELHAS: as orelhas para o sítio e o tamanho das da folha (as do MakeHuman ficavam ~1,5 cm atrás e um
+    # terço mais pequenas). {"90": [u0, u1, v0, v1], "-90": [...], "0": [u esquerda, u direita]}: a caixa da orelha
+    # em cada perfil e, de frente, até onde sai. A orelha escala-se (fundo e altura) e muda-se para a caixa; para fora
+    # escala-se a partir da raiz. A pele à volta acompanha (campo biharmónico, parado a 3 cm da orelha).
+    if os.environ.get('FOLHA_ORELHAS'):
+        alvo_o = json.loads(os.environ['FOLHA_ORELHAS']); cam = {int(round(v.az)): v for v in vs}
+        Q = volta_f(x[iv]); Qn = Q.copy(); raiz = orelha & (A @ (~orelha).astype(float) > 0)
+        for az_s, sinal in (('90', 1), ('-90', -1)):
+            v = cam[int(az_s)]; m = orelha & (np.sign(Q[:, 0]) == sinal)
+            if az_s not in alvo_o or not m.any(): continue
+            u0, u1, v0, v1 = alvo_o[az_s]
+            ty = np.sort([sinal * (u0 - v.cx) / v.k, sinal * (u1 - v.cx) / v.k]); tz = np.sort([(v.cy - v1) / v.k, (v.cy - v0) / v.k])
+            my = np.array([Q[m, 1].min(), Q[m, 1].max()]); mz = np.array([Q[m, 2].min(), Q[m, 2].max()])
+            sy = np.clip(np.ptp(ty) / np.ptp(my), 0.7, 1.6); sz = np.clip(np.ptp(tz) / np.ptp(mz), 0.7, 1.6)
+            sy = (sy + sz) / 2   # quase uniforme (só na altura a orelha ficava em bico; a caixa do grupo inclui a raiz)
+            rx_ = Q[m & raiz, 0].mean(); sx = 1.0
+            if '0' in alvo_o:
+                v0_ = cam[0]; fora = (alvo_o['0'][1 if sinal > 0 else 0] - v0_.cx) / v0_.k
+                mfora = Q[m, 0].max() if sinal > 0 else Q[m, 0].min()
+                sx = np.clip((fora - rx_) / (mfora - rx_), 0.8, 1.5)   # (mais achatada ficava colada à cabeça)
+            Qn[m, 0] = rx_ + (Q[m, 0] - rx_) * sx
+            Qn[m, 1] = ty.mean() + (Q[m, 1] - my.mean()) * sy
+            Qn[m, 2] = tz.mean() + (Q[m, 2] - mz.mean()) * sz
+            # aberta para fora (as do MakeHuman ficam coladas; as dele veem-se de frente): roda à volta de um eixo
+            # vertical na raiz da frente, a parte de trás sai
+            ab = np.radians(float(env('FOLHA_ORELHA_ABRE', '0'))) * sinal
+            rz_ = m & raiz; pv = np.array([Qn[rz_, 0].mean(), Qn[rz_, 1].min()])
+            d0, d1 = Qn[m, 0] - pv[0], Qn[m, 1] - pv[1]
+            Qn[m, 0] = pv[0] + d0 * np.cos(ab) + d1 * np.sin(ab); Qn[m, 1] = pv[1] - d0 * np.sin(ab) + d1 * np.cos(ab)
+            print('orelha %s: escala fundo %.2f altura %.2f para fora %.2f, centro anda %.1f mm' % (az_s, sy, sz, sx,
+                  np.linalg.norm(Tf(Qn[m]).mean(0) - x[iv][m].mean(0)) * 1000))
+        T_o = Tf(Qn) - x[iv]
+        d_o = cKDTree(x[iv][orelha]).query(x[iv])[0]
+        c_o = np.where(orelha, 1e3, 0.0) + np.where(d_o > 0.03, 1e3, 0.0)
+        fac_o = spl.factorized((sp.diags(c_o) + LtL).tocsc())
+        x[iv] = x[iv] + np.stack([fac_o(c_o * T_o[:, k]) for k in range(3)], 1)
     xb = x[iv].copy()
 
 # ---------- 4. olhos e dentes acompanham a cara ----------

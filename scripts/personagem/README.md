@@ -150,7 +150,9 @@ e os marcos do alvo em unidades da malha gerada. Por ter óculos escuros e cabel
   toda a cabeça, só os pontos de contorno crescem, a frente da cara presa aos marcos com `FOLHA_FRENTE=0.2`, as orelhas
   inteiras com a raiz), `FOLHA_PERFIS` (as caixas dos perfis, a câmara pela ponta do nariz) e `FOLHA_COSTAS` (as vistas
   de trás, com a câmara acertada pela silhueta da cabeça; sem elas a nuca ficava com uma crista). `CABELO=0.3`,
-  `CABELO_ALISA=40` e sem `CABELO_LADO`. Na textura, `FOLHA_CAB=1` pinta a cabeça toda projetando cada vista da folha
+  `CABELO_ALISA=40` e sem `CABELO_LADO`. `FOLHA_ORELHAS` (as caixas das orelhas nos perfis e, de frente, até onde
+  saem): as do MakeHuman ficavam ~1,5 cm atrás, um terço mais baixas e coladas; vão para a caixa (escala quase
+  uniforme: só na altura ficavam em bico), com a pele à volta a acompanhar. Na textura, `FOLHA_CAB=1` pinta a cabeça toda projetando cada vista da folha
   (cabeca_fotos.pintar_folha) em vez das fotografias, que já não batem com a cabeça mais pequena.
 - `limpo_oculos.py`: as medidas dos óculos de sol (os do site são uma peça à parte, `oculos` no `Personagem`, por
   omissão sem eles).
