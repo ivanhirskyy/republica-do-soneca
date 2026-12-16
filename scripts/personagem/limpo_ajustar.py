@@ -634,12 +634,19 @@ wN, wH = W[:, B['Neck']], W[:, B['Head']]
 x = x + wN[:, None] * (TN(x) - x) + wH[:, None] * (TH(x) - x)
 NTc[B['Neck']] = pH + sobe; NHc[B['Head']] = pH + sobe; NTc[B['Head']] = TH(NTc[B['Head']])
 marcos = {k: TH(np.array(v)).tolist() for k, v in marcos.items()}
+# Guardar co_cor intacta para a projeção das vistas gerais no atlas.
+retrato = os.environ.get('FOLHA_RETRATO') == '1'
+extras = {}
+if retrato:
+    import limpo_retrato
+    x, marcos, extras['co_detalhe'] = limpo_retrato.esculpir(x, ttri, tco, col('g:ears') > .5, marcos, col)
+    x, extras['bracos'] = limpo_retrato.ajustar_bracos(x, NHc, nomes, W, col('g:fingernails'))
 # a mesma transformação no espaço do glTF (y para cima, +z para a frente), para o que vai preso à cabeça (óculos)
 para3 = lambda p: np.array([p[0], p[2], -p[1]]); de3 = lambda q: np.array([q[0], -q[2], q[1]])
 o3 = para3(TH(de3(np.zeros(3)))); cab_m = np.eye(4); cab_m[:3, 3] = o3
 for k in range(3): cab_m[:3, k] = para3(TH(de3(np.eye(3)[k]))) - o3
 print('cabeça: endireitada %.1f°, erguida %.0f mm' % (np.degrees(ang), ergue * 1000))
 mao_v = sum(W[:, B[n]] for n in nomes if n.startswith(('LeftHand', 'RightHand')))
-np.savez(saida, co=x, co_cor=x_cor, tri=ttri, tuv=d['ttuv'], corpo=corpo, dentro=dentro, mao=mao_v, w_cab=wH, w_pesc=wN,
+np.savez(saida, co=x, co_cor=x_cor, retrato=retrato, **extras, tri=ttri, tuv=d['ttuv'], corpo=corpo, dentro=dentro, mao=mao_v, w_cab=wH, w_pesc=wN,
          nh=NHc, nt=NTc, cabeca_m=cab_m, marcos=json.dumps(marcos), S=S, base=base, lm_v=lm_v, lm_ok=ok, orelha=col('g:ears'))
 print('gravado', saida)

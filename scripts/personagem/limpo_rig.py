@@ -48,6 +48,13 @@ for b in eb:
 TORCAO = [('Torcao1', 0.45), ('Torcao2', 0.8)]
 for l in ('Left', 'Right'):
     fa = eb[pref + l + 'ForeArm']
+    if aj.get('retrato', False):
+        # Mesmo referencial do antebraço, mas filho do braço. O site
+        # orienta-o a meio da flexão já depois da IK e da torção do pulso.
+        meio = eb.new('Cotovelo' + l[0])
+        meio.head, meio.tail, meio.roll = fa.head, fa.tail, fa.roll
+        meio.parent = fa.parent
+        meio.use_deform = True
     for nm, tk in TORCAO:
         bt = eb.new(pref + l + 'ForeArm' + nm)
         bt.head = fa.head + (fa.tail - fa.head) * tk; bt.tail = fa.tail + (fa.tail - fa.head) * 0.2
@@ -86,6 +93,38 @@ for l in ('Left', 'Right'):
     ia, ib = nomes.index(l + 'ForeArm'), nomes.index(l + 'Hand')
     A_, AB = NH[ia], NH[ib] - NH[ia]
     wf = ler(pref + l + 'ForeArm'); t = np.clip((co - A_) @ AB / (AB @ AB), -1, 2)
+    if aj.get('retrato', False):
+        # Uma única interpolação braço/antebraço esmaga a secção do
+        # cotovelo em flexão. Repartir a influência pelos três ossos
+        # ao longo do eixo do membro, conservando os pesos do pulso.
+        braco = pref + l + 'Arm'
+        wa = ler(braco)
+        if 'bracos' not in aj or aj['bracos'].shape[1] != 5:
+            raise ValueError('Refazer o ajuste para obter as coordenadas da dobra dos cotovelos')
+        dist, frente = aj['bracos'][:, 3:5].T  # mm no referencial da articulação
+        # Do lado de fora a transição é curta para manter o relevo da ponta do osso.
+        k = np.clip((frente + 34) / 64, 0, 1)
+        k = k * k * (3 - 2 * k)
+        u = np.clip(.5 + dist / (105 + 135 * k), 0, 1)
+        u = u * u * (3 - 2 * u)
+        faixa = np.clip((165 - abs(dist)) / 40, 0, 1)
+        total = (wa + wf) * faixa
+        ponta = .68 * np.exp(-(dist / 24)**2) - .12
+        prega = .82 * np.exp(-(dist / 35)**2)
+        meio = 2 * u * (1 - u) * (1 + (1 - k) * ponta + k * prega)
+        # Por dentro, cada margem acompanha mais de perto o seu osso.
+        # Aliviar a meia rotação no fundo da prega deixa a pele fechar em V.
+        interior = np.clip((frente + 4) / 33, 0, 1)
+        interior = interior * interior * (3 - 2 * interior)
+        biceps = .055 * np.exp(-((dist + 39) / 24)**2)
+        antebraco = .066 * np.exp(-((dist - 24) / 33)**2)
+        u = np.clip(u + interior * (antebraco - biceps), 0, 1)
+        meio *= 1 - .54 * interior * np.exp(-((dist + 8) / 30)**2)
+        # Tirar metade a cada vizinho sem criar pesos negativos.
+        meio = np.minimum(meio, 2 * np.minimum(u, 1 - u))
+        gravar(braco, wa * (1 - faixa) + total * (1 - u - .5 * meio))
+        gravar('Cotovelo' + l[0], total * meio)
+        wf = wf * (1 - faixa) + total * (u - .5 * meio)
     nos = [0.15, 0.45, 0.8]
     h0 = np.interp(t, nos, [1, 0, 0]); h1 = np.interp(t, nos, [0, 1, 0]); h2 = np.interp(t, nos, [0, 0, 1])
     gravar(pref + l + 'ForeArm', wf * h0); gravar(pref + l + 'ForeArmTorcao1', wf * h1); gravar(pref + l + 'ForeArmTorcao2', wf * h2)
@@ -95,6 +134,14 @@ wh = ler(pref + 'Head'); tot = np.maximum(col('x:cabeca'), 1e-6)
 CARA = {'Maxilar': 'x:jaw', 'OlhoL': 'x:eye.L', 'OlhoR': 'x:eye.R', 'PalpCimaL': 'x:lid_up.L', 'PalpCimaR': 'x:lid_up.R',
         'PalpBaixoL': 'x:lid_lo.L', 'PalpBaixoR': 'x:lid_lo.R'}
 fr = {k: np.where(col('x:cabeca') > 1e-3, col(v) / tot, 0) for k, v in CARA.items()}
+if aj.get('retrato', False):
+    # A abertura em repouso é mais estreita, sobretudo no canto externo.
+    # Limitar o curso pelo vão medido entre as margens de cada pálpebra.
+    curso = np.interp(abs(co[:, 0]) * 1000, [18, 20, 23, 27, 31, 35, 39, 42, 44, 45, 46],
+                      [.66, .64, .54, .56, .64, .575, .448, .46, .41, .15, .09])
+    for k in fr:
+        if k.startswith('Palp'):
+            fr[k] *= curso
 soma = sum(fr.values()); esc = np.where(soma > 1, 1 / np.maximum(soma, 1e-9), 1)
 for k in fr: gravar(k, wh * fr[k] * esc); print(k, 'vértices', int((wh * fr[k] > 1e-3).sum()))
 gravar(pref + 'Head', wh * (1 - soma * esc))

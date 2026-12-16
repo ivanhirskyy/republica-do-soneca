@@ -10,6 +10,8 @@ export interface Ponto {
   z: number
   /** para chegar a este ponto passa-se por esta porta (a do ponto é o meio do vão) */
   porta?: string
+  /** Distância em metros para começar a curva, menor nas passagens estreitas. */
+  tolerancia?: number
 }
 
 /** o que cada um sabe do outro */
@@ -87,7 +89,7 @@ export function seguirRota(a: Andante, dt: number, k: Passada, cam: THREE.Vector
     const para = ultimo || (!!seguinte?.porta && !portaAberta(seguinte.porta))
     vAlvo = para ? Math.min(k.vmax, Math.sqrt(2 * k.acel * 0.8 * Math.max(0, d - 0.02))) : k.vmax
     vAlvo *= Math.max(0.1, Math.cos(Math.min(Math.PI / 2, Math.abs(angulo(yawAlvo - a.yaw)))))
-    if (d < (para ? 0.06 : 0.3)) {
+    if (d < (para ? 0.06 : (alvo.tolerancia ?? 0.3))) {
       if (ultimo) {
         chegou = true
         vAlvo = 0

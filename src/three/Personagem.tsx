@@ -69,7 +69,7 @@ export interface EstadoPersonagem {
   olhar: THREE.Vector2 | null
   /** 0 = de pé, 1 = sentado (o grupo fica onde estão os pés; o assento é atrás) */
   sentar?: number
-  /** onde fica o assento: altura do assento e quanto recua a anca (por omissão, o sofá da sala) */
+  /** altura da articulação da anca sentada e quanto recua em relação aos pés */
   assento?: { altura: number; recuo: number }
   /** mãos levadas a um sítio (teclado, rato, telemóvel): pulso em p, dedos e palma para onde se diz, com peso w.
    *  `peito`: p e as direções são no espaço de descanso do modelo, presos ao peito; senão são no mundo */
@@ -97,7 +97,7 @@ export interface AlvoMao {
 
 /** pose sentada, no espaço do personagem (metros; +z para a frente, +x para a esquerda dele) */
 export const SENTADO = {
-  /** o sofá da sala: assento a ~0,55 m (fofo) e fundo */
+  /** pose por omissão para bancos sem medidas próprias */
   assento: { altura: 0.555, recuo: 0.43 },
   /** tornozelos: afastados e um nadinha para trás dos pés de pé */
   tornozeloX: 0.17,
@@ -164,6 +164,8 @@ const PULSO_MAX = 1.0
 const TORCAO_F = [0.2, 0.5, 0.8]
 
 const ss = THREE.MathUtils.smoothstep
+/** O Personaije firma primeiro os pés e só depois recua a anca. */
+export const progressoSentar = (t: number) => ss(t, 0.12, 1)
 const clamp = THREE.MathUtils.clamp
 /** sobe de 0 a 1 entre a e b e volta a 0 entre c e d (suave) */
 const janela = (e: number, a: number, b: number, c: number, d: number) => ss(e, a, b) * (1 - ss(e, c, d))
@@ -858,6 +860,9 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       anca.bone.position.lerp(vd.copy(anca.restPos).add(lerPos(dados, cA, fA, hp)).sub(ancaAndar), aw)
     }
     const cg = E ? clamp(E.cigarro, 0, 1) : 1
+    const sentar = E?.sentar ?? 0
+    const personaije = modelo === PERSONAIJE
+    const sw = personaije ? progressoSentar(sentar) : ss(sentar, 0, 1)
 
     // ---- 2. ajustes locais ----
     // dança: anca a balançar de lado a lado, a descer em cada batida (os joelhos dobram, os pés ficam no chão)
@@ -917,7 +922,8 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     formarMao(ossos, eixos.Right, 'Right', SEGURA, cg)
     if (cg < 1) formarMao(ossos, eixos.Right, 'Right', RELAXADA, 1 - cg)
     const tw_ = E?.telemovel ?? 0
-    if (tw_ < 1) formarMao(ossos, eixos.Left, 'Left', RELAXADA, 1 - tw_)
+    const pousada = personaije ? sw : 0
+    if (tw_ < 1) formarMao(ossos, eixos.Left, 'Left', RELAXADA, (1 - tw_) * (1 - 0.68 * pousada))
     if (tw_ > 0) formarMao(ossos, eixos.Left, 'Left', TELEMOVEL, tw_)
     // o cigarro cresce a partir dos dedos quando o tira e encolhe quando o guarda
     cig.visible = cg > 0.02
@@ -1021,13 +1027,14 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       torcer('Head', X, -0.08 * ap.w)
     }
     // sentado: a anca desce e recua, a bacia roda para trás e as costas encostam-se; a cabeça endireita-se
-    const sw = E ? ss(clamp(E.sentar ?? 0, 0, 1), 0, 1) : 0
     if (sw > 0.001) {
       const banco = E?.assento ?? SENTADO.assento
       anca.bone.position.add(vd.set(0, (banco.altura - ancaY) * sw, -banco.recuo * sw))
-      torcer('Hips', X, -0.3 * sw)
+      // Trazer o peso para os pés até a bacia encontrar a almofada.
+      const peso = personaije ? janela(sentar, 0.12, 0.52, 0.62, 1) : 0
+      torcer('Hips', X, 0.51 * peso - 0.3 * sw)
       torcer('Spine1', X, -0.1 * sw)
-      torcer('Neck', X, 0.2 * sw)
+      torcer('Neck', X, 0.2 * sw - 0.24 * peso)
       torcer('Head', X, 0.12 * sw)
     }
     // tronco para a frente (ao computador) e cabeça baixa (para o telemóvel)
@@ -1045,7 +1052,8 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
 
     // ---- 3. IK ----
     // sentado: pés no chão à frente do assento, joelhos para a frente e um pouco para fora
-    if (sw > 0.001) {
+    const apoio = personaije ? ss(sentar, 0, 0.18) : sw
+    if (apoio > 0.001) {
       cena.getWorldQuaternion(tq2)
       for (const p of PES) {
         const A = ossos[p.lado + 'UpLeg'].bone
@@ -1056,12 +1064,12 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         T.q0[1].copy(F.quaternion)
         cena.localToWorld(alvo.set(sx * SENTADO.tornozeloX, p.tornozelo.y, p.tornozelo.z + SENTADO.tornozeloZ))
         ik2(A, F, H, alvo, polo.set(sx * 0.3, 0, 1).applyQuaternion(tq2))
-        A.quaternion.copy(T.q0[0].slerp(A.quaternion, sw))
-        F.quaternion.copy(T.q0[1].slerp(F.quaternion, sw))
+        A.quaternion.copy(T.q0[0].slerp(A.quaternion, apoio))
+        F.quaternion.copy(T.q0[1].slerp(F.quaternion, apoio))
         A.updateMatrixWorld(true)
         // planta do pé paralela ao chão (a pose de descanso dele, rodada com o grupo)
         H.getWorldQuaternion(T.qCur)
-        rodarMundo(H, qc.copy(tq2).multiply(p.rest).multiply(T.qCur.invert()).slerp(ID, 1 - sw))
+        rodarMundo(H, qc.copy(tq2).multiply(p.rest).multiply(T.qCur.invert()).slerp(ID, 1 - apoio))
       }
     }
     // pernas: na dança os pés ficam onde estão em descanso e os joelhos dobram (sempre para a frente)
@@ -1131,11 +1139,24 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     if (sw > 0.001 && dw <= 0) {
       ossos.LeftUpLeg.bone.getWorldPosition(va)
       ossos.LeftLeg.bone.getWorldPosition(vb)
-      alvo.copy(va).lerp(vb, 0.42)
-      alvo.y += 0.075
       cena.getWorldQuaternion(tq2)
-      const ded = T.ded.copy(vb).sub(va).normalize()
-      braco('Left', alvo, polo.set(0.6, 0, -1).applyQuaternion(tq2), maoPara('Left', ded, vd.set(0, -1, 0), T.qMao), sw, 0.1)
+      const ded = T.ded.copy(vb).sub(va)
+      if (personaije) {
+        // Pousar por fora da coxa, com o polegar livre e o cotovelo afastado da barriga.
+        const levantar = janela(sentar, 0.42, 0.69, 0.77, 1)
+        const pulso = vc.set(0.054 + 0.05 * levantar, 0.138 + 0.1 * levantar, 0)
+        alvo.copy(va).lerp(vb, 0.32).add(pulso.applyQuaternion(tq2))
+        polo.set(1, 0, 0)
+        ded.y = -0.021
+        vd.set(-0.45, -1, 0)
+      } else {
+        alvo.copy(va).lerp(vb, 0.42)
+        alvo.y += 0.075
+        polo.set(0.6, 0, -1)
+        vd.set(0, -1, 0)
+      }
+      const palma = maoPara('Left', ded.normalize(), vd.applyQuaternion(tq2), T.qMao)
+      braco('Left', alvo, polo.applyQuaternion(tq2), palma, personaije ? ss(sentar, 0.45, 1) : sw, personaije ? 0.18 : 0.1)
     }
 
     alvoMao('Left')
@@ -1242,6 +1263,14 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
 
     repartirTorcao('Left')
     repartirTorcao('Right')
+    // O osso auxiliar é irmão do antebraço, com o mesmo eixo de descanso.
+    // A meia rotação mantém o volume da pele quando a mão vai à cara.
+    for (const lado of ['Left', 'Right']) {
+      const meio = ossos['Cotovelo' + lado[0]]
+      if (!meio) continue
+      meio.bone.quaternion.copy(meio.restQ).slerp(ossos[lado + 'ForeArm'].bone.quaternion, 0.5)
+      meio.bone.updateMatrixWorld(true)
+    }
 
     mexerFumo(dt, t, cg > 0.6)
   })

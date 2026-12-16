@@ -17,6 +17,7 @@ import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
+import { OLHOS_SALA } from './sofaSala'
 
 const BASE = import.meta.env.BASE_URL
 const SONECA: Modelo = {
@@ -50,8 +51,6 @@ const PC: Lugar = { x: 7.84, z: 3.38, yaw: -Math.PI / 2 - 0.12, assento: { altur
 /** no lugar do sofá da garagem mais perto da porta, virado para a mesinha: o sofá é fundo e a base vai até ao chão,
  *  por isso senta-se à frente, com os pés fora do sofá, e recosta-se */
 const GARAGEM: Lugar = { x: 14.95, z: 5.35, yaw: -Math.PI / 2, assento: { altura: 0.5, recuo: 0.5 } }
-/** onde fica a cabeça do Personaije sentado no sofá da sala */
-const PERSONAIJE_SOFA = { x: 2.6, z: 7.47 }
 
 const P = (x: number, z: number, porta?: string): Ponto => ({ x, z, porta })
 /** do PC ao corredor: porta do quarto (abre para dentro do quarto), hall e porta de separação (abre para o hall) */
@@ -430,7 +429,7 @@ function NPC() {
       }
     } else {
       // na sala, à frente do Personaije: reclama, leva com a resposta e volta para o quarto
-      yawAlvo = Math.atan2(PERSONAIJE_SOFA.x - a.pos.x, PERSONAIJE_SOFA.z - a.pos.y)
+      yawAlvo = Math.atan2(OLHOS_SALA.x - a.pos.x, OLHOS_SALA.z - a.pos.y)
       baixar = 0.12
       if (s.fase === 0 && s.t > 0.5) {
         s.fase = 1
@@ -467,7 +466,7 @@ function NPC() {
     const olhos = 1.62 - 0.42 * e.sentar!
     if (s.conversa > 0) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
     else if (wPC > 0.5) olharPara(e, a, olhos, 7.53, 0.99, 3.6)
-    else if (s.modo === 'sala') olharPara(e, a, olhos, PERSONAIJE_SOFA.x, 1.15, PERSONAIJE_SOFA.z)
+    else if (s.modo === 'sala') olharPara(e, a, olhos, OLHOS_SALA.x, OLHOS_SALA.y, OLHOS_SALA.z)
     else e.olhar!.set(0, 0)
 
     // mãos: ao PC, no teclado (WASD) e no rato, a mexer; na garagem, o telemóvel à frente do peito

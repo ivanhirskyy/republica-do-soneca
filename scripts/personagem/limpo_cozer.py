@@ -25,6 +25,10 @@ fn_ = np.cross(co_cor[tri[:, 1]] - co_cor[tri[:, 0]], co_cor[tri[:, 2]] - co_cor
 for k_ in range(3): np.add.at(vn_c, tri[:, k_], fn_)
 vn_c /= np.linalg.norm(vn_c, axis=1, keepdims=True) + 1e-12
 pts, pts_c, pix, qual, nrm = [], [], [], [], []
+detalhe = d.get('co_detalhe')
+if detalhe is not None and 'bracos' in d:
+    detalhe = np.column_stack((detalhe, d['bracos']))
+pts_d = []
 for t in range(len(tri)):
     uv = tuv[t] * T; uv[:, 1] = T - uv[:, 1]          # linha 0 em cima
     x0, y0 = np.floor(uv.min(0)).astype(int); x1, y1 = np.ceil(uv.max(0)).astype(int)
@@ -36,6 +40,8 @@ for t in range(len(tri)):
     den = (l0 >= -0.02) & (l12[:, 0] >= -0.02) & (l12[:, 1] >= -0.02)
     if not den.any(): continue
     bc = np.c_[l0, l12][den]
+    if detalhe is not None:
+        pts_d.append(bc @ detalhe[tri[t]])
     pts.append(bc @ co[tri[t]]); pts_c.append(bc @ co_cor[tri[t]]); pix.append(P[den].astype(int)); qual.append(np.full(den.sum(), t))
     nrm.append(bc @ vn_c[tri[t]])
 pts = np.concatenate(pts); pts_c = np.concatenate(pts_c); pix = np.concatenate(pix); qual = np.concatenate(qual)
@@ -211,6 +217,16 @@ if os.environ.get('CABELO_COR') and ATLAS:
     lum = cor[topo].mean(1); var = np.clip(lum / np.median(lum), 0.7, 1.3) ** 0.4
     print('cabelo: cor', cab_cor.round(0), 'píxeis', int((wc > 0.5).sum()))
     cor[topo] = cor[topo] * (1 - wc[:, None]) + (cab_cor * var[:, None]) * wc[:, None]
+retrato = bool(d.get('retrato', False))
+if retrato:
+    import limpo_retrato
+    with np.load(os.environ['FOLHA']) as folha:
+        foto = Image.open(str(folha['imagem'])).convert('RGB')
+    if detalhe is None or 'bracos' not in d or d['bracos'].shape[1] != 5:
+        raise ValueError('Refazer o ajuste com FOLHA_RETRATO=1 para obter co_detalhe e bracos')
+    amostras = np.concatenate(pts_d)[pele]
+    limpo_retrato.pintar(cor, amostras[:, :3], d['orelha'][tri[qual[pele]]].mean(1), foto, pts[pele])
+    limpo_retrato.pintar_bracos(cor, pts[pele], amostras[:, 3:])
 img[pix[pele, 1], pix[pele, 0]] = cor; ok[pix[pele, 1], pix[pele, 0]] = True
 
 # ---------- olhos: UV planares e a textura da íris ----------
@@ -238,6 +254,8 @@ olho[(rr >= 0.50 * k_) & (rr < 0.58 * k_)] = iris * 0.35
 olho[rr < 0.2 * k_] = [8, 7, 7]
 olho[(np.hypot(xx - TO * 0.42, yy - TO * 0.40) < TO * 0.045)] = [245, 245, 245]   # o brilho
 olho = ndimage.gaussian_filter(olho, (0.8, 0.8, 0))
+if retrato:
+    olho = limpo_retrato.iris(TO)
 Image.fromarray(olho.astype(np.uint8)).save(saida.replace('.png', '_olho.png'))
 np.savez(saida.replace('.png', '.npz'), tuv=tuv, mat=mat)
 ok_olho = (pec[tri[qual]] > 0).all(1)
@@ -246,6 +264,10 @@ img[pix[ok_olho, 1], pix[ok_olho, 0]] = [226, 220, 210]; ok[pix[ok_olho, 1], pix
 # ---------- dentes ----------
 dentes = (~pele) & ~ok[pix[:, 1], pix[:, 0]]
 img[pix[dentes, 1], pix[dentes, 0]] = np.array([206, 198, 176]); ok[pix[dentes, 1], pix[dentes, 0]] = True
+if retrato:
+    # Sombra da boca nos molares, que apareciam brancos nos cantos dos lábios.
+    sombra = 1 - .86 * limpo_retrato.suave(abs(pts[dentes, 0]), .009, .018)
+    img[pix[dentes, 1], pix[dentes, 0]] *= sombra[:, None]
 
 # margem: estende as ilhas uns píxeis para fora (sem costuras ao filtrar)
 for _ in range(8):

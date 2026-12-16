@@ -43,6 +43,15 @@ fora_b = np.percentile(r[baixo], 95); dentro_b = np.percentile(r[baixo], 8)
 dentro_x = max(dentro_x, 0.0085)   # a ponte: o azul passa por cima dela nos reflexos
 fora_b = (fora_b + fora_x) / 2; dentro_b = dentro_x + min(0.004, max(0, dentro_b - dentro_x))
 y0 += 0.003   # o rebordo de baixo assenta nas bochechas (mais abaixo furava-as)
+if aj.get('retrato', False):
+    # O novo perfil sobe o nariz e alarga as asas. Abrir o canto inferior
+    # junto à ponte e centrar a lente na altura do olho antes da rotação.
+    M = aj['cabeca_m']
+    olho = (three(np.array([mk['joint-l-eye']]))[0] - M[:3, 3]) @ M[:3, :3]
+    deslocamento = olho[1] + .003 - (y0 + y1) / 2
+    y0 += deslocamento
+    y1 += deslocamento
+    dentro_b = max(dentro_b, .022)
 print('lentes: y %.4f..%.4f, x de %.4f a %.4f (em baixo %.4f a %.4f)' % (y0, y1, dentro_x, fora_x, dentro_b, fora_b))
 lentes = {}
 for nome, s_ in (('lenteE', -1), ('lenteD', 1)):
@@ -58,6 +67,14 @@ print('curvatura: Z0 %.4f k %.2f cx %.4f' % (Z0, k, cx))
 
 # hastes: rente ao crânio do humano ajustado (posições de antes de endireitar), por cima da raiz da orelha
 co = three(aj['co_cor'] if 'co_cor' in aj.files else aj['co'])
+if aj.get('retrato', False):
+    # A forma final das orelhas já inclui a rotação que o site aplica aos óculos.
+    M = aj['cabeca_m']
+    co = (three(aj['co']) - M[:3, 3]) @ M[:3, :3]
+    # Inclui os 6,3 mm da espessura do aro e do bisel.
+    limite = np.interp(co[:, 1], [y0, y1], [dentro_b, dentro_x])
+    aro = (co[:, 1] >= y0 - .005) & (co[:, 1] <= y1 + .005) & (abs(co[:, 0]) >= limite - .005)
+    Z0 = max(Z0, (co[aro, 2] + k * (co[aro, 0] - cx) ** 2).max() + .0065)
 xn = [str(n) for n in d['xnomes']]; X = d['X']
 orelha = X[:, xn.index('g:ears')] > 0.3
 pele = (X[:, xn.index('p:corpo')] > 0.5) & ~orelha

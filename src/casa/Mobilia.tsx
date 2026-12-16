@@ -5,6 +5,7 @@ import quadroBebe from './img/quadro_bebe.jpg'
 import { ABERTURAS, DIVISOES, PE_DIREITO, divisaoEm, type Divisao } from './planta'
 import { B, mat, rnd, textura, type V3 } from './pecas'
 import { MesinhaSala, MovelTV, PlantasCanto } from './Sala'
+import { SOFA_SALA } from './sofaSala'
 import { CamaSoneca } from './Cama'
 import { CadeiraGaming } from './Cadeira'
 import { GUARNICAO, temGuarnicao } from './PortasInteriores'
@@ -108,6 +109,11 @@ function Planta({ p, alt, larg = 0.35 }: { p: V3; alt: number; larg?: number }) 
  *  com frente de madeira entalhada e cordão; origem no meio das costas, no chão, virado para -z */
 function Cadeirao({ lugares = 1, ...g }: { lugares?: number } & JSX.IntrinsicElements['group']) {
   const S = 0.6 * lugares
+  const sofa = lugares === 3
+  const assento = sofa ? SOFA_SALA.altura : 0.555
+  const frente = sofa ? SOFA_SALA.frente : 0.88
+  const base = assento - 0.125
+  const encosto = sofa ? SOFA_SALA.encosto : 0.22
   const W = S + 0.34
   const h = W / 2
   const tex = useMemo(
@@ -160,13 +166,13 @@ function Cadeirao({ lugares = 1, ...g }: { lugares?: number } & JSX.IntrinsicEle
         [-0.86, -0.12].map((z) => <B key={`${x}${z}`} p={[x, 0, z]} s={[0.05, 0.05, 0.05]} m={madeira} />),
       )}
       {/* frente do assento, com cordão */}
-      <B p={[-S / 2, 0.15, -0.88]} s={[S, 0.28, 0.7]} m={tecido} />
-      <B p={[-S / 2, 0.29, -0.885]} s={[S, 0.015, 0.01]} m={cordao} />
-      <B p={[-S / 2, 0.15, -0.885]} s={[S, 0.015, 0.01]} m={cordao} />
+      <B p={[-S / 2, 0.15, -frente]} s={[S, base - 0.15, frente - 0.18]} m={tecido} />
+      <B p={[-S / 2, (0.15 + base) / 2, -frente - 0.005]} s={[S, 0.015, 0.01]} m={cordao} />
+      <B p={[-S / 2, 0.15, -frente - 0.005]} s={[S, 0.015, 0.01]} m={cordao} />
       {/* almofadas do assento */}
       {lug.map((x) => (
-        <mesh key={x} position={[x, 0.49, -0.55]} material={tecido} castShadow receiveShadow>
-          <boxGeometry args={[0.59, 0.13, 0.66]} />
+        <mesh key={x} position={[x, assento - 0.065, -(frente + encosto) / 2]} material={tecido} castShadow receiveShadow>
+          <boxGeometry args={[0.59, 0.13, frente - encosto]} />
         </mesh>
       ))}
       {/* braços enrolados, com a frente de madeira entalhada */}
@@ -189,15 +195,15 @@ function Cadeirao({ lugares = 1, ...g }: { lugares?: number } & JSX.IntrinsicEle
         </group>
       ))}
       {/* costas: painel e quatro gomos verticais por lugar */}
-      <B p={[-(h - 0.05), 0.42, -0.2]} s={[W - 0.1, 0.62, 0.18]} m={tecido} />
+      <B p={[-(h - 0.05), base - 0.01, -encosto + 0.02]} s={[W - 0.1, 1.05 - base, encosto - 0.04]} m={tecido} />
       {lug.flatMap((c) =>
         [-0.27, -0.09, 0.09, 0.27].map((x) => (
-          <mesh key={c + x} position={[c + x, 0.78, -0.22]} material={tecido} castShadow>
-            <capsuleGeometry args={[0.095, 0.42, 6, 14]} />
+          <mesh key={c + x} position={[c + x, (assento + 1.005) / 2, -encosto]} material={tecido} castShadow>
+            <capsuleGeometry args={[0.095, 0.975 - assento, 6, 14]} />
           </mesh>
         )),
       )}
-      <mesh position={[0, 1.04, -0.13]} rotation-z={Math.PI / 2} material={tecido} castShadow>
+      <mesh position={[0, 1.04, 0.09 - encosto]} rotation-z={Math.PI / 2} material={tecido} castShadow>
         <capsuleGeometry args={[0.1, W - 0.28, 6, 14]} />
       </mesh>
     </group>
@@ -1295,7 +1301,7 @@ function Sala() {
   return (
     <group>
       {/* sofá grande (da mesma família do cadeirão) na parede da marquise, virado para a TV */}
-      <Cadeirao lugares={3} position={[1.98, 0, 7.47]} rotation-y={-Math.PI / 2} />
+      <Cadeirao lugares={3} position={[SOFA_SALA.x, 0, SOFA_SALA.z]} rotation-y={-Math.PI / 2} />
       {/* mesinha de centro de mogno com naperons, o móvel de cubos com a TV e o canto das plantas (foto sala_tv) */}
       <MesinhaSala p={[4.0, 0, 7.3]} />
       <MovelTV />

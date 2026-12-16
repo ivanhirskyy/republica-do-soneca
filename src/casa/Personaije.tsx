@@ -1,35 +1,42 @@
-// O Personaije cá em casa (NPC). Passa o tempo na cozinha, ao pé da mesa, e de vez em quando vai à sala fumar um
+// O Personaije cá em casa (NPC). Descansa no quarto da mãe do Soneca e de vez em quando vai à sala fumar um
 // cigarro, sentado no sofá, e volta. Anda por uma rota de pontos marcados (ver npc.ts).
 // Às vezes o Soneca vem do quarto reclamar do fumo; o Personaije nem se levanta: aponta-lhe o caminho e manda-o
-// para o cantinho dele. Não sai da cozinha enquanto o Soneca anda pela casa (e não se levanta enquanto o Soneca
+// para o cantinho dele. Não sai do quarto enquanto o Soneca anda pela casa (e não se levanta enquanto o Soneca
 // estiver a caminho ou na sala), para não se cruzarem nas portas.
 // Com a mira (tecla E) fala-se com ele: vira-se, acena e diz qualquer coisa.
-// ?personaije=sala começa já a fumar na sala, ?personaije=ir sai logo da cozinha e ?personaije=0 tira-o de casa.
+// ?personaije=sala começa já a fumar na sala, ?personaije=ir sai logo do quarto e ?personaije=0 tira-o de casa.
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { Personagem, PERSONAIJE, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
+import { Personagem, PERSONAIJE, progressoSentar, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
 import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
+import { ASSENTO_SALA, OLHOS_SALA, PES_SALA } from './sofaSala'
 
-/** da cozinha à sala; a volta é a mesma ao contrário */
+const REPOUSO = { x: 8.6, z: 8.8 } // junto à janela do quarto da mãe
+const PORTA_QUARTO = { x: 6.79, z: 4.9, porta: 'quarto da mãe', tolerancia: 0.04 }
+
+/** Do quarto da mãe à sala e de volta pelo mesmo caminho. */
 const ROTA: Ponto[] = [
-  { x: 2.35, z: 2.45 }, // na cozinha, entre a mesa e o frigorífico
-  { x: 2.85, z: 1.35 }, // fora do raio da porta da cozinha (abre para dentro da cozinha)
-  { x: 3.6, z: 1.55, porta: 'cozinha' },
-  { x: 4.4, z: 1.75 },
-  { x: 4.6, z: 3.95 }, // fora do raio da porta da sala (abre para o corredor)
+  REPOUSO,
+  { x: PORTA_QUARTO.x, z: 6.6 },
+  { x: PORTA_QUARTO.x, z: 5.9 }, // fora do arco da folha
+  PORTA_QUARTO,
+  { x: PORTA_QUARTO.x, z: 4.3, tolerancia: 0.04 }, // alinhar antes de atravessar o vão de 63 cm
+  { x: 6.45, z: 4.3 },
+  { x: 5.3, z: 4.3, porta: 'separação' },
+  { x: 4.7, z: 3.94 }, // fora do raio da porta da sala (abre para o corredor)
   { x: 4.45, z: 4.9, porta: 'sala' },
   { x: 4.3, z: 5.6 },
   { x: 3.3, z: 6.3 }, // entre o cadeirão e a mesinha
   { x: 3.22, z: 7.1 },
-  { x: 2.97, z: 7.47 }, // à frente do lugar do meio do sofá (a 11 cm da frente do assento), onde se senta
+  PES_SALA,
 ]
 const VOLTA = [...ROTA].reverse()
-/** para onde fica virado: na cozinha para a mesa; na sala de costas para o sofá, para se sentar (virado para a TV) */
-const YAW_COZINHA = -Math.PI / 2
+/** No quarto olha para a porta e na sala fica de costas para o sofá, virado para a TV. */
+const YAW_QUARTO = Math.atan2(PORTA_QUARTO.x - REPOUSO.x, PORTA_QUARTO.z - REPOUSO.z)
 const YAW_SALA = Math.PI / 2
 
 const PASSADA: Passada = { vmax: 0.95, acel: 1.6, vira: 3.2, andarVel: PERSONAIJE.andarVel }
@@ -65,13 +72,13 @@ function NPC() {
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
   const sala = INICIO === 'sala'
-  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / PERSONAIJE.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: sala ? 1 : 0 })
+  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / PERSONAIJE.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: sala ? 1 : 0, assento: ASSENTO_SALA })
   const fim = ROTA[ROTA.length - 1]
   const S = useRef({
     modo: (sala ? 'fumar' : 'casa') as typeof VIDA.personaije.modo,
     /** tempo no modo atual */
     t: 0,
-    /** quanto fica na cozinha até ir fumar (a primeira vez é cedo, para se ver) */
+    /** quanto fica no quarto até ir fumar (a primeira vez é cedo, para se ver) */
     espera: INICIO === 'ir' ? 0.5 : 15 + Math.random() * 10,
     /** segundos de conversa que faltam (fica virado para o jogador) */
     conversa: 0,
@@ -82,7 +89,8 @@ function NPC() {
     /** já respondeu ao Soneca nesta discussão */
     respondeu: false,
   })
-  const A = useRef<Andante>({ rota: ROTA, i: 1, pos: new THREE.Vector2(sala ? fim.x : ROTA[0].x, sala ? fim.z : ROTA[0].z), yaw: sala ? YAW_SALA : YAW_COZINHA, v: 0, porta: 0, tapado: 0 })
+  const inicio = sala ? fim : REPOUSO
+  const A = useRef<Andante>({ rota: ROTA, i: 1, pos: new THREE.Vector2(inicio.x, inicio.z), yaw: sala ? YAW_SALA : YAW_QUARTO, v: 0, porta: 0, tapado: 0 })
   const ocupante = useMemo(() => ({ x: A.current.pos.x, z: A.current.pos.y }), [])
   useEffect(() => {
     OCUPANTES.add(ocupante)
@@ -125,7 +133,7 @@ function NPC() {
     let cigarro = 0
     let sentar = 0
     if (s.modo === 'casa') {
-      yawAlvo = YAW_COZINHA
+      yawAlvo = YAW_QUARTO
       if (s.t > s.espera && s.conversa <= 0 && !VIDA.soneca.anda) {
         s.modo = 'ir'
         s.t = 0
@@ -134,8 +142,11 @@ function NPC() {
       }
     } else if (s.modo === 'fumar') {
       yawAlvo = YAW_SALA
+      // A rota termina com alguns centímetros de tolerância. Acertar o lugar ao virar.
+      a.pos.x = THREE.MathUtils.damp(a.pos.x, fim.x, 12, dt)
+      a.pos.y = THREE.MathUtils.damp(a.pos.y, fim.z, 12, dt)
       // vira-se de costas para o sofá e senta-se; tira o cigarro, dá umas quantas passas com tempo entre elas, guarda-o,
-      // levanta-se e volta para a cozinha (mas não enquanto o Soneca anda por aí)
+      // levanta-se e volta para o quarto da mãe (mas não enquanto o Soneca anda por aí)
       const podeIr = disc === 'nada' && !VIDA.soneca.anda
       const acabou = s.fumadas >= FUMADAS && s.t > s.proxima && podeIr
       if (acabou) sentar = e.cigarro < 0.02 ? 0 : 1
@@ -189,7 +200,8 @@ function NPC() {
     e.sentar = THREE.MathUtils.clamp(e.sentar! + Math.sign(sentar - e.sentar!) * dt * 0.9, 0, 1)
     // cabeça: na discussão olha para o Soneca; senão segue o jogador se estiver perto e à frente (a andar, olha para
     // o caminho)
-    const olhos = 1.5 - 0.35 * e.sentar!
+    const sentado = progressoSentar(e.sentar!)
+    const olhos = THREE.MathUtils.lerp(1.46, OLHOS_SALA.y, sentado)
     if (s.modo === 'fumar' && disc !== 'nada' && Math.hypot(VIDA.soneca.x - a.pos.x, VIDA.soneca.z - a.pos.y) < 3.5)
       olharPara(e, a, olhos, VIDA.soneca.x, 1.62, VIDA.soneca.z)
     else if (a.v < 0.3) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
@@ -206,7 +218,9 @@ function NPC() {
     }
     ocupante.x = a.pos.x
     ocupante.z = a.pos.y
-    caixaNPC(COLISAO_PERSONAIJE, a.pos.x, a.pos.y, RAIO, cam)
+    const recuo = ASSENTO_SALA.recuo * sentado
+    if (alvoMira.current) alvoMira.current.position.z = -recuo
+    caixaNPC(COLISAO_PERSONAIJE, a.pos.x - Math.sin(a.yaw) * recuo * 0.5, a.pos.y - Math.cos(a.yaw) * recuo * 0.5, RAIO, cam)
   })
 
   return (

@@ -162,6 +162,24 @@ e os marcos do alvo em unidades da malha gerada. Por ter óculos escuros e cabel
   `FOLHA_NARIZ_BOCA='[[0.022,0.035],[0.028,0.042]]'`: o nariz e a boca em bloco afim (raios de dentro e de fora), pela
   mesma razão (as asas do nariz e o lábio de baixo são duas camadas de pele juntas, que se cruzavam). Na textura, `FOLHA_CAB=1` pinta a cabeça toda projetando cada vista da folha
   (cabeca_fotos.pintar_folha) em vez das fotografias, que já não batem com a cabeça mais pequena.
+- `FOLHA_RETRATO=1` no ajuste do Personaije, com as opções acima e a folha sem óculos de 1024 × 768.
+  `limpo_retrato.py` usa a simetria do molde antes do ajuste para alinhar os olhos, corrige o perfil e o maxilar
+  e alisa a ligação das orelhas à cabeça pelos anéis da malha. O ajuste grava a opção no NPZ. Manter `FOLHA`
+  ao cozer a textura. As vistas gerais usam `co_cor`. Os grandes planos das duas orelhas, pálpebras, nariz e
+  boca usam `co_detalhe`, antes de se acertar o perfil, para que as cores acompanhem a deformação da pele.
+  A silhueta segue o perfil direito à escala de 0,55 píxeis por mm, com a origem horizontal em 940 e os
+  olhos à altura da linha 84. A vista frontal da segunda fila (0,71 píxeis por mm) orienta o ajuste das
+  têmporas, pálpebras, asas do nariz e queixo. A textura usa esta vista à volta dos grandes planos,
+  sem sobrepor a íris da fotografia ao globo animado. O corte lateral e o topo do cabelo usam as posições
+  finais. Refazer o ajuste antes de cozer um NPZ antigo que ainda não tenha `co_detalhe` ou as cinco
+  colunas de `bracos`. As duas últimas indicam a posição ao longo do membro e a profundidade na dobra
+  em milímetros. O tríceps afunila junto à articulação e a pele dobra numa faixa mais curta por fora.
+  A textura das mãos usa o tom do antebraço e o grão é contínuo no espaço de repouso, mesmo nas costuras UV.
+  O rig inclui dois ossos auxiliares, `CotoveloL` e `CotoveloR`. O site aplica-lhes metade da rotação
+  dos antebraços depois da IK e da torção dos pulsos. Não é preciso alterar os clipes de animação.
+  Os olhos têm uma íris própria neste modo. Refazer as hastes dos óculos e o rig, que adapta o curso
+  do piscar à abertura em repouso. A topologia,
+  o atlas de 2048 × 2048 e a textura ocular de 128 × 128 mantêm-se.
 - `limpo_oculos.py`: as medidas dos óculos de sol (os do site são uma peça à parte, `oculos` no `Personagem`, por
   omissão sem eles).
 
