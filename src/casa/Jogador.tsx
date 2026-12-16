@@ -20,7 +20,7 @@ const ATRAS = 1.55
 const OMBRO = 0.32
 const CIMA = 0.18
 /** a câmara não entra nas paredes: fica a esta distância delas */
-const FOLGA = 0.12
+const FOLGA = 0.1
 
 /** x0, z0, x1, z1 e, opcional, a altura de baixo e de cima (por omissão é coisa do rés-do-chão) */
 type Caixa2 = readonly number[]
@@ -59,15 +59,19 @@ function livrar(p: THREE.Vector2, pe: number, cs: readonly Caixa2[]) {
 }
 
 /** um ponto da câmara (a uma altura y) dentro de alguma caixa, com folga */
-function bateCam(x: number, y: number, z: number, cs: readonly Caixa2[]) {
-  for (const [x0, z0, x1, z1, y0 = -1, y1 = 2.6] of cs) {
-    if (y < y0 - FOLGA || y > y1 + FOLGA) continue
+function bateCam(x: number, y: number, z: number, cs: readonly Caixa2[], encostadas?: ReadonlySet<Caixa2>) {
+  for (const cx of cs) {
+    const [x0, z0, x1, z1, y0 = -1, y1 = 2.6] = cx
+    // as caixas a que a cabeça já está encostada só contam lá dentro (a câmara pode deslizar rente a elas)
+    const f = encostadas?.has(cx) ? 0.02 : FOLGA
+    if (y < y0 - f || y > y1 + f) continue
     const px = Math.max(x0, Math.min(x, x1))
     const pz = Math.max(z0, Math.min(z, z1))
-    if ((x - px) ** 2 + (z - pz) ** 2 < FOLGA * FOLGA) return true
+    if ((x - px) ** 2 + (z - pz) ** 2 < f * f) return true
   }
   return false
 }
+const ENCOSTADAS = new Set<Caixa2>()
 
 /** a que altura pode ir a câmara num sítio (abaixo do teto, dentro de casa; ao ar livre, à vontade) */
 function tetoEm(x: number, z: number) {
@@ -79,22 +83,36 @@ const altCam = (x: number, y: number, z: number, chaoY: number) => Math.min(Math
 
 const TRAS = new THREE.Vector3()
 /** atrás da cabeça c, para uma câmara virada para yaw/pitch, por cima do ombro direito */
-function atras(yaw: number, pitch: number) {
+function atras(yaw: number, pitch: number, ombro = OMBRO, cima = CIMA, longe = 1) {
   const cp = Math.cos(pitch)
-  return TRAS.set(Math.sin(yaw) * cp * ATRAS + Math.cos(yaw) * OMBRO, -Math.sin(pitch) * ATRAS + CIMA, Math.cos(yaw) * cp * ATRAS - Math.sin(yaw) * OMBRO)
+  const d = ATRAS * longe
+  return TRAS.set(Math.sin(yaw) * cp * d + Math.cos(yaw) * ombro, -Math.sin(pitch) * d + cima, Math.cos(yaw) * cp * d - Math.sin(yaw) * ombro)
 }
+/** sítios para a câmara quando o de sempre (atrás do ombro direito) bate: o outro ombro, mais por cima e, quando
+ *  nenhum tem espaço (encostado a uma parede, num corredor estreito), por cima da cabeça a olhar para ele de cima
+ *  (ombro, altura acima da cabeça, distância) */
+const OPCOES: readonly [number, number, number][] = [
+  [OMBRO, CIMA, 1],
+  [-OMBRO, CIMA, 1],
+  [OMBRO * 0.5, 0.5, 0.9],
+  [-OMBRO * 0.5, 0.5, 0.9],
+]
+const DE_CIMA: readonly [number, number, number] = [0, 0.62, 0.2]
+/** com quanto espaço (m) um sítio serve; o de agora serve com um pouco menos, para não saltar de um para o outro */
+const SERVE = 1.0
+const SERVE_AGORA = 0.85
+/** abaixo disto nenhum dos sítios atrás presta: vai-se para cima da cabeça */
+const APERTADO = 0.7
 /** que fração do caminho de c até atrás() está livre (avança-se pelo segmento até bater em alguma coisa) */
 function livreAte(c: THREE.Vector3, t: THREE.Vector3, chaoY: number, cs: readonly Caixa2[]) {
-  // a cabeça pode estar encostada a alguma coisa (sentado no sofá, contra a parede): o que bate nos primeiros
-  // centímetros não conta, desde que logo a seguir já haja espaço
-  const perto = 0.3 / t.length()
-  let saiu = false
+  // a cabeça pode estar encostada a alguma coisa (sentado no sofá, contra a parede, rente a uma porta): essas caixas
+  // só contam se a câmara lhes entrar
+  ENCOSTADAS.clear()
+  for (const cx of cs) if (bateCam(c.x, c.y, c.z, [cx])) ENCOSTADAS.add(cx)
   for (let s = 0.04; s <= 1.0001; s += 0.04) {
     const x = c.x + t.x * s
     const z = c.z + t.z * s
-    const bateu = bateCam(x, altCam(x, c.y + t.y * s, z, chaoY), z, cs)
-    if (!bateu) saiu = true
-    else if (saiu || s > perto) return saiu ? Math.max(0, s - 0.06) : 0
+    if (bateCam(x, altCam(x, c.y + t.y * s, z, chaoY), z, cs, ENCOSTADAS)) return Math.max(0, s - 0.06)
   }
   return 1
 }
@@ -117,6 +135,9 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
   /** quanto a câmara automática se desvia de estar atrás do Soneca */
   const volta = useRef(0)
   const filtroAntes = useRef('')
+  /** qual das OPCOES a câmara está a usar, e o ombro, altura e distância de agora (deslizam de uma para a outra) */
+  const opcao = useRef(0)
+  const jeito = useRef([OMBRO, CIMA, 1])
 
   // (para os testes: virar a câmara sem rato preso)
   useEffect(() => {
@@ -268,16 +289,48 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
         JOGADOR.colado = false
       } else {
         // atrás da cabeça e por cima do ombro; avança-se pelo segmento até bater em alguma coisa
-        tras.current.copy(atras(yaw, ang.current.pitch))
-        const livre = livreAte(c, tras.current, alt.current, caixas)
-        const alvo = livre * ATRAS
+        // de cada sítio possível, até onde se chega sem bater; fica-se no de agora enquanto não houver um bem melhor
+        // (e o de sempre ganha os empates)
+        // o primeiro sítio (pela ordem das OPCOES) que está livre; o de agora conta como livre com um pouco menos
+        // (para não saltar de um para o outro); nenhum livre: o que chega mais longe
+        let serve = -1
+        let melhor = 0
+        let longe = -1
+        OPCOES.forEach(([om, ci, lo], i) => {
+          const d = livreAte(c, atras(yaw, ang.current.pitch, om, ci, lo), alt.current, caixas) * TRAS.length()
+          if (serve < 0 && d >= (i === opcao.current ? SERVE_AGORA : SERVE)) serve = i
+          if (d > longe + 0.05) {
+            longe = d
+            melhor = i
+          }
+        })
+        // (o de cima: índice -1)
+        opcao.current = serve >= 0 ? serve : longe < (opcao.current < 0 ? APERTADO + 0.1 : APERTADO) ? -1 : melhor
+        // a câmara vira logo com o rato; a mudança de sítio é que desliza
+        const j = jeito.current
+        const op = opcao.current < 0 ? DE_CIMA : OPCOES[opcao.current]
+        op.forEach((v, i) => (j[i] += (v - j[i]) * Math.min(1, dt * 6)))
+        tras.current.copy(atras(yaw, ang.current.pitch, j[0], j[1], j[2]))
+        const comp = tras.current.length()
+        const alvo = livreAte(c, tras.current, alt.current, caixas) * comp
+        // bate: chega-se logo à frente; deixou de bater: afasta-se devagar
         dist.current = alvo < dist.current ? alvo : dist.current + (alvo - dist.current) * Math.min(1, dt * 3)
-        const s = dist.current / ATRAS
+        const s = Math.min(1, dist.current / comp)
         const cx = c.x + tras.current.x * s
         const cz = c.z + tras.current.z * s
         camera.position.set(cx, altCam(cx, c.y + tras.current.y * s, cz, alt.current), cz)
+        // mais por cima, a olhar mais para baixo: a cabeça fica uns 20° abaixo do meio do ecrã
+        const w = THREE.MathUtils.clamp((j[1] - CIMA) / (DE_CIMA[1] - CIMA), 0, 1)
+        if (w > 0.01) {
+          const baixo = Math.atan2(camera.position.y - c.y, Math.hypot(camera.position.x - c.x, camera.position.z - c.z))
+          const quer = -baixo + 0.35
+          if (quer < eu.current.x) {
+            eu.current.x += (quer - eu.current.x) * w
+            camera.quaternion.setFromEuler(eu.current)
+          }
+        }
         // encostada à cabeça a câmara via o cabelo por dentro: passa a olhar dos olhos
-        JOGADOR.colado = dist.current < 0.45
+        JOGADOR.colado = dist.current < 0.35
         if (JOGADOR.colado) camera.position.copy(c)
       }
     }
