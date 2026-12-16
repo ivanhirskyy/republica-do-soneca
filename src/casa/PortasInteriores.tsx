@@ -3,11 +3,12 @@
 // Regras de arquiteto para o sentido: abrem para dentro das divisões (não para o corredor, exceto a da sala, que
 // abre para o corredor e fica encostada à parede da cozinha) e com as dobradiças do lado em que a folha aberta
 // não estorva (encostada a uma parede ou ao canto).
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { useInterativo } from './interacao'
+import { JOGADOR } from './quemJoga'
 import { B, mat } from './pecas'
 import { ABERTURAS, divisaoEm, type Abertura } from './planta'
 import { Almofada, mognoPortas, Vidro, vidroPortas } from './PortaCozinha'
@@ -115,7 +116,6 @@ function PortaInterior({ c, i }: { c: Config; i: number }) {
   const pivo = useRef<THREE.Group>(null)
   const ang = useRef(0)
   const aberta = useRef(false)
-  const { camera } = useThree()
   const { larg } = abertura(c)
   const col = COLISOES_PORTAS_INTERIORES[i]
   useInterativo(tudo, () => ({
@@ -123,7 +123,7 @@ function PortaInterior({ c, i }: { c: Config; i: number }) {
     fazer: () => {
       // não fecha em cima de quem está no vão
       const noVao = (p: { x: number; z: number }) => p.x > col[0] - 0.3 && p.x < col[2] + 0.3 && p.z > col[1] - 0.3 && p.z < col[3] + 0.3
-      if (aberta.current && (noVao(camera.position) || [...OCUPANTES].some(noVao))) return
+      if (aberta.current && (noVao(JOGADOR.pos) || [...OCUPANTES].some(noVao))) return
       aberta.current = !aberta.current
       col[4] = aberta.current ? 100 : -1
     },

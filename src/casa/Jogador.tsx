@@ -1,14 +1,26 @@
-// Visita na primeira pessoa: WASD/setas e rato (com o cursor preso) no computador; no telemóvel, arrastar no lado
-// esquerdo anda e no lado direito olha. Colisão com as paredes em 2D (círculo contra caixas).
+// Quem joga: WASD/setas e rato (com o cursor preso) no computador; no telemóvel, arrastar no lado esquerdo anda e no
+// lado direito olha. Colisão com as paredes em 2D (círculo contra caixas).
+// Como Rei Soneca (quemJoga.ts) a câmara fica atrás do ombro e chega-se à cabeça quando há uma parede atrás; V passa
+// para a primeira pessoa. Quando o Soneca anda sozinho (JOGADOR.auto) os pés são dele e a câmara só o segue.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { altura, divisaoEm } from './planta'
+import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { chao } from './rua'
 
 const OLHOS = 1.62
 const RAIO = 0.22
-const VEL = 1.9
 const SENS = 0.0022
+/** a passo (m/s) e a correr (Shift): o Soneca é mais pesado que a visita */
+const VEL = SOU_SONECA ? 1.45 : 1.9
+const CORRE = SOU_SONECA ? 1.6 : 1.8
+/** câmara em terceira pessoa: distância atrás da cabeça, para o lado (ombro direito) e para cima */
+const ATRAS = 1.55
+const OMBRO = 0.32
+const CIMA = 0.18
+/** a câmara não entra nas paredes: fica a esta distância delas */
+const FOLGA = 0.12
 
 /** x0, z0, x1, z1 e, opcional, a altura de baixo e de cima (por omissão é coisa do rés-do-chão) */
 type Caixa2 = readonly number[]
@@ -33,6 +45,62 @@ function bate(x: number, z: number, pe: number, cs: readonly Caixa2[]) {
   return false
 }
 
+/** o sítio livre mais perto (em anéis de 5 cm até 1,2 m) */
+function livrar(p: THREE.Vector2, pe: number, cs: readonly Caixa2[]) {
+  for (let r = 0.05; r <= 1.2; r += 0.05)
+    for (let i = 0; i < 24; i++) {
+      const x = p.x + r * Math.cos((i / 24) * Math.PI * 2)
+      const z = p.y + r * Math.sin((i / 24) * Math.PI * 2)
+      if (!bate(x, z, pe, cs)) {
+        p.set(x, z)
+        return
+      }
+    }
+}
+
+/** um ponto da câmara (a uma altura y) dentro de alguma caixa, com folga */
+function bateCam(x: number, y: number, z: number, cs: readonly Caixa2[]) {
+  for (const [x0, z0, x1, z1, y0 = -1, y1 = 2.6] of cs) {
+    if (y < y0 - FOLGA || y > y1 + FOLGA) continue
+    const px = Math.max(x0, Math.min(x, x1))
+    const pz = Math.max(z0, Math.min(z, z1))
+    if ((x - px) ** 2 + (z - pz) ** 2 < FOLGA * FOLGA) return true
+  }
+  return false
+}
+
+/** a que altura pode ir a câmara num sítio (abaixo do teto, dentro de casa; ao ar livre, à vontade) */
+function tetoEm(x: number, z: number) {
+  const d = divisaoEm(x, z)
+  return d && !d.exterior ? altura(d) - 0.15 : 99
+}
+/** a altura da câmara num ponto do caminho: nem abaixo dos joelhos nem acima do teto */
+const altCam = (x: number, y: number, z: number, chaoY: number) => Math.min(Math.max(y, chaoY + 0.25), tetoEm(x, z))
+
+const TRAS = new THREE.Vector3()
+/** atrás da cabeça c, para uma câmara virada para yaw/pitch, por cima do ombro direito */
+function atras(yaw: number, pitch: number) {
+  const cp = Math.cos(pitch)
+  return TRAS.set(Math.sin(yaw) * cp * ATRAS + Math.cos(yaw) * OMBRO, -Math.sin(pitch) * ATRAS + CIMA, Math.cos(yaw) * cp * ATRAS - Math.sin(yaw) * OMBRO)
+}
+/** que fração do caminho de c até atrás() está livre (avança-se pelo segmento até bater em alguma coisa) */
+function livreAte(c: THREE.Vector3, t: THREE.Vector3, chaoY: number, cs: readonly Caixa2[]) {
+  // a cabeça pode estar encostada a alguma coisa (sentado no sofá, contra a parede): o que bate nos primeiros
+  // centímetros não conta, desde que logo a seguir já haja espaço
+  const perto = 0.3 / t.length()
+  let saiu = false
+  for (let s = 0.04; s <= 1.0001; s += 0.04) {
+    const x = c.x + t.x * s
+    const z = c.z + t.z * s
+    const bateu = bateCam(x, altCam(x, c.y + t.y * s, z, chaoY), z, cs)
+    if (!bateu) saiu = true
+    else if (saiu || s > perto) return saiu ? Math.max(0, s - 0.06) : 0
+  }
+  return 1
+}
+/** para onde se vira a câmara quando o Soneca anda sozinho: atrás dele, ou o mais perto disso que tiver espaço */
+const VOLTAS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, Math.PI]
+
 export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly Caixa2[]; inicio: [number, number, number, number?, number?]; toque: React.MutableRefObject<Toque>; onPosicao: (x: number, z: number, pe: number) => void }) {
   const { camera, gl } = useThree()
   const teclas = useRef(new Set<string>())
@@ -41,13 +109,33 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
   const ultimo = useRef('')
   const alt = useRef(chao(inicio[0], inicio[1], inicio[4] ?? 0))
   const pe = useRef(alt.current)
+  /** distância da câmara à cabeça agora (aproxima-se logo, afasta-se devagar) */
+  const dist = useRef(ATRAS)
+  const eraAuto = useRef(JOGADOR.auto)
+  /** quando se mexeu o rato (ou o dedo de olhar) pela última vez */
+  const mexeu = useRef(0)
+  /** quanto a câmara automática se desvia de estar atrás do Soneca */
+  const volta = useRef(0)
+
+  // (para os testes: virar a câmara sem rato preso)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as { __olhar: (y: number, p: number) => void }).__olhar = (y, p) => {
+      ang.current.yaw = y
+      ang.current.pitch = p
+    }
+  }, [])
 
   useEffect(() => {
     const el = gl.domElement
-    const baixo = (e: KeyboardEvent) => teclas.current.add(e.code)
+    const baixo = (e: KeyboardEvent) => {
+      teclas.current.add(e.code)
+      if (e.code === 'KeyV' && !e.repeat && SOU_SONECA) JOGADOR.primeira = !JOGADOR.primeira
+    }
     const cima = (e: KeyboardEvent) => teclas.current.delete(e.code)
     const mexe = (e: MouseEvent) => {
       if (document.pointerLockElement !== el) return
+      mexeu.current = performance.now()
       ang.current.yaw -= e.movementX * SENS
       ang.current.pitch = THREE.MathUtils.clamp(ang.current.pitch - e.movementY * SENS, -1.35, 1.35)
     }
@@ -72,11 +160,42 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
   const fr = useRef(new THREE.Vector3())
   const di = useRef(new THREE.Vector3())
   const eu = useRef(new THREE.Euler(0, 0, 0, 'YXZ'))
+  const cab = useRef(new THREE.Vector3())
+  const tras = useRef(new THREE.Vector3())
   useFrame((_, dtCru) => {
     const dt = Math.min(dtCru, 0.05)
     const t = toque.current
+    const primeira = !SOU_SONECA || JOGADOR.primeira
+    // em terceira pessoa não se olha tanto para cima nem para baixo (a câmara ia ao chão ou ao teto)
+    const [pMin, pMax] = primeira ? [-1.35, 1.35] : [-1.0, 0.9]
+    if (t.dx || t.dy) mexeu.current = performance.now()
+    // o Soneca anda sozinho (ou está sentado): a câmara vai-se pondo atrás dele, se não se estiver a olhar à volta
+    if (SOU_SONECA && JOGADOR.auto && !primeira && performance.now() - mexeu.current > 1500) {
+      // (encostado a uma parede, como sentado no sofá da garagem, vê-se de lado ou de frente)
+      const base = JOGADOR.yawCorpo + Math.PI
+      const fica = livreAte(JOGADOR.pos, atras(base + volta.current, ang.current.pitch), alt.current, caixas) * ATRAS >= 1.0
+      if (!fica) {
+        let melhor = 0
+        let longe = -1
+        for (const v of VOLTAS) {
+          const l = livreAte(JOGADOR.pos, atras(base + v, ang.current.pitch), alt.current, caixas)
+          if (l * ATRAS >= 1.1) {
+            melhor = v
+            break
+          }
+          if (l > longe) {
+            longe = l
+            melhor = v
+          }
+        }
+        volta.current = melhor
+      }
+      const alvo = base + volta.current
+      const d = Math.atan2(Math.sin(alvo - ang.current.yaw), Math.cos(alvo - ang.current.yaw))
+      ang.current.yaw += THREE.MathUtils.clamp(d, -2 * dt, 2 * dt)
+    } else volta.current = 0
     ang.current.yaw -= t.dx * SENS * 1.6
-    ang.current.pitch = THREE.MathUtils.clamp(ang.current.pitch - t.dy * SENS * 1.6, -1.35, 1.35)
+    ang.current.pitch = THREE.MathUtils.clamp(ang.current.pitch - t.dy * SENS * 1.6, pMin, pMax)
     t.dx = t.dy = 0
     const k = teclas.current
     let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - t.mz
@@ -86,24 +205,68 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       f /= n
       l /= n
     }
-    const corre = k.has('ShiftLeft') || k.has('ShiftRight') ? 1.8 : 1
+    JOGADOR.querAndar = n > 0.2
+    const corre = k.has('ShiftLeft') || k.has('ShiftRight') ? CORRE : 1
     const yaw = ang.current.yaw
     fr.current.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     di.current.set(Math.cos(yaw), 0, -Math.sin(yaw))
-    const dx = (fr.current.x * f + di.current.x * l) * VEL * corre * dt
-    const dz = (fr.current.z * f + di.current.z * l) * VEL * corre * dt
     const p = pos.current
-    if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
-    if (!bate(p.x, p.y + dz, pe.current, caixas)) p.y += dz
+    let dx = 0
+    let dz = 0
+    const auto = JOGADOR.auto
+    if (auto) {
+      // o Soneca anda sozinho: os pés vêm dele
+      dx = JOGADOR.corpo.x - p.x
+      dz = JOGADOR.corpo.y - p.y
+      p.copy(JOGADOR.corpo)
+    } else {
+      // acabou de voltar às teclas (levantou-se de uma cadeira) dentro de alguma coisa: passa para o sítio livre mais
+      // perto (andar sem colisões até sair atravessava a secretária e a parede)
+      if (eraAuto.current && bate(p.x, p.y, pe.current, caixas)) livrar(p, pe.current, caixas)
+      dx = (fr.current.x * f + di.current.x * l) * VEL * corre * dt
+      dz = (fr.current.z * f + di.current.z * l) * VEL * corre * dt
+      if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
+      else dx = 0
+      if (!bate(p.x, p.y + dz, pe.current, caixas)) p.y += dz
+      else dz = 0
+      JOGADOR.corpo.copy(p)
+    }
+    eraAuto.current = auto
+    JOGADOR.vel.set(dx / dt, dz / dt)
     pe.current = chao(p.x, p.y, pe.current)
-    // passo: um balanço leve ao andar
-    const andar = Math.min(1, Math.hypot(dx, dz) / (VEL * dt + 1e-6))
-    const bal = Math.sin(performance.now() / 160) * 0.018 * andar
     // degraus e rampa lá fora: os olhos acompanham o chão com um pouco de suavidade
     alt.current += (pe.current - alt.current) * Math.min(1, dt * 10)
-    camera.position.set(p.x, OLHOS + alt.current + bal, p.y)
+    JOGADOR.yaw = yaw
+    JOGADOR.pitch = ang.current.pitch
     eu.current.set(ang.current.pitch, yaw, 0)
     camera.quaternion.setFromEuler(eu.current)
+    if (!SOU_SONECA) {
+      // passo: um balanço leve ao andar
+      const andar = Math.min(1, Math.hypot(dx, dz) / (VEL * dt + 1e-6))
+      const bal = Math.sin(performance.now() / 160) * 0.018 * andar
+      camera.position.set(p.x, OLHOS + alt.current + bal, p.y)
+      JOGADOR.pos.copy(camera.position)
+    } else {
+      const c = cab.current.set(p.x + JOGADOR.desvio.x, alt.current + JOGADOR.olhos, p.y + JOGADOR.desvio.y)
+      JOGADOR.pos.copy(c)
+      if (primeira) {
+        camera.position.copy(c)
+        JOGADOR.colado = false
+      } else {
+        // atrás da cabeça e por cima do ombro; avança-se pelo segmento até bater em alguma coisa
+        tras.current.copy(atras(yaw, ang.current.pitch))
+        const livre = livreAte(c, tras.current, alt.current, caixas)
+        const alvo = livre * ATRAS
+        dist.current = alvo < dist.current ? alvo : dist.current + (alvo - dist.current) * Math.min(1, dt * 3)
+        const s = dist.current / ATRAS
+        const cx = c.x + tras.current.x * s
+        const cz = c.z + tras.current.z * s
+        camera.position.set(cx, altCam(cx, c.y + tras.current.y * s, cz, alt.current), cz)
+        // encostada à cabeça a câmara via o cabelo por dentro: passa a olhar dos olhos
+        JOGADOR.colado = dist.current < 0.45
+        if (JOGADOR.colado) camera.position.copy(c)
+      }
+    }
     const chave = `${p.x.toFixed(1)},${p.y.toFixed(1)},${pe.current.toFixed(1)}`
     if (chave !== ultimo.current) {
       ultimo.current = chave

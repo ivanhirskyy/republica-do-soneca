@@ -2,10 +2,11 @@
 // fixo estreito à esquerda (visto de dentro) e a porta encaixada nesse caixilho, não na parede. Porta e painel são
 // de vidro impresso (fosco, às manchas, desfoca o que está atrás) até à altura do puxador e de madeira almofadada
 // por baixo. Abre para dentro da cozinha com a mira (tecla E); fechada não se passa.
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useInterativo } from './interacao'
+import { JOGADOR } from './quemJoga'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { B, mat, rnd, textura } from './pecas'
 import { OCUPANTES, registarPorta } from './portas'
@@ -148,14 +149,13 @@ export function PortaCozinha() {
   const pivo = useRef<THREE.Group>(null)
   const ang = useRef(0)
   const aberta = useRef(false)
-  const { camera } = useThree()
   const m = mognoPortas()
   const v = vidroPortas()
   useInterativo(tudo, () => ({
     nome: aberta.current ? 'Fechar' : 'Abrir',
     fazer: () => {
       const noVao = (p: { x: number; z: number }) => p.x > XM - 0.2 && p.x < X1 + 0.2 && Math.abs(p.z - 0.7) < 0.4
-      if (aberta.current && (noVao(camera.position) || [...OCUPANTES].some(noVao))) return
+      if (aberta.current && (noVao(JOGADOR.pos) || [...OCUPANTES].some(noVao))) return
       aberta.current = !aberta.current
       COLISOES_PORTA_COZINHA[1][4] = aberta.current ? 100 : -1
     },

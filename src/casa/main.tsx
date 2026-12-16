@@ -20,14 +20,17 @@ import { Mira, usarAlvo } from './interacao'
 import { Estatico, SombrasEstaticas } from './estatico'
 import { useFala } from './fala'
 import { COLISAO_PERSONAIJE, Personaije } from './Personaije'
-import { COLISAO_SONECA, Soneca } from './Soneca'
+import { COLISAO_SONECA, INICIO_SONECA, Soneca } from './Soneca'
+import { SOU_SONECA } from './quemJoga'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
 
 const q = new URLSearchParams(location.search)
 const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d)
-// entrada: dentro da sala, junto à porta da rua, a olhar para dentro de casa
-const INICIO: [number, number, number, number, number] = [num('x', 4.05), num('z', 9.2), num('yaw', 0), num('pitch', 0), num('pe', 0)]
+// a visita entra dentro da sala, junto à porta da rua, a olhar para dentro de casa; o Soneca (quem joga, por omissão)
+// começa sentado ao PC do quarto, com a câmara atrás dele a ver o jogo
+const I0 = SOU_SONECA && !q.has('x') ? INICIO_SONECA : [4.05, 9.2, 0, 0, 0]
+const INICIO: [number, number, number, number, number] = [num('x', I0[0]), num('z', I0[1]), num('yaw', I0[2]), num('pitch', I0[3]), num('pe', I0[4])]
 const CIMA = q.has('cima')
 // o smart do Soneca estacionado em frente à janela do quarto da mãe, encostado ao lado da casa, virado para oeste
 const CARRO: [number, number, number] = [7.4, PASSEIO, 11.9]
@@ -192,8 +195,17 @@ function App() {
       </div>
       {!preso && !toqueEcra && !CIMA && !q.has('captura') && (
         <div className="ajuda">
-          <strong>Residência Oficial do Soneca</strong>
-          <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · E para abrir · Esc para sair</span>
+          {SOU_SONECA ? (
+            <>
+              <strong>Hoje és o Rei Soneca</strong>
+              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · V muda a câmara · Esc para sair</span>
+            </>
+          ) : (
+            <>
+              <strong>Residência Oficial do Soneca</strong>
+              <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · E para abrir · Esc para sair</span>
+            </>
+          )}
         </div>
       )}
       {mira && toqueEcra && alvo && (

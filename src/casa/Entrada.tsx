@@ -1,11 +1,12 @@
 // Entrada da casa (foto entrada_porta): porta de madeira escura com vidro martelado e grade de ferro branca com
 // volutas, almofadas em baixo, aro branco na fachada, e os dois degraus do passeio até à sala. Abre-se e fecha-se
 // com a mira (tecla E); fechada não se passa.
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { B, mat, rnd, textura } from './pecas'
 import { useInterativo } from './interacao'
+import { JOGADOR } from './quemJoga'
 import { Estatico, MOVEL, sombrasSujas } from './estatico'
 import { DEGRAU, DEGRAUS, FACE, PASSEIO, RAMPA } from './rua'
 
@@ -234,12 +235,11 @@ export function PortaEntrada() {
   const pivo = useRef<THREE.Group>(null)
   const ang = useRef(0)
   const aberta = useRef(false)
-  const { camera } = useThree()
   useInterativo(tudo, () => ({
     nome: aberta.current ? 'Fechar' : 'Abrir',
     fazer: () => {
       // não se fecha com alguém no vão
-      const noVao = camera.position.x > X0 - 0.2 && camera.position.x < X1 + 0.2 && Math.abs(camera.position.z - 9.9) < 0.4
+      const noVao = JOGADOR.pos.x > X0 - 0.2 && JOGADOR.pos.x < X1 + 0.2 && Math.abs(JOGADOR.pos.z - 9.9) < 0.4
       if (aberta.current && noVao) return
       aberta.current = !aberta.current
       COLISAO_PORTA_ENTRADA[4] = aberta.current ? 100 : -1

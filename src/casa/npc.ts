@@ -27,6 +27,8 @@ export const VIDA = {
   soneca: { anda: false, x: 0, z: 0, modo: '' },
   /** a discussão na sala: o Soneca vai lá reclamar do fumo e o Personaije manda-o para o cantinho dele */
   discussao: 'nada' as 'nada' | 'caminho' | 'reclamar' | 'resposta' | 'sair',
+  /** quem joga (o Soneca) pediu para ir reclamar do fumo (a mira no Personaije sentado a fumar) */
+  queixa: false,
 }
 
 // (para os testes: o estado da casa à vista na consola)

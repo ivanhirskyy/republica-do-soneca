@@ -6,16 +6,20 @@
 // - às vezes, quando o Personaije se senta a fumar na sala, vai lá reclamar do fumo. Fica fodido, mas o Personaije
 //   manda sempre: aponta-lhe o caminho e o Soneca volta para o cantinho dele (o PC), a resmungar.
 // Com a mira (tecla E) fala-se com ele.
+// Por omissão quem joga é ele (quemJoga.ts): começa sentado ao PC, levanta-se ao andar e com a mira senta-se ao PC
+// ("Jogar no PC"), vai fumar ao sofá da garagem ("Fumar uma ganza") ou reclama com o Personaije que fuma na sala; a
+// resposta é a do costume e o Soneca volta sozinho para o cantinho dele, a resmungar (as teclas não lhe valem).
 // ?soneca=garagem começa no sofá da garagem, ?soneca=ir sai logo para a garagem, ?soneca=sala vai reclamar sempre
 // que o Personaije se senta (junta-se bem com ?personaije=sala) e ?soneca=0 tira-o de casa.
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Oculos, useMeta } from '../three/LiderV2'
 import { Personagem, type AlvoMao, type EstadoPersonagem, type Modelo, type PersonagemHandle } from '../three/Personagem'
 import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
-import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
+import { JOGADOR, SOU_SONECA } from './quemJoga'
+import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
 import { OLHOS_SALA } from './sofaSala'
 
@@ -93,6 +97,18 @@ const q = new URLSearchParams(location.search)
 const INICIO = q.get('soneca')
 /** chance de ir reclamar de cada vez que o Personaije se senta a fumar */
 const P_RECLAMAR = INICIO === 'sala' ? 1 : 0.5
+
+/** quem joga é o Soneca: onde começa (sentado ao PC, a câmara atrás dele a ver o monitor; com ?x=.. começa de pé lá) */
+const EU = SOU_SONECA
+const EU_LIVRE = EU && q.has('x')
+export const INICIO_SONECA: [number, number, number, number, number] = [PC.x, PC.z, PC.yaw + Math.PI, -0.22, 0]
+/** a passo como jogador (o Jogador manda nos pés; isto é só para as pernas e para virar o corpo) */
+const PASSADA_EU: Passada = { vmax: 1.45, acel: 8, vira: 7, andarVel: SONECA.andarVel }
+/** o Soneca a andar sozinho não espera por si próprio */
+const LONGE = new THREE.Vector3(1e4, 0, 1e4)
+const FALAS_SENTAR_PC = ['Bora lá farmar.', 'Só mais uma dungeon.', 'Hoje subo de nível, juro.']
+const FALAS_SENTAR_GARAGEM = ['Hora da ganza.', 'Isto aqui relaxa.', 'Não digam nada à mãe.']
+const P_ = (v: THREE.Vector2): Ponto => ({ x: v.x, z: v.y })
 
 /** caixa de colisão dele para o jogador */
 export const COLISAO_SONECA: number[] = [0, 0, 0, 0, 100, 101]
@@ -279,13 +295,14 @@ function ecraJogo() {
 }
 
 function NPC() {
-  const { camera } = useThree()
   const meta = useMeta()
   const grupo = useRef<THREE.Group>(null)
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
   const naGaragem = INICIO === 'garagem'
   const inicio = naGaragem ? GARAGEM : PC
+  const alvoPC = useRef<THREE.Mesh>(null)
+  const alvoGaragem = useRef<THREE.Mesh>(null)
   const maos = useMemo(
     () => ({
       Left: { p: new THREE.Vector3(), dedos: new THREE.Vector3(), palma: new THREE.Vector3(), polo: new THREE.Vector3(), w: 0 } as AlvoMao,
@@ -293,12 +310,15 @@ function NPC() {
     }),
     [],
   )
-  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / SONECA.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: 1, assento: inicio.assento, maos, telemovel: 0 })
+  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / SONECA.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: EU_LIVRE ? 0 : 1, assento: inicio.assento, maos, telemovel: 0 })
   const S = useRef({
-    modo: 'sentado' as 'sentado' | 'andar' | 'sala',
+    /** livre: quem joga anda com ele (só como jogador) */
+    modo: (EU_LIVRE ? 'livre' : 'sentado') as 'sentado' | 'andar' | 'sala' | 'livre',
     lugar: inicio,
-    /** para onde vai quando se levantar (null: fica) */
-    levantar: null as null | 'sala' | 'garagem' | 'pc',
+    /** para onde vai quando se levantar (null: fica; livre: quem joga pega nele) */
+    levantar: null as null | 'sala' | 'garagem' | 'pc' | 'livre',
+    /** onde acaba a rota em que vai */
+    destino: 'pc' as 'sala' | 'garagem' | 'pc',
     t: 0,
     /** quanto fica sentado ao PC até ir à garagem */
     espera: INICIO === 'ir' ? 0.5 : 30 + Math.random() * 20,
@@ -312,7 +332,12 @@ function NPC() {
     fase: 0,
     fodido: false,
   })
-  const A = useRef<Andante>({ rota: QUARTO, i: 1, pos: new THREE.Vector2(inicio.x, inicio.z), yaw: inicio.yaw, v: 0, porta: 0, tapado: 0 })
+  const A = useRef<Andante>({ rota: QUARTO, i: 1, pos: EU_LIVRE ? JOGADOR.corpo.clone() : new THREE.Vector2(inicio.x, inicio.z), yaw: EU_LIVRE ? Number(q.get('yaw') ?? 0) + Math.PI : inicio.yaw, v: 0, porta: 0, tapado: 0 })
+  // como jogador, começa sentado ao PC: os pés são do Soneca até se levantar
+  if (EU && !EU_LIVRE && !JOGADOR.auto && S.current.t === 0) {
+    JOGADOR.auto = true
+    JOGADOR.corpo.set(inicio.x, inicio.z)
+  }
   const ocupante = useMemo(() => ({ x: A.current.pos.x, z: A.current.pos.y }), [])
   useEffect(() => {
     OCUPANTES.add(ocupante)
@@ -321,6 +346,7 @@ function NPC() {
       COLISAO_SONECA[4] = 100
       VIDA.soneca.anda = false
       VIDA.discussao = 'nada'
+      if (EU) JOGADOR.auto = false
     }
   }, [ocupante])
 
@@ -335,6 +361,19 @@ function NPC() {
     },
   }))
 
+  /** quem joga vai sentar-se num lugar: anda até lá sozinho (direito, está perto) */
+  const irPara = (destino: 'pc' | 'garagem') => {
+    const s = S.current
+    if (s.modo !== 'livre') return
+    const L = destino === 'pc' ? PC : GARAGEM
+    s.modo = 'andar'
+    s.destino = destino
+    s.t = 0
+    partir(A.current, [P_(A.current.pos), P(L.x, L.z)])
+  }
+  useInterativo(alvoPC, () => ({ nome: S.current.modo === 'livre' ? 'Jogar no PC' : '', fazer: () => irPara('pc') }))
+  useInterativo(alvoGaragem, () => ({ nome: S.current.modo === 'livre' ? 'Fumar uma ganza' : '', fazer: () => irPara('garagem') }))
+
   const sombra = useMemo(() => texturaSombra(), [])
   const ecra = useMemo(() => ecraJogo(), [])
   const relogio = useRef(0)
@@ -347,7 +386,8 @@ function NPC() {
     s.t += dt
     e.falar = aFalar(NOME) ? 1 : 0
     s.conversa = Math.max(0, s.conversa - dt)
-    const cam = camera.position
+    // quem o Soneca vê e por quem espera nas portas (como jogador ninguém: é ele)
+    const cam = EU ? LONGE : JOGADOR.pos
     const vp = VIDA.personaije
 
     let vAlvo = 0
@@ -369,13 +409,20 @@ function NPC() {
         inclinar = 0.22 * wPC
         baixar = 0.18 * wPC
       }
+      // como jogador: levanta-se quando se quer andar
+      if (EU && !s.levantar && JOGADOR.querAndar && e.sentar! > 0.9) s.levantar = 'livre'
       if (s.levantar) {
         // larga tudo, levanta-se e parte
         if (e.cigarro < 0.02 && e.telemovel! < 0.02) sentar = 0
         else sentar = 1
-        if (e.sentar! < 0.02) {
+        if (e.sentar! < 0.02 && s.levantar === 'livre') {
+          s.modo = 'livre'
+          s.levantar = null
+          s.t = 0
+        } else if (e.sentar! < 0.02) {
           const rota = L === GARAGEM ? DA_GARAGEM : s.levantar === 'sala' ? PARA_SALA : PARA_GARAGEM
           s.modo = 'andar'
+          s.destino = s.levantar === 'livre' ? 'pc' : s.levantar
           s.t = 0
           partir(a, rota)
           if (s.levantar === 'garagem' && Math.hypot(cam.x - a.pos.x, cam.z - a.pos.y) < 4) dizer(NOME, 'Vou ali à garagem desanuviar.')
@@ -383,20 +430,21 @@ function NPC() {
         }
       } else {
         sentar = e.sentar! > 0 || Math.abs(angulo(L.yaw - a.yaw)) < 0.12 ? 1 : 0
-        if (L === PC) {
+        if (L === PC && !EU) {
           // o Personaije sentou-se a fumar na sala: às vezes vai lá reclamar
           if (vp.sentado && vp.fumadas <= 1 && vp.cigarros !== s.visto && e.sentar! > 0.98) {
             s.visto = vp.cigarros
             if (Math.random() < P_RECLAMAR && VIDA.discussao === 'nada') s.levantar = 'sala'
           }
           if (s.t > s.espera && s.conversa <= 0 && vp.modo !== 'ir' && vp.modo !== 'voltar' && VIDA.discussao === 'nada') s.levantar = 'garagem'
-        } else {
+        } else if (L === GARAGEM) {
           // na garagem: ganza na mão direita e o telemóvel na esquerda, de cabeça baixa a jogar; umas passas
           const pronto = e.sentar! > 0.9
           if (pronto && s.proxima === Infinity) s.proxima = s.t + 2
           const acabou = s.fumadas >= FUMADAS && s.t > s.proxima
           cigarro = pronto && !acabou ? 1 : 0
-          telemovel = pronto && !acabou ? 1 : 0
+          // como jogador fica no Clash depois de acabar a ganza (até se levantar)
+          telemovel = pronto && (!acabou || EU) ? 1 : 0
           baixar = 0.5 * e.telemovel!
           inclinar = -0.2 * e.sentar!
           if (s.fumadas < FUMADAS && s.t > s.proxima && s.conversa <= 0) {
@@ -404,7 +452,7 @@ function NPC() {
             s.fumadas++
             s.proxima = s.t + (s.fumadas < FUMADAS ? 8 + Math.random() * 4 : 5.5)
           }
-          if (acabou && e.cigarro < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar') s.levantar = 'pc'
+          if (!EU && acabou && e.cigarro < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar') s.levantar = 'pc'
         }
       }
     } else if (s.modo === 'andar') {
@@ -415,19 +463,20 @@ function NPC() {
       if (r.chegou) {
         s.t = 0
         s.levantar = null
-        if (a.rota === PARA_SALA) {
+        if (s.destino === 'sala') {
           s.modo = 'sala'
           s.fase = 0
         } else {
           s.modo = 'sentado'
-          s.lugar = a.rota === PARA_GARAGEM ? GARAGEM : PC
+          s.lugar = s.destino === 'garagem' ? GARAGEM : PC
+          if (EU && !s.fodido) dizer(NOME, (s.lugar === PC ? FALAS_SENTAR_PC : FALAS_SENTAR_GARAGEM)[s.falas++ % 3], 2.6)
           s.fumadas = 0
           s.proxima = Infinity
           s.espera = 60 + Math.random() * 40
           s.fodido = false
         }
       }
-    } else {
+    } else if (s.modo === 'sala') {
       // na sala, à frente do Personaije: reclama, leva com a resposta e volta para o quarto
       yawAlvo = Math.atan2(OLHOS_SALA.x - a.pos.x, OLHOS_SALA.z - a.pos.y)
       baixar = 0.12
@@ -446,25 +495,54 @@ function NPC() {
         passada = PASSADA_FODIDO
         VIDA.discussao = 'nada'
         s.modo = 'andar'
+        s.destino = 'pc'
         s.t = 0
-        partir(a, DA_SALA)
+        // como jogador reclamou de onde estava: primeiro ao sítio de onde o NPC reclama, depois o caminho do quarto
+        partir(a, EU ? [P_(a.pos), ...DA_SALA] : DA_SALA)
       }
       // levou com a resposta: cabeça mais baixa
       if (s.fase >= 2) baixar = 0.3 * THREE.MathUtils.smoothstep(s.t, 5.5, 7)
+    }
+    if (s.modo === 'livre') {
+      // quem joga anda com ele: os pés são os do Jogador; o corpo vira para onde anda (parado, fica) e as pernas
+      // acompanham a velocidade; a cabeça vira para onde a câmara olha
+      a.pos.copy(JOGADOR.corpo)
+      const vel = JOGADOR.vel.length()
+      if (vel > 0.15) yawAlvo = Math.atan2(JOGADOR.vel.x, JOGADOR.vel.y)
+      else if (JOGADOR.primeira) yawAlvo = JOGADOR.yaw + Math.PI
+      passada = PASSADA_EU
+      if (VIDA.queixa && vp.sentado && VIDA.discussao === 'nada') {
+        // vai reclamar do fumo (dali mesmo, virado para o Personaije)
+        s.modo = 'sala'
+        s.fase = 0
+        s.t = 0
+        VIDA.discussao = 'caminho'
+      }
+      VIDA.queixa = false
     }
     if (s.conversa > 0) {
       vAlvo = 0
       if (s.modo === 'andar') yawAlvo = Math.atan2(cam.x - a.pos.x, cam.z - a.pos.y)
     }
 
-    mover(a, e, vAlvo, yawAlvo, dt, passada, s.modo === 'andar')
+    if (s.modo === 'livre') {
+      const vel = JOGADOR.vel.length()
+      a.yaw = roda(a.yaw, yawAlvo, PASSADA_EU.vira * dt)
+      a.v = vel
+      e.andar += (Math.min(1, vel / 0.6) - e.andar) * Math.min(1, dt * 10)
+      e.ritmo = Math.max(vel, 0.6) / SONECA.andarVel
+    } else mover(a, e, vAlvo, yawAlvo, dt, passada, s.modo === 'andar')
     e.cigarro = THREE.MathUtils.clamp(e.cigarro + Math.sign(cigarro - e.cigarro) * dt * 1.4, 0, 1)
     e.telemovel = THREE.MathUtils.clamp(e.telemovel! + Math.sign(telemovel - e.telemovel!) * dt * 1.6, 0, 1)
     e.sentar = THREE.MathUtils.clamp(e.sentar! + Math.sign(sentar - e.sentar!) * dt * 0.9, 0, 1)
     e.inclinar = inclinar
     e.baixar = baixar
     const olhos = 1.62 - 0.42 * e.sentar!
-    if (s.conversa > 0) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
+    if (s.modo === 'livre') {
+      // a cabeça vai para onde quem joga olha (até onde o pescoço deixa)
+      const off = angulo(JOGADOR.yaw + Math.PI - a.yaw)
+      e.olhar!.set(Math.abs(off) < 1.7 ? THREE.MathUtils.clamp(off / 0.32, -1, 1) : 0, THREE.MathUtils.clamp(JOGADOR.pitch / 0.14 / 3, -1, 1))
+    } else if (s.conversa > 0) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
     else if (wPC > 0.5) olharPara(e, a, olhos, 7.53, 0.99, 3.6)
     else if (s.modo === 'sala') olharPara(e, a, olhos, OLHOS_SALA.x, OLHOS_SALA.y, OLHOS_SALA.z)
     else e.olhar!.set(0, 0)
@@ -504,10 +582,10 @@ function NPC() {
       ecra.desenhar(performance.now() / 1000, wPC > 0.5)
     }
 
-    VIDA.soneca.anda = s.modo !== 'sentado' || s.levantar !== null
+    VIDA.soneca.anda = EU ? s.modo === 'andar' || s.modo === 'sala' : s.modo !== 'sentado' || s.levantar !== null
     VIDA.soneca.x = a.pos.x
     VIDA.soneca.z = a.pos.y
-    VIDA.soneca.modo = s.modo === 'andar' ? `andar ${a.i}/${a.rota.length}` : s.modo === 'sentado' ? (s.lugar === PC ? 'pc' : 'garagem') : `sala ${s.fase}`
+    VIDA.soneca.modo = s.modo === 'andar' ? `andar ${a.i}/${a.rota.length}` : s.modo === 'sentado' ? (s.lugar === PC ? 'pc' : 'garagem') : s.modo === 'livre' ? 'livre' : `sala ${s.fase}`
 
     if (grupo.current) {
       grupo.current.position.set(a.pos.x, 0, a.pos.y)
@@ -517,7 +595,15 @@ function NPC() {
     ocupante.z = a.pos.y
     // sentado, o corpo fica entre os pés e o assento
     const rec = (e.assento?.recuo ?? 0) * 0.5 * e.sentar!
-    caixaNPC(COLISAO_SONECA, a.pos.x - Math.sin(a.yaw) * rec, a.pos.y - Math.cos(a.yaw) * rec, RAIO, cam)
+    if (EU) {
+      // os pés e a cabeça para o Jogador (câmara) e para os outros (que olham para ele e esperam por ele)
+      JOGADOR.auto = s.modo !== 'livre'
+      if (JOGADOR.auto) JOGADOR.corpo.copy(a.pos)
+      JOGADOR.olhos = olhos
+      JOGADOR.yawCorpo = a.yaw
+      JOGADOR.desvio.set(-Math.sin(a.yaw) * rec * 2, -Math.cos(a.yaw) * rec * 2)
+      if (grupo.current) grupo.current.visible = !JOGADOR.primeira && !JOGADOR.colado
+    } else caixaNPC(COLISAO_SONECA, a.pos.x - Math.sin(a.yaw) * rec, a.pos.y - Math.cos(a.yaw) * rec, RAIO, cam)
   })
 
   const oculos = useMemo(
@@ -535,14 +621,27 @@ function NPC() {
     <>
       <group ref={grupo}>
         <Personagem ref={p} estado={estado} modelo={SONECA} fumoNoMundo sombra={false} poupar naCabeca={oculos} />
-        <mesh ref={alvoMira} visible={false} position={[0, 0.95, 0]}>
-          <boxGeometry args={[0.6, 1.9, 0.45]} />
-        </mesh>
+        {!EU && (
+          <mesh ref={alvoMira} visible={false} position={[0, 0.95, 0]}>
+            <boxGeometry args={[0.6, 1.9, 0.45]} />
+          </mesh>
+        )}
         <mesh rotation-x={-Math.PI / 2} position-y={0.006} renderOrder={1}>
           <planeGeometry args={[0.8, 0.8]} />
           <meshBasicMaterial map={sombra} transparent depthWrite={false} />
         </mesh>
       </group>
+      {EU && (
+        <>
+          {/* para a mira: a secretária com o PC e o sofá da garagem */}
+          <mesh ref={alvoPC} visible={false} position={[7.72, 0.8, 3.38]}>
+            <boxGeometry args={[0.55, 0.9, 0.9]} />
+          </mesh>
+          <mesh ref={alvoGaragem} visible={false} position={[15.25, 0.55, 5.35]}>
+            <boxGeometry args={[0.7, 0.7, 1.1]} />
+          </mesh>
+        </>
+      )}
       {/* o jogo no monitor do quarto (por cima do ambiente de trabalho) */}
       <mesh position={[7.5325, 0.99, 3.6]} rotation-y={Math.PI / 2}>
         <planeGeometry args={[0.47, 0.27]} />

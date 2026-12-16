@@ -3,14 +3,16 @@
 // Às vezes o Soneca vem do quarto reclamar do fumo; o Personaije nem se levanta: aponta-lhe o caminho e manda-o
 // para o cantinho dele. Não sai do quarto enquanto o Soneca anda pela casa (e não se levanta enquanto o Soneca
 // estiver a caminho ou na sala), para não se cruzarem nas portas.
-// Com a mira (tecla E) fala-se com ele: vira-se, acena e diz qualquer coisa.
+// Com a mira (tecla E) fala-se com ele: vira-se, acena e diz qualquer coisa. Quem joga como Soneca (quemJoga.ts) e o
+// apanha a fumar no sofá pode ir reclamar do fumo, e leva com a resposta do costume.
 // ?personaije=sala começa já a fumar na sala, ?personaije=ir sai logo do quarto e ?personaije=0 tira-o de casa.
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Personagem, PERSONAIJE, progressoSentar, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
 import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
+import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
 import { ASSENTO_SALA, OLHOS_SALA, PES_SALA } from './sofaSala'
@@ -45,9 +47,12 @@ const RAIO = 0.24
 const FUMADAS = 4
 const NOME = 'Personaije'
 
-const FALAS_CASA = ['Então, chefe? Tudo bem?', 'Estou só a descansar as pernas. A mota ficou lá fora.', 'Hoje os kebabs foram por minha conta.']
+const FALAS_CASA = SOU_SONECA
+  ? ['Então, Soneca? Já saíste do quarto?', 'Estou a descansar as pernas. Vai lá jogar o teu joguinho.', 'Hoje os kebabs foram por minha conta. De nada.']
+  : ['Então, chefe? Tudo bem?', 'Estou só a descansar as pernas. A mota ficou lá fora.', 'Hoje os kebabs foram por minha conta.']
 const FALAS_FUMAR = ['Não digas nada à tua mãe.', 'É só este e já está.', 'Isto é a minha pausa. Pausa oficial.']
-const FALAS_ANDAR = ['Já volto, vou só ali.', 'Com licença, chefe.']
+const LICENCA = SOU_SONECA ? 'Sai da frente, Soneca.' : 'Com licença, chefe.'
+const FALAS_ANDAR = ['Já volto, vou só ali.', LICENCA]
 /** a resposta ao Soneca, sempre por cima */
 const FALAS_ALFA = ['Soneca. Cantinho. Já.', 'Olha quem fala... Vai lá para o teu cantinho, vai.', 'Quem paga os kebabs cá em casa sou eu. Vai jogar o teu joguinho.', 'Estás a falar comigo? Cantinho.']
 
@@ -67,7 +72,6 @@ export function Personaije() {
 }
 
 function NPC() {
-  const { camera } = useThree()
   const grupo = useRef<THREE.Group>(null)
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
@@ -101,18 +105,21 @@ function NPC() {
     }
   }, [ocupante, sala])
 
-  useInterativo(alvoMira, () => ({
-    nome: `Falar com o ${NOME}`,
-    fazer: () => {
-      const s = S.current
-      if (s.conversa > 0) return
-      s.conversa = 4
-      const lista = s.modo === 'fumar' ? FALAS_FUMAR : s.modo === 'casa' ? FALAS_CASA : FALAS_ANDAR.slice(0, 1)
-      dizer(NOME, lista[s.falas++ % lista.length])
-      // a fumar não larga o cigarro para acenar (a mão do cigarro é a outra, mas o gesto novo interrompia a fumada)
-      if (s.modo !== 'fumar') p.current?.gesto('acenar')
-    },
-  }))
+  const falar = () => {
+    const s = S.current
+    if (s.conversa > 0 || VIDA.discussao !== 'nada') return
+    s.conversa = 4
+    const lista = s.modo === 'fumar' ? FALAS_FUMAR : s.modo === 'casa' ? FALAS_CASA : FALAS_ANDAR.slice(0, 1)
+    dizer(NOME, lista[s.falas++ % lista.length])
+    // a fumar não larga o cigarro para acenar (a mão do cigarro é a outra, mas o gesto novo interrompia a fumada)
+    if (s.modo !== 'fumar') p.current?.gesto('acenar')
+  }
+  useInterativo(alvoMira, () => {
+    // o Soneca (quem joga) apanha-o a fumar no sofá: vai lá reclamar (e já se sabe como acaba)
+    if (SOU_SONECA && VIDA.personaije.sentado && VIDA.discussao === 'nada' && !VIDA.queixa && S.current.fumadas < FUMADAS)
+      return { nome: 'Reclamar do fumo', fazer: () => void (VIDA.queixa = true) }
+    return { nome: `Falar com o ${NOME}`, fazer: falar }
+  })
 
   const sombra = useMemo(() => texturaSombra(), [])
 
@@ -124,7 +131,7 @@ function NPC() {
     s.t += dt
     e.falar = aFalar(NOME) ? 1 : 0
     s.conversa = Math.max(0, s.conversa - dt)
-    const cam = camera.position
+    const cam = JOGADOR.pos
     const paraJogador = Math.atan2(cam.x - a.pos.x, cam.z - a.pos.y)
     const disc = VIDA.discussao
 
@@ -177,7 +184,7 @@ function NPC() {
       }
     } else {
       // a andar pela rota
-      const r = seguirRota(a, dt, PASSADA, cam, () => dizer(NOME, 'Com licença, chefe.'))
+      const r = seguirRota(a, dt, PASSADA, cam, () => dizer(NOME, LICENCA))
       vAlvo = r.vAlvo
       yawAlvo = r.yawAlvo
       if (r.chegou) {

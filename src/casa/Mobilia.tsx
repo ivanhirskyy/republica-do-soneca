@@ -1421,7 +1421,7 @@ export function Mobilia() {
 }
 
 /** caixas de colisão dos móveis grandes (x0, z0, x1, z1) */
-export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
+export const COLISOES_MOVEIS: (readonly [number, number, number, number] | readonly [number, number, number, number, number, number])[] = [
   [7.21, 1.49, 9.31, 2.91], // cama
   [7.21, 0.81, 7.69, 1.27], // cómoda com o candeeiro
   [9.3, 0.81, 10.06, 1.25], // vitrine
@@ -1442,5 +1442,5 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number])[] = [
   [0.11, 2.0, 1.3, 3.6], // mesa da cozinha e bancos
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05], // mesinha da garagem
-  [15.09, 4.85, 16.0, 7.15], // sofá da garagem
+  [15.09, 4.85, 16.0, 7.15, -1, 0.9], // sofá da garagem (só até ao encosto: sentado, a cabeça fica por cima)
 ]
