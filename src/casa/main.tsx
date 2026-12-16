@@ -198,7 +198,7 @@ function App() {
           {SOU_SONECA ? (
             <>
               <strong>Hoje és o Rei Soneca</strong>
-              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · V muda a câmara · Esc para sair</span>
+              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · 1 a 4 para gestos · V muda a câmara · Esc para sair</span>
             </>
           ) : (
             <>

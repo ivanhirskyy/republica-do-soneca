@@ -116,6 +116,7 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
   const mexeu = useRef(0)
   /** quanto a câmara automática se desvia de estar atrás do Soneca */
   const volta = useRef(0)
+  const filtroAntes = useRef('')
 
   // (para os testes: virar a câmara sem rato preso)
   useEffect(() => {
@@ -223,8 +224,10 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       // acabou de voltar às teclas (levantou-se de uma cadeira) dentro de alguma coisa: passa para o sítio livre mais
       // perto (andar sem colisões até sair atravessava a secretária e a parede)
       if (eraAuto.current && bate(p.x, p.y, pe.current, caixas)) livrar(p, pe.current, caixas)
-      dx = (fr.current.x * f + di.current.x * l) * VEL * corre * dt
-      dz = (fr.current.z * f + di.current.z * l) * VEL * corre * dt
+      // pedrado anda mais devagar
+      const v = VEL * corre * dt * (1 - 0.3 * JOGADOR.moca)
+      dx = (fr.current.x * f + di.current.x * l) * v
+      dz = (fr.current.z * f + di.current.z * l) * v
       if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
       else dx = 0
       if (!bate(p.x, p.y + dz, pe.current, caixas)) p.y += dz
@@ -238,8 +241,19 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     alt.current += (pe.current - alt.current) * Math.min(1, dt * 10)
     JOGADOR.yaw = yaw
     JOGADOR.pitch = ang.current.pitch
-    eu.current.set(ang.current.pitch, yaw, 0)
+    // a moca: o mundo balança devagar, a lente respira e as cores puxam para o néon
+    const moca = SOU_SONECA ? JOGADOR.moca : 0
+    const tm = performance.now() / 1000
+    eu.current.set(ang.current.pitch + Math.sin(tm * 0.9) * 0.025 * moca, yaw + Math.sin(tm * 0.37) * 0.03 * moca, Math.sin(tm * 0.55) * 0.07 * moca)
     camera.quaternion.setFromEuler(eu.current)
+    const cam = camera as THREE.PerspectiveCamera
+    const fov = 60 + 7 * moca * (0.5 + 0.5 * Math.sin(tm * 0.45))
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov = fov
+      cam.updateProjectionMatrix()
+    }
+    const filtro = moca > 0.02 ? `saturate(${(1 + 1.3 * moca).toFixed(2)}) hue-rotate(${(moca * 35 * Math.sin(tm * 0.3)).toFixed(0)}deg) contrast(${(1 + 0.1 * moca).toFixed(2)})` : ''
+    if (filtroAntes.current !== filtro) gl.domElement.style.filter = filtroAntes.current = filtro
     if (!SOU_SONECA) {
       // passo: um balanço leve ao andar
       const andar = Math.min(1, Math.hypot(dx, dz) / (VEL * dt + 1e-6))

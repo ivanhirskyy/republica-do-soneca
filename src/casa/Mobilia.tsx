@@ -1422,7 +1422,7 @@ export function Mobilia() {
 
 /** caixas de colisão dos móveis grandes (x0, z0, x1, z1) */
 export const COLISOES_MOVEIS: (readonly [number, number, number, number] | readonly [number, number, number, number, number, number])[] = [
-  [7.21, 1.49, 9.31, 2.91], // cama
+  [7.21, 1.49, 9.31, 2.91, -1, 0.62], // cama (só até ao colchão: deitado, a cabeça fica por cima)
   [7.21, 0.81, 7.69, 1.27], // cómoda com o candeeiro
   [9.3, 0.81, 10.06, 1.25], // vitrine
   [10.09, 0.81, 10.4, 4.84], // parede do nicho

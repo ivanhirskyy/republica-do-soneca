@@ -1,6 +1,6 @@
 // Quem joga. Por omissão és o Rei Soneca (em terceira pessoa; V muda para a primeira): o Jogador trata das teclas,
 // das colisões e da câmara, e o Soneca (Soneca.tsx) desenha o corpo, senta-se ao PC ou na garagem e vai reclamar com
-// o Personaije. ?visita (ou qualquer ?soneca=..., os modos de teste do Soneca NPC) volta à visita na primeira pessoa,
+// o Personaije, vê a bola no cadeirão da sala ou dorme uma soneca na cama. ?visita (ou qualquer ?soneca=..., os modos de teste do Soneca NPC) volta à visita na primeira pessoa,
 // com o Soneca a fazer a vida dele sozinho.
 import * as THREE from 'three'
 
@@ -30,6 +30,8 @@ export const JOGADOR = {
   /** para onde a câmara olha (rad; a frente é -sin, -cos) */
   yaw: 0,
   pitch: 0,
+  /** quão pedrado está (0..1): sobe com as passas na ganza, desce com o tempo e muito depressa a dormir */
+  moca: 0,
 }
 
 if (import.meta.env.DEV) (window as unknown as { __jogador: typeof JOGADOR }).__jogador = JOGADOR
