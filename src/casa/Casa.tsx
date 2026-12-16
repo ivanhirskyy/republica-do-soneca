@@ -23,7 +23,9 @@ function Parede({ c, tx }: { c: Caixa; tx: ReturnType<typeof texturas> }) {
     const m = new THREE.MeshStandardMaterial({ map: repetida(c.cx > 11.75 ? tx.paredeGaragem : tx.parede, comp, c.sy, METROS.parede), roughness: 0.92 })
     if (!c.ext) return m
     // a face larga do lado de fora leva o reboco da fachada (caixa: +x, -x, +y, -y, +z, -z)
-    const f = new THREE.MeshStandardMaterial({ map: repetida(tx.fachada, comp, c.sy, METROS.fachada), roughness: 0.95 })
+    // (empurrado um nada para trás: onde uma ponta fica à face do lado de dentro de outra parede, ganha o de dentro
+    //  — no recanto da garagem junto ao portão piscava uma faixa de reboco)
+    const f = new THREE.MeshStandardMaterial({ map: repetida(tx.fachada, comp, c.sy, METROS.fachada), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 })
     const faces = [m, m, m, m, m, m]
     faces[c.sx > c.sz ? (c.fora > 0 ? 4 : 5) : c.fora > 0 ? 0 : 1] = f
     // as pontas também (no canto da marquise com o muro da rua ficavam à face e piscavam)

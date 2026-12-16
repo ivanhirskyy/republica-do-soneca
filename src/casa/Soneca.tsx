@@ -61,6 +61,13 @@ const GARAGEM: Lugar = { x: 14.95, z: 5.35, yaw: -Math.PI / 2, assento: { altura
 
 /** no cadeirão da sala, virado na diagonal para a TV: os pés à frente do assento */
 const TV: Lugar = { x: 3.15, z: 6.03, yaw: Math.PI / 4, assento: { altura: 0.62, recuo: 0.36 } }
+/** o cadeirão da sala (Mobilia: origem no meio das costas, virado para -z local) e um ponto nele, no mundo */
+const CADEIRAO = { x: 2.33, z: 5.33, rot: (-3 * Math.PI) / 4 }
+const noCadeirao = (lx: number, ly: number, lz: number, out: THREE.Vector3) => {
+  const c = Math.cos(CADEIRAO.rot)
+  const s = Math.sin(CADEIRAO.rot)
+  return out.set(CADEIRAO.x + lx * c + lz * s, ly, CADEIRAO.z - lx * s + lz * c)
+}
 /** ao lado da cama, virado para ela: daqui atira-se para cima dela */
 const CAMA: Lugar = { x: 8.7, z: 3.15, yaw: Math.PI, assento: { altura: 0.5, recuo: 0 } }
 /** deitado de costas: os pés (a origem do modelo) aos pés da cama, por cima do colchão; a cabeça (+y do modelo) para a
@@ -773,6 +780,21 @@ function NPC() {
       L.teclar = 0
       L.w = THREE.MathUtils.smoothstep(e.telemovel!, 0, 0.6)
       R.w = 0
+    } else if (wTV > 0.001) {
+      // a ver a bola: as mãos pousadas na ponta dos braços enrolados do cadeirão (senão os antebraços enterravam-se na
+      // barriga); os dedos para a frente, a palma para baixo e os cotovelos para fora e para trás
+      const fx = Math.sin(TV.yaw)
+      const fz = Math.cos(TV.yaw)
+      for (const [m, lx, sg] of [[L, -0.4, 1], [R, 0.4, -1]] as const) {
+        m.peito = false
+        noCadeirao(lx, 0.765, -0.7, m.p)
+        m.dedos.set(fx, -0.15, fz)
+        m.palma.set(0, -1, 0)
+        // o lado de fora do Soneca: a esquerda dele é (cos yaw, -sin yaw)
+        m.polo!.set(sg * fz * 0.7 - fx * 0.6, -1, -sg * fx * 0.7 - fz * 0.6)
+        m.teclar = 0
+        m.w = THREE.MathUtils.smoothstep(wTV, 0.6, 1)
+      }
     } else L.w = R.w = 0
 
     // o ecrã do PC: o jogo anda quando ele está a jogar (fora disso fica parado)
