@@ -32,7 +32,7 @@ const ROTA: Ponto[] = [
   { x: 4.7, z: 3.94 }, // fora do raio da porta da sala (abre para o corredor)
   { x: 4.45, z: 4.9, porta: 'sala' },
   { x: 4.3, z: 5.6 },
-  { x: 3.3, z: 6.3 }, // entre o cadeirão e a mesinha
+  { x: 3.42, z: 6.5 }, // entre o cadeirão e a mesinha, junto à mesinha (com o Soneca no cadeirão, os pés dele chegam ao meio)
   { x: 3.22, z: 7.1 },
   PES_SALA,
 ]
@@ -43,6 +43,7 @@ const YAW_SALA = Math.PI / 2
 
 const PASSADA: Passada = { vmax: 0.95, acel: 1.6, vira: 3.2, andarVel: PERSONAIJE.andarVel }
 const RAIO = 0.24
+const LONGE = new THREE.Vector3(1e4, 0, 1e4)
 /** passas por cigarro */
 const FUMADAS = 4
 const NOME = 'Personaije'
@@ -184,7 +185,9 @@ function NPC() {
       }
     } else {
       // a andar pela rota
-      const r = seguirRota(a, dt, PASSADA, cam, () => dizer(NOME, LICENCA))
+      // o Soneca sentado (quem joga) não sai da frente: contorna-o em vez de esperar por ele
+      const sentado = SOU_SONECA && ['pc', 'garagem', 'tv', 'cama'].includes(VIDA.soneca.modo)
+      const r = seguirRota(a, dt, PASSADA, sentado ? LONGE : cam, () => dizer(NOME, LICENCA))
       vAlvo = r.vAlvo
       yawAlvo = r.yawAlvo
       if (r.chegou) {
