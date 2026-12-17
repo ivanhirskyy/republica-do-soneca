@@ -20,6 +20,26 @@ export function dizer(quem: string, texto: string, segundos = 3.8) {
   relogio = window.setTimeout(() => OUVINTES.forEach((f) => f(null)), segundos * 1000)
 }
 
+// vozes gravadas (curtas, em public/sons): um <audio> por ficheiro, carregado logo à partida
+const SONS = new Map<string, HTMLAudioElement>()
+function som(url: string) {
+  let a = SONS.get(url)
+  if (!a) {
+    a = new Audio(url)
+    a.preload = 'auto'
+    SONS.set(url, a)
+  }
+  return a
+}
+export const precarregar = (url: string) => void som(url)
+/** toca uma voz gravada (volume 0–1); se o browser ainda não deixar tocar som, fica só a legenda */
+export function tocar(url: string, volume = 1) {
+  const a = som(url)
+  a.volume = Math.max(0, Math.min(1, volume))
+  a.currentTime = 0
+  a.play().catch(() => {})
+}
+
 /** se esta personagem está a dizer a frase agora (para a boca mexer) */
 export function aFalar(quem: string) {
   return AGORA.quem === quem && performance.now() < AGORA.ate

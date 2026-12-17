@@ -19,7 +19,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Oculos, useMeta } from '../three/LiderV2'
 import { Personagem, type AlvoMao, type EstadoPersonagem, type Gesto, type Modelo, type PersonagemHandle } from '../three/Personagem'
-import { aFalar, dizer } from './fala'
+import { aFalar, dizer, precarregar, tocar } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
@@ -117,6 +117,10 @@ const FALAS_PC = ['Agora não, chefe, estou numa raid.', 'Só mais esta dungeon 
 const FALAS_GARAGEM = ['Shhh, estou a subir de arena.', 'Só mais um jogo de Clash e vou.', 'Isto aqui relaxa, chefe.', 'Não digas nada à mãe.']
 const FALAS_ANDAR = ['Já volto.', 'Com licença, chefe.']
 const RECLAMAR = ['Outra vez a fumar na sala?! A casa fica toda a cheirar a tabaco!', 'Ó Personaije, isto aqui não é a tasca! Vai fumar lá para fora!', 'Estou a tentar jogar e o fumo vai-me todo para o quarto, pá!']
+/** a reclamação com a voz verdadeira do Soneca (recortada de um vídeo dele); a primeira vez é sempre esta */
+const RECLAMAR_VOZ = { texto: 'Fds, abre a porta, caralho!', som: import.meta.env.BASE_URL + 'sons/soneca-abre-a-porta.mp3' }
+precarregar(RECLAMAR_VOZ.som)
+let reclamacoes = 0
 const RESMUNGAR = ['Pronto, pronto... já vou.', 'Tá bem, tá bem... Isto não fica assim.', 'Tsss... Ninguém me respeita nesta casa.']
 
 const q = new URLSearchParams(location.search)
@@ -674,7 +678,12 @@ function NPC() {
         s.fase = 1
         VIDA.discussao = 'reclamar'
         p.current?.gesto('reclamar')
-        dizer(NOME, RECLAMAR[Math.floor(Math.random() * RECLAMAR.length)], 4.3)
+        if (reclamacoes++ === 0 || Math.random() < 0.5) {
+          dizer(NOME, RECLAMAR_VOZ.texto, 4.3)
+          // ouve-se mais baixo de longe (quem joga é o Soneca: a voz é a dele, alto)
+          const longe = EU ? 0 : Math.hypot(a.pos.x - JOGADOR.pos.x, a.pos.y - JOGADOR.pos.z)
+          tocar(RECLAMAR_VOZ.som, THREE.MathUtils.clamp(1.15 - longe / 10, 0.15, 1))
+        } else dizer(NOME, RECLAMAR[Math.floor(Math.random() * RECLAMAR.length)], 4.3)
       } else if (s.fase === 1 && s.t > 4.9) {
         s.fase = 2
         VIDA.discussao = 'resposta'
