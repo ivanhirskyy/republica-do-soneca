@@ -21,6 +21,7 @@ import { Estatico, SombrasEstaticas } from './estatico'
 import { useFala } from './fala'
 import { COLISAO_PERSONAIJE, Personaije } from './Personaije'
 import { COLISAO_SONECA, INICIO_SONECA, Soneca } from './Soneca'
+import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
@@ -38,7 +39,7 @@ const CARRO_COLISAO = [CARRO[0] - 1.36, CARRO[2] - 0.84, CARRO[0] + 1.36, CARRO[
 
 function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void; onAlvo: (n: string | null) => void }) {
   const casa = useCasa()
-  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA, ...COLISOES_PORTAS_INTERIORES, COLISAO_PERSONAIJE, COLISAO_SONECA])
+  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA, ...COLISOES_PORTAS_INTERIORES, COLISAO_PERSONAIJE, COLISAO_SONECA, COLISAO_SIMAO, COLISAO_CASOTA])
   const ultima = useRef('')
   const posicao = useCallback(
     (x: number, z: number, pe: number) => {
@@ -87,6 +88,8 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       <PortasInteriores />
       <Personaije />
       <Soneca />
+      <CasotaSimao />
+      <Simao />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
