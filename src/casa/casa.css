@@ -258,12 +258,20 @@ canvas {
   outline: 3px solid #f2b705;
 }
 /* a tecla do que há para fazer já (dar um bafo): a meio em baixo, com a ganza desenhada a encurtar */
-.pedido {
+.pedidos {
   position: fixed;
   left: 50%;
   bottom: 34px;
   transform: translateX(-50%);
   z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+.pedido {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -310,5 +318,312 @@ canvas {
 @media (prefers-reduced-motion: reduce) {
   .pedido-papel {
     transition: none;
+  }
+}
+
+/* o inventário: o botão no canto de cima à direita (I) e o painel do stash por baixo */
+.inv {
+  position: fixed;
+  right: 16px;
+  top: 14px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  color: #efe4cc;
+  font: 500 14px 'Archivo', system-ui, sans-serif;
+}
+.inv kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid rgba(239, 228, 204, 0.6);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: 700 12px/18px 'Archivo', system-ui, sans-serif;
+  color: #f2b705;
+  text-align: center;
+}
+.inv-botao {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid rgba(239, 228, 204, 0.25);
+  border-radius: 4px;
+  background: rgba(28, 19, 16, 0.75);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.inv-botao > span:not(.inv-rotulo) {
+  font: 700 16px 'Archivo', system-ui, sans-serif;
+  color: #f2b705;
+  min-width: 1ch;
+}
+.inv-botao[aria-expanded='true'] {
+  border-color: rgba(242, 183, 5, 0.7);
+}
+.inv-botao:focus-visible,
+.inv-fechar:focus-visible {
+  outline: 3px solid #f2b705;
+}
+.inv-aviso {
+  padding: 5px 11px;
+  border-radius: 4px;
+  background: rgba(242, 183, 5, 0.92);
+  color: #1c1310;
+  font-weight: 700;
+  animation: inv-aviso 2.6s ease-out both;
+}
+@keyframes inv-aviso {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.inv-painel {
+  width: min(330px, calc(100vw - 32px));
+  padding: 14px 16px 14px;
+  border: 1px solid rgba(242, 183, 5, 0.45);
+  border-radius: 6px;
+  background: rgba(28, 19, 16, 0.9);
+}
+.inv-painel h2 {
+  margin: 0 0 10px;
+  font: 400 19px 'Dela Gothic One', Impact, sans-serif;
+  color: #f2b705;
+}
+.inv-painel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inv-painel li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(239, 228, 204, 0.12);
+}
+.inv-painel li svg {
+  flex: none;
+}
+.inv-painel li strong {
+  display: block;
+  font-weight: 700;
+  font-size: 15px;
+}
+.inv-painel li small {
+  display: block;
+  margin-top: 1px;
+  font-size: 13px;
+  color: rgba(239, 228, 204, 0.7);
+}
+.inv-painel p {
+  margin: 10px 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(239, 228, 204, 0.75);
+}
+.inv-fechar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid rgba(239, 228, 204, 0.3);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 600 14px 'Archivo', system-ui, sans-serif;
+  cursor: pointer;
+}
+@media (max-width: 560px) {
+  .inv-rotulo {
+    display: none;
+  }
+}
+
+/* o mini-jogo de enrolar: a mesinha vista de cima, com os quatro passos por cima e as instruções por baixo */
+.enrolar {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(12, 8, 6, 0.55);
+  color: #efe4cc;
+  font: 500 15px 'Archivo', system-ui, sans-serif;
+}
+.enrolar-caixa {
+  width: min(720px, 100%);
+  border: 1px solid rgba(242, 183, 5, 0.5);
+  border-radius: 8px;
+  background: rgba(28, 19, 16, 0.94);
+  overflow: hidden;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.enrolar-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 14px 18px 12px;
+}
+.enrolar-topo h2 {
+  margin: 0;
+  font: 400 22px 'Dela Gothic One', Impact, sans-serif;
+  color: #f2b705;
+}
+.enrolar-passos {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.enrolar-passos li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 5px;
+  border-radius: 99px;
+  font-size: 13px;
+  color: rgba(239, 228, 204, 0.5);
+}
+.enrolar-passos li span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font: 700 12px 'Archivo', system-ui, sans-serif;
+}
+.enrolar-passos li.agora {
+  background: #f2b705;
+  color: #1c1310;
+  font-weight: 700;
+}
+.enrolar-passos li.feito {
+  color: #efe4cc;
+}
+.enrolar-passos li.feito span {
+  background: rgba(239, 228, 204, 0.85);
+  color: #1c1310;
+  border-color: transparent;
+}
+.enrolar-mesa {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.enrolar-aviso {
+  font: 400 26px 'Dela Gothic One', Impact, sans-serif;
+  fill: #f2b705;
+  paint-order: stroke;
+  stroke: rgba(28, 19, 16, 0.8);
+  stroke-width: 5px;
+}
+.enrolar-titulo {
+  font: 400 30px 'Dela Gothic One', Impact, sans-serif;
+  fill: #efe4cc;
+  paint-order: stroke;
+  stroke: rgba(28, 19, 16, 0.75);
+  stroke-width: 6px;
+}
+.enrolar-conta {
+  font: 700 14px 'Archivo', system-ui, sans-serif;
+  fill: #efe4cc;
+}
+.enrolar-baixo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 18px 14px;
+}
+.enrolar-baixo p {
+  flex: 1 1 280px;
+  margin: 0;
+  line-height: 1.45;
+  max-width: 62ch;
+}
+.enrolar-botoes {
+  display: flex;
+  gap: 8px;
+}
+.enrolar-botoes button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid #f2b705;
+  border-radius: 5px;
+  background: #f2b705;
+  color: #1c1310;
+  font: 700 15px 'Archivo', system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.enrolar-botoes button.secundario {
+  background: transparent;
+  color: #efe4cc;
+  border-color: rgba(239, 228, 204, 0.35);
+}
+.enrolar-botoes button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.enrolar-botoes button:focus-visible {
+  outline: 3px solid #efe4cc;
+  outline-offset: 2px;
+}
+.enrolar-botoes kbd {
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: 700 11px/17px 'Archivo', system-ui, sans-serif;
+  opacity: 0.75;
+}
+@media (pointer: coarse) {
+  .enrolar-botoes kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inv-aviso {
+    animation: none;
+  }
+}
+@media (max-width: 520px) {
+  /* no telemóvel: o passo de agora com nome, os outros só com o número */
+  .enrolar-passos li:not(.agora) {
+    font-size: 0;
+    gap: 0;
+    padding: 4px;
+  }
+  .enrolar-topo {
+    padding: 12px 14px 10px;
+  }
+  .enrolar-baixo {
+    padding: 10px 14px 12px;
   }
 }

@@ -23,7 +23,10 @@ import { COLISAO_PERSONAIJE, Personaije } from './Personaije'
 import { COLISAO_SONECA, INICIO_SONECA, Soneca } from './Soneca'
 import { BarraAcoes } from './BarraAcoes'
 import { Hotbox } from './Hotbox'
-import { PEDIDO } from './pedido'
+import { PEDIDO, pedidoDa, type Pedido } from './pedido'
+import { Enrolar, MINIJOGO } from './Enrolar'
+import { Inventario } from './PainelInventario'
+import { Stash } from './Stash'
 import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
 import { DIVISOES, divisaoEm } from './planta'
@@ -94,6 +97,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       <Soneca />
       <CasotaSimao />
       <Hotbox />
+      <Stash />
       <Simao />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
@@ -165,10 +169,18 @@ function App() {
     return () => document.removeEventListener('pointerlockchange', f)
   }, [])
   useEffect(() => {
-    // E ou clique (com o rato preso) faz a tecla que está no ecrã (o bafo) ou usa o que está debaixo da mira
-    const usar = () => (PEDIDO.atual ? PEDIDO.atual.fazer() : usarAlvo())
+    // E ou clique (com o rato preso) faz a tecla E que está no ecrã (o bafo, acender) ou usa o que está debaixo da
+    // mira; R faz a segunda (enrolar). A enrolar, as teclas são do mini-jogo.
+    const usar = () => {
+      if (MINIJOGO.aberto) return
+      const p = pedidoDa('E')
+      if (p) p.fazer()
+      else usarAlvo()
+    }
     const tecla = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE' && !e.repeat) usar()
+      if (e.repeat || MINIJOGO.aberto) return
+      if (e.code === 'KeyE') usar()
+      else if (e.code === 'KeyR') pedidoDa('R')?.fazer()
     }
     const clique = (e: MouseEvent) => {
       if (e.button === 0 && document.pointerLockElement) usar()
@@ -180,16 +192,13 @@ function App() {
       removeEventListener('mousedown', clique)
     }
   }, [])
-  // a tecla no ecrã (dar um bafo...): vê-se o que a personagem pôs em PEDIDO
-  const [pedido, setPedido] = useState<{ texto: string; resta?: number } | null>(null)
+  // as teclas no ecrã (dar um bafo, acender, enrolar...): vê-se o que a personagem pôs em PEDIDO
+  type Visto = { tecla: Pedido['tecla']; texto: string; resta?: number }
+  const [pedidos, setPedidos] = useState<Visto[]>([])
   useEffect(() => {
     const i = setInterval(() => {
-      const p = PEDIDO.atual
-      setPedido((v) => {
-        if (!p) return v && null
-        const resta = p.resta === undefined ? undefined : Math.round(p.resta * 50) / 50
-        return v && v.texto === p.texto && v.resta === resta ? v : { texto: p.texto, resta }
-      })
+      const agora: Visto[] = MINIJOGO.aberto ? [] : PEDIDO.lista.map((p) => ({ tecla: p.tecla, texto: p.texto, resta: p.resta === undefined ? undefined : Math.round(p.resta * 50) / 50 }))
+      setPedidos((v) => (v.length === agora.length && v.every((x, k) => x.tecla === agora[k].tecla && x.texto === agora[k].texto && x.resta === agora[k].resta) ? v : agora))
     }, 100)
     return () => clearInterval(i)
   }, [])
@@ -220,7 +229,7 @@ function App() {
           {SOU_SONECA ? (
             <>
               <strong>Hoje és o Rei Soneca</strong>
-              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · F para ações · 1 a 4 para gestos · V muda a câmara · Esc para sair</span>
+              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · F para ações · I para o inventário · 1 a 4 para gestos · V muda a câmara · Esc para sair</span>
             </>
           ) : (
             <>
@@ -236,17 +245,23 @@ function App() {
         </button>
       )}
       {!CIMA && <BarraAcoes visivel={mira} toque={toqueEcra} />}
-      {pedido && (
-        <button className="pedido" onPointerDown={(e) => e.stopPropagation()} onClick={() => PEDIDO.atual?.fazer()}>
-          {!toqueEcra && <kbd>E</kbd>}
-          {pedido.texto}
-          {pedido.resta !== undefined && (
-            <span className="pedido-ganza" aria-label={`Resta ${Math.round(pedido.resta * 100)}% da ganza`}>
-              <span className="pedido-papel" style={{ width: `${12 + 88 * pedido.resta}%` }} />
-            </span>
-          )}
-        </button>
+      {pedidos.length > 0 && (
+        <div className="pedidos">
+          {pedidos.map((pedido) => (
+            <button key={pedido.tecla} className="pedido" onPointerDown={(e) => e.stopPropagation()} onClick={() => pedidoDa(pedido.tecla)?.fazer()}>
+              {!toqueEcra && <kbd>{pedido.tecla}</kbd>}
+              {pedido.texto}
+              {pedido.resta !== undefined && (
+                <span className="pedido-ganza" aria-label={`Resta ${Math.round(pedido.resta * 100)}% da ganza`}>
+                  <span className="pedido-papel" style={{ width: `${12 + 88 * pedido.resta}%` }} />
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
       )}
+      {SOU_SONECA && !CIMA && <Inventario visivel={mira} toque={toqueEcra} />}
+      <Enrolar />
       {fala && (
         <div className="fala" role="status">
           <strong>{fala.quem}</strong> {fala.texto}

@@ -26,6 +26,8 @@ import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { soprar } from './Hotbox'
 import { PEDIDO, type Pedido } from './pedido'
+import { abrirEnrolar } from './Enrolar'
+import { BAFOS, enrolada, faltaParaEnrolar, INV, tirarGanza, type Qualidade } from './inventario'
 import { OCUPANTES } from './portas'
 import { OLHOS_SALA } from './sofaSala'
 
@@ -113,11 +115,13 @@ const PASSADA: Passada = { vmax: 1.0, acel: 1.7, vira: 3.4, andarVel: SONECA.and
 /** de volta da sala, fodido: mais depressa */
 const PASSADA_FODIDO: Passada = { ...PASSADA, vmax: 1.2 }
 const RAIO = 0.25
-/** bafos na ganza (quem joga dá-os com a tecla; o Soneca sozinho dá menos) */
+/** bafos na ganza do Soneca sozinho (quem joga dá-os com a tecla, tantos quantos a ganza do stash der: ver BAFOS) */
 const FUMADAS = 5
-const FUMADAS_EU = 7
-/** a ganza: guardada, a acender, a fumar, a atirar a beata, acabada */
-type Ganza = 'nada' | 'acender' | 'fumar' | 'atirar' | 'fim'
+/** a ganza: guardada, a acender, a fumar, a atirar a beata, acabada; ou a enrolar uma (quem joga, no mini-jogo) */
+type Ganza = 'nada' | 'acender' | 'fumar' | 'atirar' | 'fim' | 'enrolar'
+const FALAS_ENROLADA: Record<Qualidade, string> = { perfeita: 'Olha-me esta obra de arte.', boa: 'Tá jeitosa.', torta: 'Tá torta, mas fuma-se.' }
+/** a ganza a meio de enrolar, entre as mãos */
+const MEIO = new THREE.Vector3()
 /** beatas no chão da garagem (as mais antigas desaparecem) */
 const MAX_BEATAS = 12
 const ss = THREE.MathUtils.smoothstep
@@ -452,6 +456,7 @@ function NPC() {
   const inicio = naGaragem ? GARAGEM : PC
   const alvoPC = useRef<THREE.Mesh>(null)
   const alvoGaragem = useRef<THREE.Mesh>(null)
+  const alvoStash = useRef<THREE.Mesh>(null)
   const alvoTV = useRef<THREE.Mesh>(null)
   const alvoCama = useRef<THREE.Mesh>(null)
   const sombraRef = useRef<THREE.Mesh>(null)
@@ -491,8 +496,14 @@ function NPC() {
     /** quando acendeu (-1: ainda não) e quando começou o último bafo */
     acendeu: -1,
     bafo: -10,
-    /** quem joga carregou na tecla do bafo */
+    /** quem joga carregou na tecla do bafo, na de acender, ou escolheu enrolar no stash (vai sentar-se e enrola) */
     querBafo: false,
+    querAcender: false,
+    querEnrolar: false,
+    /** a ganza do stash que está a fumar */
+    qual: 'boa' as Qualidade,
+    /** como estava antes de pôr-se a enrolar (sem ganza, ou com a beata já atirada) */
+    antesEnrolar: 'nada' as Ganza,
     acabou: 0,
     /** o último cigarro do Personaije em que já decidiu se ia reclamar */
     visto: 0,
@@ -509,7 +520,28 @@ function NPC() {
   const ocupante = useMemo(() => ({ x: A.current.pos.x, z: A.current.pos.y }), [])
 
   // a ganza: a tecla do bafo (quem joga) e as beatas atiradas para o chão
-  const pedidoBafo = useMemo<Pedido>(() => ({ texto: 'Dar um bafo', fazer: () => void (S.current.querBafo = true), resta: 1 }), [])
+  const pedidoBafo = useMemo<Pedido>(() => ({ tecla: 'E', texto: 'Dar um bafo', fazer: () => void (S.current.querBafo = true), resta: 1 }), [])
+  const pedidoAcender = useMemo<Pedido>(() => ({ tecla: 'E', texto: 'Acender uma ganza', fazer: () => void (S.current.querAcender = true) }), [])
+  // (a tecla muda: R ao lado de acender, E quando não há ganzas enroladas)
+  const pedidoEnrolar = useMemo<Pedido>(() => ({ tecla: 'R', texto: 'Enrolar uma ganza', fazer: () => void (S.current.querEnrolar = true) }), [])
+  /** sentado no sofá da garagem: abre o stash e enrola (o mini-jogo); no fim a ganza vai para o inventário */
+  const enrolar = () => {
+    const s = S.current
+    s.querEnrolar = false
+    if (s.ganza !== 'nada' && s.ganza !== 'fim') return
+    const falta = faltaParaEnrolar()
+    if (falta) return void dizer(NOME, falta, 2.4)
+    s.antesEnrolar = s.ganza
+    s.ganza = 'enrolar'
+    abrirEnrolar((r) => {
+      s.ganza = s.antesEnrolar
+      if (r === 'desistiu') return void dizer(NOME, 'Depois enrolo.', 2)
+      enrolada(r)
+      dizer(NOME, r ? FALAS_ENROLADA[r] : '*a ganza desfaz-se toda* Foda-se...', 2.8)
+    })
+  }
+  const enrolarW = useRef(0)
+  const enrolando = useRef<THREE.Group>(null)
   const beatas = useMemo(() => {
     const papelM = new THREE.MeshStandardMaterial({ color: '#8f8b82', roughness: 0.6 })
     const cartaoM = new THREE.MeshStandardMaterial({ color: '#f7f5ef', roughness: 0.75 })
@@ -554,9 +586,9 @@ function NPC() {
 
   useEffect(() => {
     OCUPANTES.add(ocupante)
-    if (import.meta.env.DEV) (window as unknown as { __soneca: unknown }).__soneca = { s: S.current, e: estado.current }
+    if (import.meta.env.DEV) (window as unknown as { __soneca: unknown }).__soneca = { s: S.current, e: estado.current, ir: (d: Destino) => irPara(d) }
     return () => {
-      if (EU) PEDIDO.atual = null
+      if (EU) PEDIDO.lista.length = 0
       OCUPANTES.delete(ocupante)
       COLISAO_SONECA[4] = 100
       VIDA.soneca.anda = false
@@ -587,7 +619,16 @@ function NPC() {
     partir(A.current, [P_(A.current.pos), P(L.x, L.z)])
   }
   useInterativo(alvoPC, () => ({ nome: S.current.modo === 'livre' ? 'Jogar no PC' : '', fazer: () => irPara('pc') }))
-  useInterativo(alvoGaragem, () => ({ nome: S.current.modo === 'livre' ? 'Fumar uma ganza' : '', fazer: () => irPara('garagem') }))
+  useInterativo(alvoGaragem, () => ({ nome: S.current.modo === 'livre' ? (INV.ganzas.length ? 'Fumar uma ganza' : 'Sentar no sofá') : '', fazer: () => irPara('garagem') }))
+  // o stash na mesinha: vai sentar-se no sofá e enrola lá
+  useInterativo(alvoStash, () => ({
+    nome: S.current.modo === 'livre' ? 'Enrolar uma ganza' : '',
+    fazer: () => {
+      if (S.current.modo !== 'livre') return
+      irPara('garagem')
+      S.current.querEnrolar = true
+    },
+  }))
   useInterativo(alvoTV, () => ({ nome: S.current.modo === 'livre' ? 'Ver televisão' : '', fazer: () => irPara('tv') }))
   useInterativo(alvoCama, () => ({ nome: S.current.modo === 'livre' ? 'Dormir uma soneca' : '', fazer: () => irPara('cama') }))
 
@@ -629,7 +670,7 @@ function NPC() {
     const cam = EU ? LONGE : JOGADOR.pos
     const vp = VIDA.personaije
 
-    if (EU) PEDIDO.atual = null
+    if (EU) PEDIDO.lista.length = 0
     e.isqueiro = 0
     /** a mão esquerda com o isqueiro à ponta da ganza (a acender) */
     let maoIsqueiro = 0
@@ -659,7 +700,7 @@ function NPC() {
         baixar = 0.18 * wPC
       } else if (L === TV) inclinar = -0.15 * e.sentar!
       // como jogador: levanta-se quando se quer andar
-      if (EU && !s.levantar && JOGADOR.querAndar && (L === CAMA ? deitar.current : e.sentar!) > 0.9) s.levantar = 'livre'
+      if (EU && !s.levantar && JOGADOR.querAndar && s.ganza !== 'enrolar' && (L === CAMA ? deitar.current : e.sentar!) > 0.9) s.levantar = 'livre'
       if (s.levantar) {
         // larga tudo, levanta-se e parte
         if (e.cigarro < 0.02 && e.telemovel! < 0.02) sentar = 0
@@ -708,14 +749,42 @@ function NPC() {
         } else if (L === GARAGEM) {
           // na garagem: sentado, tira a ganza e acende-a; depois os bafos (quem joga carrega na tecla, o Soneca sozinho
           // vai dando), a ganza vai ardendo e no fim atira a beata para o chão. Telemóvel na esquerda, a jogar Clash.
+          // Quem joga escolhe: acender uma do stash (E) ou enrolar outra (R; E se não houver nenhuma).
           const pronto = e.sentar! > 0.9
-          const n = EU ? FUMADAS_EU : FUMADAS
+          const n = EU ? BAFOS[s.qual] : FUMADAS
           inclinar = -0.2 * e.sentar!
-          if (pronto && s.ganza === 'nada') {
+          if (!EU && pronto && s.ganza === 'nada') {
             s.ganza = 'acender'
             s.acendeu = -1
             s.proxima = s.t + 0.6
           }
+          const semGanza = s.ganza === 'nada' || s.ganza === 'fim'
+          if (EU && pronto && semGanza) {
+            if (s.querAcender && INV.ganzas.length) {
+              s.qual = tirarGanza()!
+              s.ganza = 'acender'
+              s.acendeu = -1
+              s.proxima = s.t + 0.6
+              s.fumadas = 0
+              e.consumido = 0
+              e.acesa = 0
+              dizer(NOME, '*tira uma ganza da lata*', 1.8)
+            } else if (s.querEnrolar) enrolar()
+            else {
+              const falta = faltaParaEnrolar()
+              if (INV.ganzas.length) PEDIDO.lista.push(pedidoAcender)
+              if (INV.ganzas.length && !falta) {
+                pedidoEnrolar.tecla = 'R'
+                pedidoEnrolar.texto = 'Enrolar outra'
+                PEDIDO.lista.push(pedidoEnrolar)
+              } else if (!INV.ganzas.length) {
+                pedidoEnrolar.tecla = 'E'
+                pedidoEnrolar.texto = falta ? 'Sem material para enrolar' : 'Enrolar uma ganza'
+                PEDIDO.lista.push(pedidoEnrolar)
+              }
+            }
+          }
+          s.querAcender = false
           cigarro = pronto && (s.ganza === 'acender' || s.ganza === 'fumar' || s.ganza === 'atirar') ? 1 : 0
           if (s.ganza === 'acender') {
             // leva-a à boca e acende: a chama na ponta enquanto puxa, a brasa pega
@@ -755,7 +824,7 @@ function NPC() {
             if (k > 1.1 && k < 2.4) e.consumido = Math.min(s.fumadas / n, (e.consumido ?? 0) + dt * 0.6)
             if (EU && livre && s.fumadas < n) {
               pedidoBafo.resta = 1 - (e.consumido ?? 0)
-              PEDIDO.atual = pedidoBafo
+              PEDIDO.lista.push(pedidoBafo)
             }
             // acabou: deita o último fumo e atira a beata
             if (s.fumadas >= n && k > 4.6) {
@@ -767,8 +836,13 @@ function NPC() {
           // (se o gesto for cortado a meio, a beata sai na mesma)
           if (s.ganza === 'atirar' && s.t - s.acabou > 1.4) atirarBeata()
           // quem joga fica no Clash depois de acabar a ganza (até se levantar); sozinho, volta ao PC
-          telemovel = pronto && s.ganza !== 'acender' && (s.ganza !== 'fim' || EU) ? 1 : 0
+          telemovel = pronto && s.ganza !== 'acender' && s.ganza !== 'enrolar' && (s.ganza !== 'fim' || EU) ? 1 : 0
           baixar = 0.5 * e.telemovel!
+          // a enrolar: debruça-se sobre as mãos, à frente da barriga
+          if (s.ganza === 'enrolar') {
+            inclinar = 0.3 * enrolarW.current
+            baixar = 0.45 * enrolarW.current
+          }
           if (s.ganza === 'fim' && !EU && s.t - s.acabou > 2.5 && e.telemovel! < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar') s.levantar = 'pc'
         }
       }
@@ -924,6 +998,23 @@ function NPC() {
       L.teclar = 0
       L.w = maoIsqueiro
       R.w = 0
+    } else if (enrolarW.current > 0.001) {
+      // a enrolar: as duas mãos juntas à frente da barriga, com a ganza entre os dedos, a rolá-la para a frente e para trás
+      const fx = Math.sin(a.yaw)
+      const fz = Math.cos(a.yaw)
+      const ex = Math.cos(a.yaw)
+      const ez = -Math.sin(a.yaw)
+      const rola = 0.012 * Math.sin(tt * 6.5)
+      MEIO.set(a.pos.x + fx * (0.02 + rola), 0.72, a.pos.y + fz * (0.02 + rola))
+      for (const [m, sg] of [[L, 1], [R, -1]] as const) {
+        m.peito = false
+        m.p.set(MEIO.x + ex * sg * 0.065, MEIO.y, MEIO.z + ez * sg * 0.065)
+        m.dedos.set(fx - ex * sg * 0.6, -0.35, fz - ez * sg * 0.6)
+        m.palma.set(-ex * sg, -0.45, -ez * sg)
+        m.polo!.set(sg * ex * 0.7 - fx * 0.6, -1, sg * ez * 0.7 - fz * 0.6)
+        m.teclar = 0
+        m.w = ss(enrolarW.current, 0, 0.8)
+      }
     } else if (e.telemovel! > 0.001) {
       L.peito = true
       L.p.set(0.06, 1.06, 0.36)
@@ -949,6 +1040,16 @@ function NPC() {
         m.w = THREE.MathUtils.smoothstep(wTV, 0.6, 1)
       }
     } else L.w = R.w = 0
+
+    const aEnrolar = s.modo === 'sentado' && s.ganza === 'enrolar'
+    enrolarW.current = THREE.MathUtils.clamp(enrolarW.current + (aEnrolar ? dt * 1.6 : -dt * 2.2), 0, 1)
+    if (enrolando.current) {
+      enrolando.current.visible = enrolarW.current > 0.7
+      enrolando.current.position.copy(MEIO)
+      // deitada de lado a lado (a esquerda dele), a rolar entre os dedos
+      enrolando.current.rotation.set(0, a.yaw, 0)
+      enrolando.current.children[0].rotation.x = tt * 6
+    }
 
     // o ecrã do PC: o jogo anda quando ele está a jogar (fora disso fica parado)
     relogio.current += dt
@@ -1075,6 +1176,23 @@ function NPC() {
           <mesh ref={alvoGaragem} visible={false} position={[15.25, 0.55, 5.35]}>
             <boxGeometry args={[0.7, 0.7, 1.1]} />
           </mesh>
+          {/* o stash na mesinha da garagem */}
+          <mesh ref={alvoStash} visible={false} position={[14.52, 0.52, 5.98]}>
+            <boxGeometry args={[0.34, 0.12, 0.62]} />
+          </mesh>
+          {/* a ganza a meio de enrolar, deitada entre as mãos (de lado a lado) */}
+          <group ref={enrolando} visible={false}>
+            <group rotation-z={Math.PI / 2}>
+              <mesh>
+                <cylinderGeometry args={[0.0062, 0.0055, 0.075, 10]} />
+                <meshStandardMaterial color="#a9a69d" roughness={0.55} transparent opacity={0.92} />
+              </mesh>
+              <mesh position-y={-0.045}>
+                <cylinderGeometry args={[0.0049, 0.0049, 0.018, 10]} />
+                <meshStandardMaterial color="#f7f5ef" roughness={0.75} />
+              </mesh>
+            </group>
+          </group>
           {/* o cadeirão da sala e a cama */}
           <mesh ref={alvoTV} visible={false} position={[2.5, 0.5, 5.5]}>
             <boxGeometry args={[0.9, 1.0, 0.9]} />

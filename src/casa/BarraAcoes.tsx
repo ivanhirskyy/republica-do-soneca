@@ -2,6 +2,7 @@
 // rato e clique, com as setas e Enter, ou a tocar. No telemóvel abre-se com o botão "Ações".
 import { useEffect, useRef, useState } from 'react'
 import { listarAcoes, type AcaoMenu } from './acoes'
+import { MINIJOGO } from './Enrolar'
 
 export function BarraAcoes({ visivel, toque }: { visivel: boolean; toque: boolean }) {
   const [aberto, setAberto] = useState(false)
@@ -36,6 +37,8 @@ export function BarraAcoes({ visivel, toque }: { visivel: boolean; toque: boolea
     // na fase de captura: com a barra aberta os números e o clique são dela (não fazem gestos nem usam a mira)
     const tecla = (e: KeyboardEvent) => {
       const { aberto, itens, sel } = agora.current
+      // (a enrolar, as teclas são do mini-jogo)
+      if (MINIJOGO.aberto) return
       if (e.code === 'KeyF') {
         if (!e.repeat) abrir(!aberto)
         e.stopImmediatePropagation()
