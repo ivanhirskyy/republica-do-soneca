@@ -24,6 +24,7 @@ import { aFalar, dizer, precarregar, tocar } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
+import { soprar } from './Hotbox'
 import { PEDIDO, type Pedido } from './pedido'
 import { OCUPANTES } from './portas'
 import { OLHOS_SALA } from './sofaSala'
@@ -510,8 +511,8 @@ function NPC() {
   // a ganza: a tecla do bafo (quem joga) e as beatas atiradas para o chão
   const pedidoBafo = useMemo<Pedido>(() => ({ texto: 'Dar um bafo', fazer: () => void (S.current.querBafo = true), resta: 1 }), [])
   const beatas = useMemo(() => {
-    const papelM = new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9 })
-    const cartaoM = new THREE.MeshStandardMaterial({ color: '#d9c9a3', roughness: 0.8 })
+    const papelM = new THREE.MeshStandardMaterial({ color: '#8f8b82', roughness: 0.6 })
+    const cartaoM = new THREE.MeshStandardMaterial({ color: '#f7f5ef', roughness: 0.75 })
     const papelG = new THREE.CylinderGeometry(0.0052, 0.0044, 0.02, 8)
     const cartaoG = new THREE.CylinderGeometry(0.0042, 0.0042, 0.017, 8)
     const brasaG = new THREE.SphereGeometry(0.0052, 8, 6)
@@ -722,6 +723,7 @@ function NPC() {
               s.acendeu = s.t
               p.current?.gesto('fumar')
               dizer(NOME, '*acende a ganza*', 2)
+              soprar(0.03)
             }
             if (s.acendeu >= 0) {
               const k = s.t - s.acendeu
@@ -744,6 +746,8 @@ function NPC() {
               s.fumadas++
               s.bafo = s.t
               if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.09)
+              // o fumo fica na garagem (hotbox)
+              soprar(0.045)
               s.proxima = s.t + 8 + Math.random() * 4
             }
             // arde enquanto puxa

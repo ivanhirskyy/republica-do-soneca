@@ -475,14 +475,17 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     const nR = eixos.Right.n.clone().addScaledVector(lat, -eixos.Right.n.dot(lat)).normalize()
     const cig = new THREE.Group()
     const charro = modelo.fuma === 'charro'
-    // cigarro: papel branco e filtro cor de cortiça; charro: cone de papel mais grosso na ponta, com o cartão enrolado
+    // cigarro: papel branco e filtro cor de cortiça; charro: cone de mortalha fina (meio transparente: cinzenta, a
+    // deixar ver o recheio) mais grosso na ponta, com o filtro de cartão branco enrolado
     const papel = new THREE.Mesh(
-      charro ? new THREE.CylinderGeometry(0.0058, 0.0034, 0.08, 10) : new THREE.CylinderGeometry(0.0042, 0.0042, 0.07, 10),
-      new THREE.MeshStandardMaterial({ color: charro ? '#f6f2e8' : '#f3efe6', roughness: 0.85 }),
+      charro ? new THREE.CylinderGeometry(0.0058, 0.0034, 0.08, 12) : new THREE.CylinderGeometry(0.0042, 0.0042, 0.07, 10),
+      charro
+        ? new THREE.MeshStandardMaterial({ color: '#a9a69d', roughness: 0.55, transparent: true, opacity: 0.9 })
+        : new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.85 }),
     )
     const filtro = new THREE.Mesh(
       charro ? new THREE.CylinderGeometry(0.0034, 0.0034, 0.014, 10) : new THREE.CylinderGeometry(0.0043, 0.0043, 0.022, 10),
-      new THREE.MeshStandardMaterial({ color: charro ? '#e3d6b8' : '#c98a3c', roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: charro ? '#f7f5ef' : '#c98a3c', roughness: 0.7 }),
     )
     const brasaMat = new THREE.MeshStandardMaterial({ color: '#ff5a1a', emissive: '#ff3a00', emissiveIntensity: 2.5 })
     const brasa = new THREE.Mesh(new THREE.SphereGeometry(charro ? 0.006 : 0.0045, 10, 8), brasaMat)
@@ -576,7 +579,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
   const fumo = useMemo(() => {
     const tex = texturaFumo()
     const lista: Baforada[] = []
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 200; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }))
       s.visible = false
       lista.push({ s, vida: 0, max: 1, vel: new THREE.Vector3(), cresce: 1 })
@@ -806,10 +809,13 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     }
   }
   /** fumo: o fio fino da brasa (se `fio`) e as baforadas a subir e a desfazer-se */
+  // o charro fuma mais: fio mais grosso e baforadas maiores e mais densas
+  const charro = modelo.fuma === 'charro'
+  const forcaFumo = charro ? 1.3 : 1
   const mexerFumo = (dt: number, t: number, fio: boolean) => {
-    if (grupoFumo.current && fio && Math.random() < dt * 9) {
+    if (grupoFumo.current && fio && Math.random() < dt * (charro ? 15 : 9)) {
       ponta.getWorldPosition(va)
-      soltar(va, vb.set((Math.random() - 0.5) * 0.02, 0.16 + Math.random() * 0.05, (Math.random() - 0.5) * 0.02), 2.2, 0.02, 0.09)
+      soltar(va, vb.set((Math.random() - 0.5) * 0.02, 0.16 + Math.random() * 0.05, (Math.random() - 0.5) * 0.02), charro ? 2.8 : 2.2, charro ? 0.026 : 0.02, charro ? 0.12 : 0.09)
     }
     for (const f of fumo) {
       if (f.vida <= 0) continue
@@ -824,7 +830,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       f.s.position.addScaledVector(f.vel, dt)
       f.s.position.x += Math.sin(t * 1.7 + f.max * 10 + k * 4) * dt * 0.03
       f.s.scale.addScalar(f.cresce * dt)
-      ;(f.s.material as THREE.SpriteMaterial).opacity = Math.sin(Math.PI * Math.min(1, k * 1.4)) * 0.6 * (1 - k * 0.5)
+      ;(f.s.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.sin(Math.PI * Math.min(1, k * 1.4)) * 0.6 * forcaFumo * (1 - k * 0.5))
     }
   }
   /** fora do campo de visão não se faz a pose (é o que custa: IK, dedos, matrizes dos ossos) nem se desenha */
@@ -1030,9 +1036,9 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       if (deita > 0.3 && grupoFumo.current) {
         boca.getWorldPosition(va)
         const dir = vb.set(0, 0.55, 1).applyQuaternion(ossos.Head.bone.getWorldQuaternion(qc)).multiplyScalar(0.42)
-        const n = Math.random() < dt * 30 ? 2 : 0
+        const n = Math.random() < dt * 30 ? (charro ? 3 : 2) : 0
         for (let k = 0; k < n; k++)
-          soltar(va, vc.copy(dir).add(vd.set((Math.random() - 0.5) * 0.12, Math.random() * 0.06, (Math.random() - 0.5) * 0.12)), 2.6, 0.025, 0.17)
+          soltar(va, vc.copy(dir).add(vd.set((Math.random() - 0.5) * 0.12, Math.random() * 0.06, (Math.random() - 0.5) * 0.12)), charro ? 3.4 : 2.6, charro ? 0.034 : 0.025, charro ? 0.24 : 0.17)
       }
     } else brasaMat.emissiveIntensity = 2.5 * acesa
     if (en) {

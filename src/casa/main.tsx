@@ -22,6 +22,7 @@ import { useFala } from './fala'
 import { COLISAO_PERSONAIJE, Personaije } from './Personaije'
 import { COLISAO_SONECA, INICIO_SONECA, Soneca } from './Soneca'
 import { BarraAcoes } from './BarraAcoes'
+import { Hotbox } from './Hotbox'
 import { PEDIDO } from './pedido'
 import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
@@ -92,6 +93,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       <Personaije />
       <Soneca />
       <CasotaSimao />
+      <Hotbox />
       <Simao />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}

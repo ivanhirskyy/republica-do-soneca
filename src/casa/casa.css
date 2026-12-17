@@ -289,12 +289,12 @@ canvas {
   font: 700 13px/20px 'Archivo', system-ui, sans-serif;
   color: #f2b705;
 }
-/* a ganza: o cartão à esquerda, o papel a arder da direita para a esquerda, a brasa na ponta */
+/* a ganza: o filtro branco à esquerda, a mortalha cinzenta a arder da direita para a esquerda, a brasa na ponta */
 .pedido-ganza {
   position: relative;
   width: 64px;
   height: 8px;
-  border-left: 9px solid #d9c9a3;
+  border-left: 9px solid #f7f5ef;
   border-radius: 2px 4px 4px 2px;
 }
 .pedido-papel {
@@ -302,7 +302,7 @@ canvas {
   left: 0;
   top: 0;
   bottom: 0;
-  background: #f3eee2;
+  background: #aaa79e;
   border-radius: 0 4px 4px 0;
   box-shadow: 3px 0 0 #ff5a1a, 4px 0 6px rgba(255, 90, 26, 0.8);
   transition: width 0.6s ease-out;
