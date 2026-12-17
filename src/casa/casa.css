@@ -257,3 +257,58 @@ canvas {
 .acoes-botao:focus-visible {
   outline: 3px solid #f2b705;
 }
+/* a tecla do que há para fazer já (dar um bafo): a meio em baixo, com a ganza desenhada a encurtar */
+.pedido {
+  position: fixed;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border: 1px solid rgba(242, 183, 5, 0.7);
+  border-radius: 6px;
+  background: rgba(28, 19, 16, 0.85);
+  color: #efe4cc;
+  font: 600 16px 'Archivo', system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pedido:focus-visible {
+  outline: 3px solid #f2b705;
+}
+.pedido kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  border: 1px solid rgba(239, 228, 204, 0.6);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: 700 13px/20px 'Archivo', system-ui, sans-serif;
+  color: #f2b705;
+}
+/* a ganza: o cartão à esquerda, o papel a arder da direita para a esquerda, a brasa na ponta */
+.pedido-ganza {
+  position: relative;
+  width: 64px;
+  height: 8px;
+  border-left: 9px solid #d9c9a3;
+  border-radius: 2px 4px 4px 2px;
+}
+.pedido-papel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #f3eee2;
+  border-radius: 0 4px 4px 0;
+  box-shadow: 3px 0 0 #ff5a1a, 4px 0 6px rgba(255, 90, 26, 0.8);
+  transition: width 0.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pedido-papel {
+    transition: none;
+  }
+}

@@ -22,6 +22,7 @@ import { useFala } from './fala'
 import { COLISAO_PERSONAIJE, Personaije } from './Personaije'
 import { COLISAO_SONECA, INICIO_SONECA, Soneca } from './Soneca'
 import { BarraAcoes } from './BarraAcoes'
+import { PEDIDO } from './pedido'
 import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
 import { DIVISOES, divisaoEm } from './planta'
@@ -162,12 +163,13 @@ function App() {
     return () => document.removeEventListener('pointerlockchange', f)
   }, [])
   useEffect(() => {
-    // E ou clique (com o rato preso) usa o que está debaixo da mira
+    // E ou clique (com o rato preso) faz a tecla que está no ecrã (o bafo) ou usa o que está debaixo da mira
+    const usar = () => (PEDIDO.atual ? PEDIDO.atual.fazer() : usarAlvo())
     const tecla = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE' && !e.repeat) usarAlvo()
+      if (e.code === 'KeyE' && !e.repeat) usar()
     }
     const clique = (e: MouseEvent) => {
-      if (e.button === 0 && document.pointerLockElement) usarAlvo()
+      if (e.button === 0 && document.pointerLockElement) usar()
     }
     addEventListener('keydown', tecla)
     addEventListener('mousedown', clique)
@@ -175,6 +177,19 @@ function App() {
       removeEventListener('keydown', tecla)
       removeEventListener('mousedown', clique)
     }
+  }, [])
+  // a tecla no ecrã (dar um bafo...): vê-se o que a personagem pôs em PEDIDO
+  const [pedido, setPedido] = useState<{ texto: string; resta?: number } | null>(null)
+  useEffect(() => {
+    const i = setInterval(() => {
+      const p = PEDIDO.atual
+      setPedido((v) => {
+        if (!p) return v && null
+        const resta = p.resta === undefined ? undefined : Math.round(p.resta * 50) / 50
+        return v && v.texto === p.texto && v.resta === resta ? v : { texto: p.texto, resta }
+      })
+    }, 100)
+    return () => clearInterval(i)
   }, [])
   const mira = !CIMA && (preso || toqueEcra || q.has('captura'))
   return (
@@ -219,6 +234,17 @@ function App() {
         </button>
       )}
       {!CIMA && <BarraAcoes visivel={mira} toque={toqueEcra} />}
+      {pedido && (
+        <button className="pedido" onPointerDown={(e) => e.stopPropagation()} onClick={() => PEDIDO.atual?.fazer()}>
+          {!toqueEcra && <kbd>E</kbd>}
+          {pedido.texto}
+          {pedido.resta !== undefined && (
+            <span className="pedido-ganza" aria-label={`Resta ${Math.round(pedido.resta * 100)}% da ganza`}>
+              <span className="pedido-papel" style={{ width: `${12 + 88 * pedido.resta}%` }} />
+            </span>
+          )}
+        </button>
+      )}
       {fala && (
         <div className="fala" role="status">
           <strong>{fala.quem}</strong> {fala.texto}

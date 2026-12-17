@@ -24,6 +24,7 @@ import { aFalar, dizer, precarregar, tocar } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
+import { PEDIDO, type Pedido } from './pedido'
 import { OCUPANTES } from './portas'
 import { OLHOS_SALA } from './sofaSala'
 
@@ -111,8 +112,20 @@ const PASSADA: Passada = { vmax: 1.0, acel: 1.7, vira: 3.4, andarVel: SONECA.and
 /** de volta da sala, fodido: mais depressa */
 const PASSADA_FODIDO: Passada = { ...PASSADA, vmax: 1.2 }
 const RAIO = 0.25
-/** passas na ganza */
+/** bafos na ganza (quem joga dá-os com a tecla; o Soneca sozinho dá menos) */
 const FUMADAS = 5
+const FUMADAS_EU = 7
+/** a ganza: guardada, a acender, a fumar, a atirar a beata, acabada */
+type Ganza = 'nada' | 'acender' | 'fumar' | 'atirar' | 'fim'
+/** beatas no chão da garagem (as mais antigas desaparecem) */
+const MAX_BEATAS = 12
+const ss = THREE.MathUtils.smoothstep
+const DEITADA = new THREE.Euler()
+const PONTA = new THREE.Vector3()
+const QP = new THREE.Quaternion()
+const EIXO_CIG = new THREE.Vector3()
+/** 0 → 1 entre a e b, 1 até c, 1 → 0 até d */
+const janela = (x: number, a: number, b: number, c: number, d: number) => ss(x, a, b) * (1 - ss(x, c, d))
 
 const FALAS_PC = ['Agora não, chefe, estou numa raid.', 'Só mais esta dungeon e já falo contigo.', 'Shhh. Estou a farmar.', 'Se eu morrer agora perco o drop todo.']
 const FALAS_GARAGEM = ['Shhh, estou a subir de arena.', 'Só mais um jogo de Clash e vou.', 'Isto aqui relaxa, chefe.', 'Não digas nada à mãe.']
@@ -452,7 +465,7 @@ function NPC() {
     }),
     [],
   )
-  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / SONECA.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: EU_LIVRE ? 0 : 1, assento: inicio.assento, maos, telemovel: 0 })
+  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / SONECA.andarVel, cigarro: 0, consumido: 0, acesa: 0, olhar: new THREE.Vector2(), sentar: EU_LIVRE ? 0 : 1, assento: inicio.assento, maos, telemovel: 0 })
   const S = useRef({
     /** livre: quem joga anda com ele (só como jogador) */
     modo: (EU_LIVRE ? 'livre' : 'sentado') as 'sentado' | 'andar' | 'sala' | 'livre',
@@ -473,6 +486,13 @@ function NPC() {
     falas: 0,
     fumadas: 0,
     proxima: Infinity,
+    ganza: 'nada' as Ganza,
+    /** quando acendeu (-1: ainda não) e quando começou o último bafo */
+    acendeu: -1,
+    bafo: -10,
+    /** quem joga carregou na tecla do bafo */
+    querBafo: false,
+    acabou: 0,
     /** o último cigarro do Personaije em que já decidiu se ia reclamar */
     visto: 0,
     /** fala da discussão já dita, por fase */
@@ -486,9 +506,56 @@ function NPC() {
     JOGADOR.corpo.set(inicio.x, inicio.z)
   }
   const ocupante = useMemo(() => ({ x: A.current.pos.x, z: A.current.pos.y }), [])
+
+  // a ganza: a tecla do bafo (quem joga) e as beatas atiradas para o chão
+  const pedidoBafo = useMemo<Pedido>(() => ({ texto: 'Dar um bafo', fazer: () => void (S.current.querBafo = true), resta: 1 }), [])
+  const beatas = useMemo(() => {
+    const papelM = new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9 })
+    const cartaoM = new THREE.MeshStandardMaterial({ color: '#d9c9a3', roughness: 0.8 })
+    const papelG = new THREE.CylinderGeometry(0.0052, 0.0044, 0.02, 8)
+    const cartaoG = new THREE.CylinderGeometry(0.0042, 0.0042, 0.017, 8)
+    const brasaG = new THREE.SphereGeometry(0.0052, 8, 6)
+    return Array.from({ length: MAX_BEATAS }, () => {
+      const g = new THREE.Group()
+      const papel = new THREE.Mesh(papelG, papelM)
+      papel.position.y = 0.0085
+      const cartao = new THREE.Mesh(cartaoG, cartaoM)
+      cartao.position.y = -0.01
+      const brasaM = new THREE.MeshStandardMaterial({ color: '#3a2a20', emissive: '#ff3a00', emissiveIntensity: 2 })
+      const brasa = new THREE.Mesh(brasaG, brasaM)
+      brasa.position.y = 0.019
+      brasa.scale.y = 0.45
+      g.add(papel, cartao, brasa)
+      g.visible = false
+      return { g, brasaM, v: new THREE.Vector3(), rot: new THREE.Vector3(), voa: false, idade: 0 }
+    })
+  }, [])
+  const proxBeata = useRef(0)
+  /** o momento do gesto de atirar: a ganza sai da mão e voa para o chão, à frente e um pouco para a direita dele */
+  const atirarBeata = () => {
+    const s = S.current
+    if (s.ganza !== 'atirar') return
+    s.ganza = 'fim'
+    s.acabou = s.t
+    estado.current.cigarro = 0
+    const b = beatas[proxBeata.current++ % MAX_BEATAS]
+    p.current?.cigarroNoMundo(b.g.position, b.g.quaternion)
+    const yaw = A.current.yaw
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    b.v.set(fx * 1.5 - fz * 0.35 + (Math.random() - 0.5) * 0.3, 1.0 + Math.random() * 0.3, fz * 1.5 + fx * 0.35 + (Math.random() - 0.5) * 0.3)
+    b.rot.set(Math.random() * 14 - 7, Math.random() * 6 - 3, Math.random() * 14 - 7)
+    b.voa = true
+    b.idade = 0
+    b.g.visible = true
+    if (EU || Math.hypot(JOGADOR.pos.x - A.current.pos.x, JOGADOR.pos.z - A.current.pos.y) < 5) dizer(NOME, '*atira a beata para o chão*', 2)
+  }
+
   useEffect(() => {
     OCUPANTES.add(ocupante)
+    if (import.meta.env.DEV) (window as unknown as { __soneca: unknown }).__soneca = { s: S.current, e: estado.current }
     return () => {
+      if (EU) PEDIDO.atual = null
       OCUPANTES.delete(ocupante)
       COLISAO_SONECA[4] = 100
       VIDA.soneca.anda = false
@@ -561,6 +628,10 @@ function NPC() {
     const cam = EU ? LONGE : JOGADOR.pos
     const vp = VIDA.personaije
 
+    if (EU) PEDIDO.atual = null
+    e.isqueiro = 0
+    /** a mão esquerda com o isqueiro à ponta da ganza (a acender) */
+    let maoIsqueiro = 0
     let vAlvo = 0
     let yawAlvo = a.yaw
     let cigarro = 0
@@ -634,22 +705,67 @@ function NPC() {
           }
           if (s.t > s.espera && s.conversa <= 0 && vp.modo !== 'ir' && vp.modo !== 'voltar' && VIDA.discussao === 'nada') s.levantar = 'garagem'
         } else if (L === GARAGEM) {
-          // na garagem: ganza na mão direita e o telemóvel na esquerda, de cabeça baixa a jogar; umas passas
+          // na garagem: sentado, tira a ganza e acende-a; depois os bafos (quem joga carrega na tecla, o Soneca sozinho
+          // vai dando), a ganza vai ardendo e no fim atira a beata para o chão. Telemóvel na esquerda, a jogar Clash.
           const pronto = e.sentar! > 0.9
-          if (pronto && s.proxima === Infinity) s.proxima = s.t + 2
-          const acabou = s.fumadas >= FUMADAS && s.t > s.proxima
-          cigarro = pronto && !acabou ? 1 : 0
-          // como jogador fica no Clash depois de acabar a ganza (até se levantar)
-          telemovel = pronto && (!acabou || EU) ? 1 : 0
-          baixar = 0.5 * e.telemovel!
+          const n = EU ? FUMADAS_EU : FUMADAS
           inclinar = -0.2 * e.sentar!
-          if (s.fumadas < FUMADAS && s.t > s.proxima && s.conversa <= 0) {
-            p.current?.gesto('fumar')
-            s.fumadas++
-            if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.09)
-            s.proxima = s.t + (s.fumadas < FUMADAS ? 8 + Math.random() * 4 : 5.5)
+          if (pronto && s.ganza === 'nada') {
+            s.ganza = 'acender'
+            s.acendeu = -1
+            s.proxima = s.t + 0.6
           }
-          if (!EU && acabou && e.cigarro < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar') s.levantar = 'pc'
+          cigarro = pronto && (s.ganza === 'acender' || s.ganza === 'fumar' || s.ganza === 'atirar') ? 1 : 0
+          if (s.ganza === 'acender') {
+            // leva-a à boca e acende: a chama na ponta enquanto puxa, a brasa pega
+            if (s.acendeu < 0 && s.t > s.proxima && e.cigarro > 0.95) {
+              s.acendeu = s.t
+              p.current?.gesto('fumar')
+              dizer(NOME, '*acende a ganza*', 2)
+            }
+            if (s.acendeu >= 0) {
+              const k = s.t - s.acendeu
+              e.isqueiro = janela(k, 0.75, 0.95, 1.75, 2.0)
+              maoIsqueiro = janela(k, 0.3, 0.75, 1.95, 2.45)
+              e.acesa = ss(k, 1.25, 1.85)
+              if (k > 3.4) {
+                s.ganza = 'fumar'
+                s.bafo = s.t - 4
+                s.proxima = s.t + 3 + Math.random() * 3
+              }
+            }
+          }
+          if (s.ganza === 'fumar') {
+            const livre = s.t - s.bafo > 3.6 && s.conversa <= 0
+            const quer = EU ? s.querBafo : s.t > s.proxima
+            s.querBafo = false
+            if (livre && s.fumadas < n && quer) {
+              p.current?.gesto('fumar')
+              s.fumadas++
+              s.bafo = s.t
+              if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.09)
+              s.proxima = s.t + 8 + Math.random() * 4
+            }
+            // arde enquanto puxa
+            const k = s.t - s.bafo
+            if (k > 1.1 && k < 2.4) e.consumido = Math.min(s.fumadas / n, (e.consumido ?? 0) + dt * 0.6)
+            if (EU && livre && s.fumadas < n) {
+              pedidoBafo.resta = 1 - (e.consumido ?? 0)
+              PEDIDO.atual = pedidoBafo
+            }
+            // acabou: deita o último fumo e atira a beata
+            if (s.fumadas >= n && k > 4.6) {
+              s.ganza = 'atirar'
+              s.acabou = s.t
+              p.current?.gesto('atirar')
+            }
+          }
+          // (se o gesto for cortado a meio, a beata sai na mesma)
+          if (s.ganza === 'atirar' && s.t - s.acabou > 1.4) atirarBeata()
+          // quem joga fica no Clash depois de acabar a ganza (até se levantar); sozinho, volta ao PC
+          telemovel = pronto && s.ganza !== 'acender' && (s.ganza !== 'fim' || EU) ? 1 : 0
+          baixar = 0.5 * e.telemovel!
+          if (s.ganza === 'fim' && !EU && s.t - s.acabou > 2.5 && e.telemovel! < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar') s.levantar = 'pc'
         }
       }
     } else if (s.modo === 'andar') {
@@ -671,6 +787,11 @@ function NPC() {
           s.bolaFala = 0
           s.fumadas = 0
           s.proxima = Infinity
+          s.ganza = 'nada'
+          s.acendeu = -1
+          s.querBafo = false
+          estado.current.consumido = 0
+          estado.current.acesa = 0
           s.espera = 60 + Math.random() * 40
           s.fodido = false
         }
@@ -785,6 +906,20 @@ function NPC() {
       R.polo!.set(0.6, -1, -0.6)
       R.teclar = 0.25
       L.w = R.w = wPC
+    } else if (maoIsqueiro > 0.001 && p.current) {
+      // a acender: a mão esquerda em concha por baixo da ponta da ganza, com o isqueiro
+      p.current.cigarroNoMundo(PONTA, QP)
+      PONTA.addScaledVector(EIXO_CIG.set(0, 1, 0).applyQuaternion(QP), 0.035)
+      const ex = Math.cos(a.yaw)
+      const ez = -Math.sin(a.yaw)
+      L.peito = false
+      L.p.copy(PONTA).add(EIXO_CIG.set(ex * 0.03 + Math.sin(a.yaw) * 0.02, -0.08, ez * 0.03 + Math.cos(a.yaw) * 0.02))
+      L.dedos.copy(PONTA).sub(L.p).normalize()
+      L.palma.set(-ex, 0.2, -ez)
+      L.polo!.set(ex * 0.7, -1, ez * 0.7)
+      L.teclar = 0
+      L.w = maoIsqueiro
+      R.w = 0
     } else if (e.telemovel! > 0.001) {
       L.peito = true
       L.p.set(0.06, 1.06, 0.36)
@@ -854,6 +989,30 @@ function NPC() {
         })
       }
     }
+    // as beatas: caem, ressaltam um nada no chão e ficam deitadas, com a brasa a apagar-se
+    for (const b of beatas) {
+      if (!b.g.visible) continue
+      b.idade += dt
+      if (b.voa) {
+        b.v.y -= 9.8 * dt
+        b.g.position.addScaledVector(b.v, dt)
+        b.g.rotateX(b.rot.x * dt)
+        b.g.rotateY(b.rot.y * dt)
+        b.g.rotateZ(b.rot.z * dt)
+        if (b.g.position.y < 0.0055) {
+          b.g.position.y = 0.0055
+          if (b.v.y < -0.7) {
+            b.v.set(b.v.x * 0.5, -b.v.y * 0.28, b.v.z * 0.5)
+            b.rot.multiplyScalar(0.5)
+          } else {
+            b.voa = false
+            b.g.quaternion.setFromEuler(DEITADA.set(Math.PI / 2, Math.random() * Math.PI * 2, 0, 'YXZ'))
+          }
+        }
+      }
+      b.brasaM.emissiveIntensity = 2.2 * Math.max(0, 1 - b.idade / 40) * (0.8 + 0.2 * Math.sin(b.idade * 3))
+    }
+
     ocupante.x = a.pos.x
     ocupante.z = a.pos.y
     // sentado, o corpo fica entre os pés e o assento
@@ -888,8 +1047,11 @@ function NPC() {
 
   return (
     <>
+      {beatas.map((b, i) => (
+        <primitive key={i} object={b.g} />
+      ))}
       <group ref={grupo}>
-        <Personagem ref={p} estado={estado} modelo={SONECA} fumoNoMundo sombra={false} poupar naCabeca={oculos} />
+        <Personagem ref={p} estado={estado} modelo={SONECA} fumoNoMundo sombra={false} poupar naCabeca={oculos} onMomento={(g) => void (g === 'atirar' && atirarBeata())} />
         {!EU && (
           <mesh ref={alvoMira} visible={false} position={[0, 0.95, 0]}>
             <boxGeometry args={[0.6, 1.9, 0.45]} />

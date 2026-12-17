@@ -53,9 +53,11 @@ export const PERSONAIJE: Modelo = {
   oculos: { o: MARCOS.oculos, cabeca: MARCOS.cabeca },
 }
 
-export type Gesto = 'acenar' | 'dancar' | 'musculo' | 'fumar' | 'entregar' | 'reclamar' | 'apontar'
+export type Gesto = 'acenar' | 'dancar' | 'musculo' | 'fumar' | 'entregar' | 'reclamar' | 'apontar' | 'atirar'
 export interface PersonagemHandle {
   gesto: (g: Gesto) => void
+  /** onde está agora o que resta do cigarro (o centro do bocado que sobra e a rotação, no mundo) */
+  cigarroNoMundo: (p: THREE.Vector3, q: THREE.Quaternion) => void
 }
 /** o que manda nele de fora, frame a frame (a Residência Oficial usa isto para o pôr a andar pela casa) */
 export interface EstadoPersonagem {
@@ -65,6 +67,12 @@ export interface EstadoPersonagem {
   ritmo: number
   /** 0 = mãos vazias, 1 = de cigarro na mão direita */
   cigarro: number
+  /** quanto do cigarro já ardeu (0 = inteiro, 1 = só o filtro/cartão); por omissão 0 */
+  consumido?: number
+  /** a brasa: 0 = apagado, 1 = aceso (por omissão aceso) */
+  acesa?: number
+  /** a chama do isqueiro à ponta do cigarro (0 a 1) */
+  isqueiro?: number
   /** para onde vira a cabeça (como o rato: x e y entre -1 e 1); null segue o rato */
   olhar: THREE.Vector2 | null
   /** 0 = de pé, 1 = sentado (o grupo fica onde estão os pés; o assento é atrás) */
@@ -120,8 +128,8 @@ interface Props {
   oculos?: boolean
 }
 
-const DURACAO: Record<Gesto, number> = { acenar: 3.4, dancar: 7, musculo: 3.4, fumar: 5, entregar: 3.8, reclamar: 4.4, apontar: 3.8 }
-const MOMENTO: Record<Gesto, number> = { acenar: 1, dancar: 1, musculo: 1.2, fumar: 2.6, entregar: 1.6, reclamar: 1, apontar: 1 }
+const DURACAO: Record<Gesto, number> = { acenar: 3.4, dancar: 7, musculo: 3.4, fumar: 5, entregar: 3.8, reclamar: 4.4, apontar: 3.8, atirar: 1.7 }
+const MOMENTO: Record<Gesto, number> = { acenar: 1, dancar: 1, musculo: 1.2, fumar: 2.6, entregar: 1.6, reclamar: 1, apontar: 1, atirar: 0.74 }
 /** ritmo da dança (batidas por segundo) */
 const BATIDA = 1.8
 
@@ -486,7 +494,23 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     ponta.position.y = charro ? 0.071 : 0.068
     const bocal = new THREE.Object3D()
     bocal.position.y = charro ? -0.026 : -0.028
-    cig.add(papel, filtro, brasa, ponta, bocal)
+    // a chama do isqueiro, por cima da ponta (só ao acender)
+    const chama = new THREE.Group()
+    const chamaFora = new THREE.Mesh(
+      new THREE.ConeGeometry(0.0085, 0.04, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#ff9a2a', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
+    )
+    const chamaDentro = new THREE.Mesh(
+      new THREE.ConeGeometry(0.0038, 0.02, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#fff1b0', transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
+    )
+    chamaFora.position.y = 0.012
+    chamaDentro.position.y = 0.004
+    chama.add(chamaFora, chamaDentro)
+    chama.visible = false
+    const papelMeio = papel.position.y
+    const papelComp = charro ? 0.08 : 0.07
+    cig.add(papel, filtro, brasa, ponta, bocal, chama)
     cig.position.copy(base)
     cig.quaternion.setFromUnitVectors(Y, nR.clone().negate()) // +y do cigarro = para fora das costas da mão
     cig.updateMatrixWorld(true)
@@ -532,10 +556,11 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     const ossosDedos = Object.keys(ossos)
       .filter((n) => /Hand(Thumb|Index|Middle|Ring|Pinky)\d$/.test(n))
       .map((n) => ossos[n])
-    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES, cig, tlm, ancaY, cabecaRestInv }
+    const ardido = { papel, brasa, chama, papelMeio, papelComp, brasaY: brasa.position.y, pontaY: ponta.position.y, filtroBase: filtro.position.y }
+    return { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES, cig, tlm, ancaY, cabecaRestInv, ardido }
   }, [gltf, sombra, modelo])
 
-  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES, cig, tlm, ancaY, cabecaRestInv } = rig
+  const { cena, ossos, porIndice, boca, ponta, bocalNaMao, brasaMat, maoBase, maoRest, torcao, eixos, ossosDedos, peitoRestInv, peitoRestQInv, PES, cig, tlm, ancaY, cabecaRestInv, ardido } = rig
 
   // o clipe de andar é no sítio mas com a anca uns centímetros atrás da do idle: tira-se a média para os pés ficarem
   // por baixo do grupo
@@ -592,6 +617,12 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       for (const x of gestos.current) x.fim = Math.min(x.fim, x.t + 0.5)
       gestos.current = gestos.current.filter((x) => x.g !== g)
       gestos.current.push({ g, t: 0, fim: DURACAO[g], feito: false })
+    },
+    cigarroNoMundo: (p, q) => {
+      cig.updateWorldMatrix(true, false)
+      // o meio do bocado que sobra (entre o fim do filtro e a brasa)
+      ardido.papel.getWorldPosition(p)
+      cig.getWorldQuaternion(q)
     },
   }))
 
@@ -930,6 +961,25 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     tlm.visible = tw_ > 0.02
     tlm.scale.setScalar(Math.max(0.001, ss(tw_, 0.2, 1)))
     cig.scale.copy(cig.userData.escala).multiplyScalar(Math.max(0.001, ss(cg, 0.2, 1)))
+    // a arder: o papel encurta do lado da brasa, e a brasa e a ponta descem com ele (até sobrar o cartão)
+    const ardeu = (ardido.papelComp * 0.8 * clamp(E?.consumido ?? 0, 0, 1))
+    ardido.papel.scale.y = 1 - ardeu / ardido.papelComp
+    ardido.papel.position.y = ardido.papelMeio - ardeu / 2
+    ardido.brasa.position.y = ardido.brasaY - ardeu
+    ponta.position.y = ardido.pontaY - ardeu
+    const acesa = clamp(E?.acesa ?? 1, 0, 1)
+    ardido.brasa.visible = acesa > 0.03
+    ardido.brasa.scale.set(acesa, 0.5 * acesa, acesa)
+    // a chama do isqueiro: na ponta, sempre para cima (no mundo), a tremer
+    const isq = clamp(E?.isqueiro ?? 0, 0, 1)
+    ardido.chama.visible = cig.visible && isq > 0.02
+    if (ardido.chama.visible) {
+      // de pé no mundo e um nada abaixo da ponta (a chama lambe-a por baixo)
+      ardido.chama.quaternion.copy(cig.getWorldQuaternion(tq)).invert()
+      const esc = cig.getWorldScale(vd).x || 1
+      ardido.chama.position.set(0, ponta.position.y, 0).addScaledVector(vc.set(0, 1, 0).applyQuaternion(ardido.chama.quaternion), -0.012 / esc)
+      ardido.chama.scale.set(isq * (0.9 + 0.15 * Math.sin(t * 41)), isq * (0.8 + 0.3 * Math.sin(t * 23 + 1)), isq * (0.9 + 0.15 * Math.sin(t * 37 + 2)))
+    }
 
     if (ac) {
       torcer('Spine1', Z, -0.05 * ac.w)
@@ -976,7 +1026,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       torcer('Spine2', X, -0.05 * puxa * fu.w) // o peito enche
       torcer('Head', X, (0.04 * puxa - 0.2 * deita) * fu.w) // inclina-se para o cigarro, depois cabeça para trás
       torcer('Neck', X, -0.08 * deita * fu.w)
-      brasaMat.emissiveIntensity = 2.5 + 7 * puxa
+      brasaMat.emissiveIntensity = (2.5 + 7 * puxa) * acesa
       if (deita > 0.3 && grupoFumo.current) {
         boca.getWorldPosition(va)
         const dir = vb.set(0, 0.55, 1).applyQuaternion(ossos.Head.bone.getWorldQuaternion(qc)).multiplyScalar(0.42)
@@ -984,7 +1034,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
         for (let k = 0; k < n; k++)
           soltar(va, vc.copy(dir).add(vd.set((Math.random() - 0.5) * 0.12, Math.random() * 0.06, (Math.random() - 0.5) * 0.12)), 2.6, 0.025, 0.17)
       }
-    } else brasaMat.emissiveIntensity = 2.5
+    } else brasaMat.emissiveIntensity = 2.5 * acesa
     if (en) {
       const e = en.e
       const inclina = chave(e, [
@@ -1134,6 +1184,27 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       }
       braco('Right', alvo, polo, qm, sobe * fu.w, 0.12)
     }
+    const at = peso.atirar
+    if (at) {
+      // atirar a beata: o antebraço vem à frente e o pulso sacode para baixo (a beata sai no MOMENTO)
+      const e = at.e
+      const ergue = chave(e, [
+        [0, 0],
+        [0.45, 1],
+        [0.85, 1],
+        [1.6, 0],
+      ])
+      const sacode = chave(e, [
+        [0.5, 0],
+        [0.72, 1],
+        [0.95, 0.35],
+        [1.3, 0],
+      ])
+      noPeito(-0.33, 1.13 + 0.05 * ergue, 0.3 + 0.1 * ergue + 0.07 * sacode, alvo)
+      dirPeito(0.15, 0.5 - 1.3 * sacode, 1, f1)
+      dirPeito(0.7, -0.7, 0.1 - 0.4 * sacode, f2)
+      braco('Right', alvo, dirPeito(-0.4, -1, -0.4, polo), maoPara('Right', f1, f2, T.qMao), ergue * at.w, 0.1)
+    }
 
     // sentado: a mão livre pousa na coxa, palma para baixo e dedos para o joelho
     if (sw > 0.001 && dw <= 0) {
@@ -1272,7 +1343,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       meio.bone.updateMatrixWorld(true)
     }
 
-    mexerFumo(dt, t, cg > 0.6)
+    mexerFumo(dt, t, cg > 0.6 && acesa > 0.5)
   })
 
   const fumoJSX = (
