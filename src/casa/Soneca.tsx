@@ -19,6 +19,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Oculos, useMeta } from '../three/LiderV2'
 import { Personagem, type AlvoMao, type EstadoPersonagem, type Gesto, type Modelo, type PersonagemHandle } from '../three/Personagem'
+import { useAcoes } from './acoes'
 import { aFalar, dizer, precarregar, tocar } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
@@ -150,11 +151,11 @@ const FALAS_SONO = ['Zzz... só mais um nível... zzz', 'Mãe... não é ganza, 
 const FALAS_MOCA = ['Mano... as paredes estão a respirar.', 'Tenho uma larica do caraças.', 'Já reparaste que o chão é tipo... chão?', 'Será que o Simão sabe que é um cão?', 'Isto hoje bateu forte.', 'Quem é que mudou as cores da casa?']
 const FALAS_TV = ['Golo! GOLO!', 'Passa a bola, pá!', 'Até eu marcava aquela.', 'Isso é penálti!']
 /** gestos nas teclas 1 a 4, com o que diz */
-const GESTOS: Record<string, [Gesto, string | null]> = {
-  Digit1: ['acenar', 'Então, tudo bem?'],
-  Digit2: ['dancar', null],
-  Digit3: ['musculo', 'Isto é tudo natural.'],
-  Digit4: ['apontar', 'Olha ali!'],
+const GESTOS: Record<string, [Gesto, string | null, string]> = {
+  Digit1: ['acenar', 'Então, tudo bem?', 'Acenar'],
+  Digit2: ['dancar', null, 'Dançar'],
+  Digit3: ['musculo', 'Isto é tudo natural.', 'Mostrar o músculo'],
+  Digit4: ['apontar', 'Olha ali!', 'Apontar'],
 }
 const P_ = (v: THREE.Vector2): Ponto => ({ x: v.x, z: v.y })
 
@@ -522,14 +523,18 @@ function NPC() {
   useInterativo(alvoTV, () => ({ nome: S.current.modo === 'livre' ? 'Ver televisão' : '', fazer: () => irPara('tv') }))
   useInterativo(alvoCama, () => ({ nome: S.current.modo === 'livre' ? 'Dormir uma soneca' : '', fazer: () => irPara('cama') }))
 
-  // gestos (só de pé e à vontade)
+  // gestos (só de pé e à vontade): teclas 1 a 4, ou na barra de ações (F)
+  const gesto = (g: (typeof GESTOS)[string]) => {
+    p.current?.gesto(g[0])
+    if (g[1]) dizer(NOME, g[1], 2.2)
+  }
+  useAcoes(20, () => (EU && S.current.modo === 'livre' ? Object.values(GESTOS).map((g) => ({ nome: g[2], fazer: () => gesto(g) })) : []))
   useEffect(() => {
     if (!EU) return
     const baixo = (ev: KeyboardEvent) => {
       const g = GESTOS[ev.code]
       if (!g || ev.repeat || S.current.modo !== 'livre') return
-      p.current?.gesto(g[0])
-      if (g[1]) dizer(NOME, g[1], 2.2)
+      gesto(g)
     }
     window.addEventListener('keydown', baixo)
     return () => window.removeEventListener('keydown', baixo)

@@ -1,6 +1,8 @@
-// O Don Simão cá em casa: o cão salsicha do Soneca, feito a partir das fotos dele (scripts/simao). Dorme na casota de
-// tecido ao lado do frigorífico, acorda quando o dono chega, segue-o pela casa (mas não abre portas: se lha fecharem,
-// arranha-a e choraminga), passeia, fareja, senta-se e deita-se. Com a mira (tecla E) fazem-se festinhas.
+// O Don Simão cá em casa: o cão salsicha do Soneca, feito a partir das fotos dele (scripts/simao). Tem a vida dele:
+// dorme na casota de tecido ao lado do frigorífico, passeia e fareja, deita-se nos cantinhos de que gosta. Na barra de
+// ações (F) chama-se ("Chamar o Simão"; às vezes faz-se de surdo à primeira), manda-se sentar ou ir para a casota.
+// Chamado ou com festinhas (mira + E) segue quem joga pela casa, mas não abre portas: se lha fecharem, arranha-a e
+// choraminga. Ignorado um bocado, vai à vida dele. Não tapa o corredor: quem vem contra ele, ele chega-se para o lado.
 // A animação é feita aqui, osso a osso: as rotações são dadas nos eixos do cão (x para a frente, y para cima, z para a
 // direita dele) como se os pais estivessem em repouso, e convertem-se para o espaço de cada osso.
 // ?simao=0 tira-o de casa; ?simao=acordado começa já fora da casota.
@@ -9,9 +11,10 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as clonarComEsqueleto } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { useAcoes } from './acoes'
 import { dizer } from './fala'
 import { useInterativo } from './interacao'
-import { angulo, caixaNPC, texturaSombra, VIDA } from './npc'
+import { angulo, caixaNPC, texturaSombra } from './npc'
 import { OCUPANTES, portaAberta } from './portas'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 
@@ -19,6 +22,23 @@ const BASE = import.meta.env.BASE_URL
 const NOME = 'Simão'
 const q = new URLSearchParams(location.search)
 const INICIO = q.get('simao')
+
+/** quem joga, nas falas dele para o cão */
+const EU = SOU_SONECA ? 'Rei Soneca' : 'Tu'
+const escolher = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)]
+type Pose = 'pe' | 'sentar' | 'deitar' | 'farejar'
+
+/** as paredes e os móveis (main.tsx põe aqui as caixas de colisão): para ele saber para onde se pode chegar */
+export const PAREDES_SIMAO: { caixas: readonly (readonly number[])[] } = { caixas: [] }
+function bateParede(x: number, z: number) {
+  for (const c of PAREDES_SIMAO.caixas) {
+    if (c === COLISAO_SIMAO || (c[4] ?? -1) > 0.3) continue
+    const px = Math.max(c[0], Math.min(x, c[2]))
+    const pz = Math.max(c[1], Math.min(z, c[3]))
+    if ((x - px) ** 2 + (z - pz) ** 2 < 0.16 * 0.16) return true
+  }
+  return false
+}
 
 /** caixa de colisão dele para o jogador (mexe-se com ele) */
 export const COLISAO_SIMAO: number[] = [0, 0, 0, 0, 100, 101]
@@ -80,6 +100,10 @@ const LIGACOES: [string, string, string?][] = [
   ['q_porta', 'q_pc'],
   ['h_fundo', 'm_porta', 'quarto da mãe'],
 ]
+/** pontos de passagem (corredores, portas): não é sítio para ficar */
+const PASSAGEM = new Set(['c_porta', 'r_cozinha', 'r_meio', 'r_fundo', 'r_sala', 's_porta', 'h_meio', 'h_fundo', 'q_porta', 'm_porta'])
+/** onde gosta de se deitar */
+const CANTINHOS = ['c_fundo', 'c_mesa', 's_janela', 's_tv', 's_sofa', 's_entrada', 'q_pc']
 const VIZINHOS: Record<string, { para: string; porta?: string; d: number }[]> = {}
 for (const [a, b, porta] of LIGACOES) {
   const d = Math.hypot(NOS[a].x - NOS[b].x, NOS[a].z - NOS[b].z)
@@ -216,14 +240,22 @@ function Cao() {
     v: 0,
     no: acordado ? 'c_meio' : 'casota',
     rota: [] as string[],
-    /** depois de chegar: o que faz (sentar, deitar, farejar) e até quando */
+    /** há quanto tempo está no que está a fazer, e até quando (espera) */
     t: 0,
-    espera: 3,
-    pose: 'pe' as 'pe' | 'sentar' | 'deitar' | 'farejar',
-    /** para onde vai a seguir o dono */
-    alvoDono: '',
-    paraDono: 0,
-    semDono: 0,
+    espera: acordado ? 3 : 30 + Math.random() * 60,
+    pose: 'pe' as Pose,
+    /** ao chegar ao destino: a pose e quanto tempo fica (a vida dele) */
+    chegada: { pose: 'pe' as Pose, espera: 5 },
+    /** segundos que ainda tem vontade de andar atrás de quem joga (chamado ou com festinhas); a 0 vai à vida dele */
+    interesse: 0,
+    /** a seguir a uma vez que não ligou: a próxima chamada já resulta */
+    preguica: 0,
+    /** até voltar a vir dizer olá sozinho */
+    ola: 20,
+    /** "senta!": fica sentado este tempo */
+    senta: 0,
+    /** resposta dele a uma ordem, daqui a um bocadinho (para dar tempo a ler a fala de quem joga) */
+    pendente: null as null | { t: number; f: () => void },
     porta: '',
     falas: 0,
     // pesos das poses e fases da animação
@@ -232,6 +264,7 @@ function Cao() {
     wFarejar: 0,
     wArranhar: 0,
     passo: 0,
+    lado: 0,
     cauda: 0,
     caudaVel: 3,
     caudaAmp: 0.15,
@@ -256,6 +289,7 @@ function Cao() {
           S.current.forcaYaw = yaw ?? NaN
         },
         ir: (no: string) => irPara(no),
+        chamar: () => chamar(),
       }
     return () => {
       OCUPANTES.delete(ocupante)
@@ -263,15 +297,107 @@ function Cao() {
     }
   }, [ocupante])
 
-  const irPara = (no: string) => {
+  const irPara = (no: string, pose: Pose = 'pe', espera = 4) => {
     const s = S.current
     const r = caminho(s.no, no)
     if (!r) return false
     s.rota = r.slice(1)
     s.modo = s.rota.length ? 'ir' : 'parado'
+    s.chegada = { pose, espera }
+    s.t = 0
     return true
   }
-  const dono = () => (SOU_SONECA ? { x: JOGADOR.corpo.x, z: JOGADOR.corpo.y } : { x: VIDA.soneca.x, z: VIDA.soneca.z })
+  /** a vida dele: dormir na casota, passear e farejar, deitar-se num cantinho ou sentar-se um bocado (nunca a meio
+   *  do corredor, que é passagem) */
+  const vida = () => {
+    const s = S.current
+    const alc = Object.keys(alcance(s.no).dist)
+    const sitios = alc.filter((n) => n !== s.no && n !== 'casota' && !PASSAGEM.has(n))
+    const cantinhos = sitios.filter((n) => CANTINHOS.includes(n))
+    const r = Math.random() * 9
+    if (r < 3 && alc.includes('casota') && s.no !== 'casota') irPara('casota')
+    else if (r < 5 && cantinhos.length) irPara(escolher(cantinhos), 'deitar', 25 + Math.random() * 35)
+    else if (r < 6 && !PASSAGEM.has(s.no)) {
+      s.modo = 'parado'
+      s.t = 0
+      s.pose = 'sentar'
+      s.espera = 6 + Math.random() * 6
+    } else if (sitios.length) irPara(escolher(sitios), Math.random() < 0.6 ? 'farejar' : 'pe', 6 + Math.random() * 9)
+    else irPara('casota')
+  }
+  /** daqui a nada (o tempo de ler o que quem joga disse) */
+  const depois = (f: () => void, t = 0.9) => void (S.current.pendente = { t, f })
+
+  /** "Simão! Anda cá!": vem para a beira de quem joga (às vezes faz-se de surdo à primeira) */
+  const chamar = () => {
+    const s = S.current
+    dizer(EU, escolher(['Simããão! Anda cá!', 'Simão! Anda cá, rapaz!', '*assobia* Simão! Simão!']), 1.6)
+    depois(() => {
+      const d = JOGADOR.corpo
+      if (Math.hypot(d.x - s.x, d.y - s.z) > 16) return
+      const surdo = s.preguica <= 0 && Math.random() < (s.modo === 'dormir' ? 0.35 : 0.12)
+      if (surdo) {
+        s.preguica = 15
+        dizer(NOME, s.modo === 'dormir' ? '*abre um olho... e volta a dormir*' : '*finge que não ouviu*', 2.6)
+        return
+      }
+      s.preguica = 0
+      s.interesse = Math.max(s.interesse, 40)
+      s.senta = 0
+      const dormia = s.modo === 'dormir'
+      if (s.modo !== 'porta') {
+        s.modo = 'parado'
+        s.rota = []
+        s.pose = 'pe'
+        s.t = 0
+        // a sair da casota ainda se espreguiça
+        s.espera = dormia ? 1 : 0
+      }
+      dizer(NOME, dormia ? 'Au! *sai da casota a abanar o rabo*' : escolher(['Au! Au!', '*vem a correr, de orelhas a abanar*', 'Au!']), 2.4)
+    })
+  }
+  const sentar = () => {
+    const s = S.current
+    dizer(EU, 'Simão, senta!', 1.4)
+    depois(() => {
+      if (Math.random() < 0.2) return void dizer(NOME, '*finge que não ouviu*', 2.4)
+      if (s.modo === 'ir') {
+        s.no = maisPerto(s.x, s.z, [s.no, s.rota[0]])
+        s.rota = []
+      }
+      s.modo = 'parado'
+      s.t = 0
+      s.espera = 9
+      s.senta = 9
+      s.interesse = Math.max(s.interesse, 20)
+      dizer(NOME, '*senta-se todo direitinho*', 2.4)
+    })
+  }
+  const casota = () => {
+    const s = S.current
+    dizer(EU, 'Simão, casota!', 1.4)
+    depois(() => {
+      if (Math.random() < 0.3) return void dizer(NOME, '*olha para ti com cara de pena*', 2.6)
+      s.interesse = 0
+      s.senta = 0
+      if (s.modo === 'ir') {
+        s.no = maisPerto(s.x, s.z, [s.no, s.rota[0]])
+        s.rota = []
+      }
+      if (irPara('casota')) dizer(NOME, '*vai de orelhas murchas para a casota*', 2.6)
+      else dizer(NOME, '*não sabe como lá chegar*', 2.4)
+    })
+  }
+  useAcoes(10, () => {
+    const s = S.current
+    const d = JOGADOR.corpo
+    const perto = Math.hypot(d.x - s.x, d.y - s.z) < 5 && s.modo !== 'dormir' && s.modo !== 'porta'
+    return [
+      { nome: 'Chamar o Simão', fazer: chamar },
+      ...(perto ? [{ nome: 'Mandar o Simão sentar', fazer: sentar }] : []),
+      ...(s.modo !== 'dormir' && s.no !== 'casota' ? [{ nome: 'Mandar o Simão para a casota', fazer: casota }] : []),
+    ]
+  })
 
   useInterativo(alvoMira, () => ({
     nome: 'Fazer festinhas ao Simão',
@@ -281,6 +407,9 @@ function Cao() {
       s.t = 0
       s.festa = 4.5
       s.rota = []
+      s.senta = 0
+      // com festinhas fica com vontade de te seguir mais um bocado
+      s.interesse = Math.min(Math.max(s.interesse, 0) + 35, 80)
       dizer(NOME, ['*abana o rabo todo*', 'Au! *lambe-te a mão*', '*vira a barriga para cima... quase*', '*fecha os olhos de contente*'][s.falas++ % 4], 3)
     },
   }))
@@ -289,27 +418,47 @@ function Cao() {
     const dt = Math.min(dtCru, 1 / 20)
     const s = S.current
     s.t += dt
-    const d = dono()
+    const d = { x: JOGADOR.corpo.x, z: JOGADOR.corpo.y }
     const dDono = Math.hypot(d.x - s.x, d.z - s.z)
-    const donoAnda = SOU_SONECA ? JOGADOR.vel.length() > 0.2 : VIDA.soneca.anda
+    const donoAnda = JOGADOR.vel.length() > 0.2
     let vAlvo = 0
     let yawAlvo = s.yaw
-    let pose: typeof s.pose = 'pe'
+    let pose: Pose = 'pe'
+
+    if (s.pendente && (s.pendente.t -= dt) <= 0) {
+      const f = s.pendente.f
+      s.pendente = null
+      f()
+    }
+    // o interesse vai-se gastando; ignorado tempo demais, vai à vida dele
+    const seguia = s.interesse > 0
+    if (s.modo !== 'festa') s.interesse = Math.max(0, s.interesse - dt)
+    s.preguica = Math.max(0, s.preguica - dt)
+    s.senta = Math.max(0, s.senta - dt)
+    s.ola -= dt
+    const segue = s.interesse > 0
+    if (seguia && !segue && (s.modo === 'parado' || s.modo === 'ir')) {
+      if (Math.random() < 0.6) dizer(NOME, escolher(['*boceja e vai à vida dele*', '*perde o interesse e vai cheirar outra coisa*', '*suspira e afasta-se*']), 2.6)
+      s.modo = 'parado'
+      if (s.rota.length) s.no = maisPerto(s.x, s.z, [s.no, s.rota[0]])
+      s.rota = []
+      s.t = 0
+      s.espera = 1 + Math.random() * 2
+      s.pose = 'pe'
+    }
 
     // ---------- o que faz
     const alc = alcance(s.no)
-    const alcancaveis = Object.keys(alc.dist)
     const noDono = maisPerto(d.x, d.z, Object.keys(NOS))
     const alcancaDono = noDono in alc.dist && Math.hypot(NOS[noDono].x - d.x, NOS[noDono].z - d.z) < 2.5
     if (s.modo === 'dormir') {
       pose = 'deitar'
       yawAlvo = Math.PI
-      // acorda com o dono por perto
-      if (dDono < 3.2 && alcancaDono && s.t > 2) {
+      if (s.t > s.espera) {
         s.modo = 'parado'
         s.t = 0
-        s.espera = 1.2
-        dizer(NOME, 'Au! Au!', 2)
+        s.espera = 1.5
+        s.pose = 'pe'
       }
     } else if (s.modo === 'festa') {
       s.festa -= dt
@@ -318,10 +467,10 @@ function Cao() {
       if (s.festa <= 0) {
         s.modo = 'parado'
         s.t = 0
-        s.espera = 4
+        s.espera = 1
       }
     } else if (s.modo === 'porta') {
-      // à porta fechada por onde o dono foi: arranha e choraminga, e desiste ao fim de um bocado
+      // à porta fechada por onde quem joga foi: arranha e choraminga, e desiste ao fim de um bocado
       const n = NOS[s.no]
       yawAlvo = s.porta ? Math.atan2(d.x - n.x, d.z - n.z) : s.yaw
       pose = 'pe'
@@ -330,13 +479,15 @@ function Cao() {
       if (vez > 0 && vez !== Math.floor((s.t - dt) / 3.2)) dizer(NOME, ['Hmmmm... hmmm...', '*arranha, arranha*', 'Au!'][vez % 3], 2.2)
       if (s.porta && portaAberta(s.porta)) {
         s.modo = 'parado'
+        s.t = 0
         s.espera = 0
         s.porta = ''
-      } else if (s.t > 7) {
+      } else if (s.t > 7 || !segue) {
         s.modo = 'parado'
         s.t = 0
-        s.espera = 20
+        s.espera = 2
         s.porta = ''
+        s.interesse = 0
       }
     } else if (s.modo === 'ir') {
       const alvo = NOS[s.rota[0]]
@@ -345,13 +496,13 @@ function Cao() {
       const dist = Math.hypot(dx, dz)
       yawAlvo = Math.atan2(dx, dz)
       const ultimo = s.rota.length === 1
-      const pressa = s.alvoDono && dDono > 3 ? 1.25 : 0.62
+      const pressa = segue && dDono > 3 ? 1.25 : 0.62
       vAlvo = ultimo ? Math.min(pressa, Math.sqrt(2 * 1.5 * Math.max(0, dist - 0.02))) : pressa
       vAlvo *= Math.max(0.12, Math.cos(Math.min(Math.PI / 2, Math.abs(angulo(yawAlvo - s.yaw)))))
-      // a porta fechou-se-lhe à frente: fica a arranhá-la
+      // a porta fechou-se-lhe à frente: fica a arranhá-la (se ia atrás de alguém) ou vai a outro lado
       const lig = VIZINHOS[s.no]?.find((v) => v.para === s.rota[0])
-      if (s.alvoDono && dDono < 0.75 && s.rota.length <= 2) {
-        // já está ao pé do dono: não vai até ao ponto onde ele está (ficava-lhe em cima)
+      if (segue && dDono < 0.75 && s.rota.length <= 2) {
+        // já está ao pé de quem joga: não vai até ao ponto onde ele está (ficava-lhe em cima)
         s.no = maisPerto(s.x, s.z, [s.no, s.rota[0]])
         s.rota = []
         s.modo = 'parado'
@@ -361,18 +512,28 @@ function Cao() {
         vAlvo = 0
       } else if (lig?.porta && !portaAberta(lig.porta)) {
         s.rota = []
-        s.modo = 'porta'
-        s.porta = lig.porta
-        s.t = 0
         vAlvo = 0
-        dizer(NOME, '*arranha a porta* Hmmmm...', 2.5)
+        s.t = 0
+        if (segue) {
+          s.modo = 'porta'
+          s.porta = lig.porta
+          dizer(NOME, '*arranha a porta* Hmmmm...', 2.5)
+        } else {
+          s.modo = 'parado'
+          s.espera = 0.5
+        }
       } else if (dist < (ultimo ? 0.05 : 0.22)) {
         s.no = s.rota.shift()!
         if (!s.rota.length) {
-          s.modo = s.no === 'casota' ? 'dormir' : 'parado'
           s.t = 0
-          s.espera = 2 + Math.random() * 6
-          s.pose = Math.random() < 0.4 ? 'sentar' : Math.random() < 0.5 ? 'farejar' : 'pe'
+          if (s.no === 'casota' && !segue) {
+            s.modo = 'dormir'
+            s.espera = 40 + Math.random() * 80
+          } else {
+            s.modo = 'parado'
+            s.pose = s.chegada.pose
+            s.espera = s.chegada.espera
+          }
           if (s.porta && !portaAberta(s.porta)) {
             s.modo = 'porta'
             dizer(NOME, '*arranha a porta* Hmmmm...', 2.5)
@@ -380,50 +541,81 @@ function Cao() {
         }
       }
     } else {
-      // parado num ponto: senta-se, fareja ou fica a olhar; e decide para onde ir
+      // parado num ponto
       pose = s.pose
-      if (s.alvoDono && dDono < 3) {
+      if (segue && dDono < 3) {
         yawAlvo = Math.atan2(d.x - s.x, d.z - s.z)
         pose = s.t > 2.5 ? 'sentar' : 'pe'
         if (s.t > 25 && !donoAnda) pose = 'deitar'
       }
-      if (s.t > s.espera) {
+      if (s.senta > 0) {
+        pose = 'sentar'
+        yawAlvo = Math.atan2(d.x - s.x, d.z - s.z)
+      }
+      // às vezes vem dizer olá sozinho a quem passa
+      if (!segue && s.ola <= 0 && dDono < 2.2 && s.t > 1.5) {
+        s.ola = 50 + Math.random() * 40
+        if (Math.random() < 0.3) {
+          s.interesse = 10 + Math.random() * 8
+          s.espera = 0
+          dizer(NOME, escolher(['Au!', '*vem cheirar-te os sapatos*', '*abana o rabo*']), 2.2)
+        }
+      }
+      if (s.t > s.espera && s.senta <= 0) {
         s.t = 0
         s.espera = 0.8
-        if (alcancaDono && dDono < 7) {
-          // segue o dono: vai para o ponto mais perto dele (se ainda não estiver lá)
-          s.semDono = 0
-          s.alvoDono = noDono
-          if (noDono !== s.no && dDono > 1.1 && Math.hypot(NOS[s.no].x - d.x, NOS[s.no].z - d.z) > 1.3) irPara(noDono)
-        } else {
-          s.semDono += 1
-          const tinha = s.alvoDono
-          s.alvoDono = ''
-          // o dono foi-se por uma porta fechada: vai lá arranhar
-          const fechada = tinha && dDono < 9 ? portaFechadaAte(s.no, noDono) : undefined
-          if (fechada && fechada.n !== s.no && irPara(fechada.n)) {
-            // lembra-se da porta: quando lá chegar, arranha-a
-            s.porta = fechada.porta!
-          } else if (fechada && fechada.n === s.no) {
-            s.modo = 'porta'
-            s.porta = fechada.porta!
-            s.t = 0
-            dizer(NOME, '*arranha a porta* Hmmmm...', 2.5)
-          } else if (s.semDono > 30 || Math.random() < 0.15) {
-            irPara('casota')
-            s.semDono = 0
+        if (segue) {
+          if (alcancaDono) {
+            // segue quem joga: vai para o ponto mais perto dele (se ainda não estiver lá)
+            if (noDono !== s.no && dDono > 1.1 && Math.hypot(NOS[s.no].x - d.x, NOS[s.no].z - d.z) > 1.3) irPara(noDono, 'pe', 0.8)
           } else {
-            const outros = alcancaveis.filter((n) => n !== s.no && n !== 'casota')
-            if (outros.length) irPara(outros[Math.floor(Math.random() * outros.length)])
-            s.espera = 4 + Math.random() * 8
+            // quem joga foi-se por uma porta fechada: vai lá arranhar
+            const fechada = dDono < 12 ? portaFechadaAte(s.no, noDono) : undefined
+            if (fechada && fechada.n !== s.no && irPara(fechada.n, 'pe', 0.8)) s.porta = fechada.porta!
+            else if (fechada && fechada.n === s.no) {
+              s.modo = 'porta'
+              s.porta = fechada.porta!
+              s.t = 0
+              dizer(NOME, '*arranha a porta* Hmmmm...', 2.5)
+            }
           }
-        }
+        } else vida()
       }
     }
     if (s.forcado) {
       vAlvo = s.forcado === 'andar' ? 0.62 : 0
-      pose = (['sentar', 'deitar', 'farejar'].includes(s.forcado) ? s.forcado : 'pe') as typeof pose
+      pose = (['sentar', 'deitar', 'farejar'].includes(s.forcado) ? s.forcado : 'pe') as Pose
       if (!Number.isNaN(s.forcaYaw)) yawAlvo = s.forcaYaw
+    }
+
+    // ---------- dá passagem: quem joga a vir contra ele, chega-se para o lado (onde houver chão livre)
+    s.lado = 0
+    if (dDono < 0.65 && s.modo !== 'dormir' && s.modo !== 'festa' && !s.forcado) {
+      const vx = JOGADOR.vel.x
+      const vz = JOGADOR.vel.y
+      const vj = Math.hypot(vx, vz)
+      // para longe de quem joga; se ele anda, de lado em relação ao caminho dele
+      let ax = (s.x - d.x) / Math.max(dDono, 1e-3)
+      let az = (s.z - d.z) / Math.max(dDono, 1e-3)
+      if (vj > 0.3) {
+        const lx = -vz / vj
+        const lz = vx / vj
+        const sinal = lx * ax + lz * az >= 0 ? 1 : -1
+        ax = lx * sinal * 0.8 + ax * 0.2
+        az = lz * sinal * 0.8 + az * 0.2
+      }
+      const passo = 1.1 * dt * (1 - dDono / 0.65) * 2
+      for (const [cx, cz] of [[ax, az], [-az, ax], [az, -ax]]) {
+        const nx = s.x + cx * passo
+        const nz = s.z + cz * passo
+        if (!bateParede(nx, nz)) {
+          s.x = nx
+          s.z = nz
+          s.lado = 0.7
+          if (s.modo === 'parado') s.pose = 'pe'
+          break
+        }
+      }
     }
 
     // ---------- mexer-se
@@ -452,10 +644,10 @@ function Cao() {
     s.wDeitar = ir(s.wDeitar, pose === 'deitar' ? 1 : 0, 1.1)
     s.wFarejar = ir(s.wFarejar, pose === 'farejar' ? 1 : 0, 2)
     s.wArranhar = ir(s.wArranhar, s.modo === 'porta' || s.forcado === 'arranhar' ? 1 : 0, 3)
-    const andar = THREE.MathUtils.clamp(s.v / 0.62, 0, 1.6)
+    const andar = THREE.MathUtils.clamp((s.v + s.lado) / 0.62, 0, 1.6)
     const anda = Math.max(Math.min(1, andar), vira)
     // patas: ~4 passos por metro (o passo do cão é curto), a rodar no sítio também mexem
-    s.passo += dt * (s.v * 4.2 + vira * 2.2)
+    s.passo += dt * ((s.v + s.lado) * 4.2 + vira * 2.2)
     const feliz = s.modo === 'festa' ? 1 : dDono < 2.5 && s.modo !== 'dormir' ? 0.6 : s.modo === 'dormir' ? 0 : 0.25
     s.caudaVel = THREE.MathUtils.damp(s.caudaVel, 3 + feliz * 11, 3, dt)
     s.caudaAmp = THREE.MathUtils.damp(s.caudaAmp, 0.08 + feliz * 0.5, 3, dt)
@@ -597,8 +789,10 @@ function Cao() {
     }
     ocupante.x = s.x
     ocupante.z = s.z
+    // só faz parede deitado num cantinho (de pé ou no corredor chega-se para o lado, em vez de tapar a passagem)
     caixaNPC(COLISAO_SIMAO, s.x + fx * 0.04, s.z + fz * 0.04, 0.2, JOGADOR.pos)
     COLISAO_SIMAO[5] = 0.45
+    if (!(s.wDeitar > 0.6 && !PASSAGEM.has(s.no) && s.modo !== 'ir')) COLISAO_SIMAO[4] = 100
   })
 
   return (

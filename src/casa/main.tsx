@@ -21,7 +21,8 @@ import { Estatico, SombrasEstaticas } from './estatico'
 import { useFala } from './fala'
 import { COLISAO_PERSONAIJE, Personaije } from './Personaije'
 import { COLISAO_SONECA, INICIO_SONECA, Soneca } from './Soneca'
-import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, Simao } from './Simao'
+import { BarraAcoes } from './BarraAcoes'
+import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
@@ -40,6 +41,7 @@ const CARRO_COLISAO = [CARRO[0] - 1.36, CARRO[2] - 0.84, CARRO[0] + 1.36, CARRO[
 function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void; onAlvo: (n: string | null) => void }) {
   const casa = useCasa()
   const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA, ...COLISOES_PORTAS_INTERIORES, COLISAO_PERSONAIJE, COLISAO_SONECA, COLISAO_SIMAO, COLISAO_CASOTA])
+  PAREDES_SIMAO.caixas = cs.current
   const ultima = useRef('')
   const posicao = useCallback(
     (x: number, z: number, pe: number) => {
@@ -201,12 +203,12 @@ function App() {
           {SOU_SONECA ? (
             <>
               <strong>Hoje és o Rei Soneca</strong>
-              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · 1 a 4 para gestos · V muda a câmara · Esc para sair</span>
+              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · F para ações · 1 a 4 para gestos · V muda a câmara · Esc para sair</span>
             </>
           ) : (
             <>
               <strong>Residência Oficial do Soneca</strong>
-              <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · E para abrir · Esc para sair</span>
+              <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · E para abrir · F para ações · Esc para sair</span>
             </>
           )}
         </div>
@@ -216,6 +218,7 @@ function App() {
           {alvo}
         </button>
       )}
+      {!CIMA && <BarraAcoes visivel={mira} toque={toqueEcra} />}
       {fala && (
         <div className="fala" role="status">
           <strong>{fala.quem}</strong> {fala.texto}
