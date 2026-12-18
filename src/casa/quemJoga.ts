@@ -32,6 +32,8 @@ export const JOGADOR = {
   pitch: 0,
   /** quão pedrado está (0..1): sobe com as passas na ganza, desce com o tempo e muito depressa a dormir */
   moca: 0,
+  /** a câmara aos solavancos (0..1): o Soneca a tossir */
+  abanao: 0,
 }
 
 if (import.meta.env.DEV) (window as unknown as { __jogador: typeof JOGADOR }).__jogador = JOGADOR

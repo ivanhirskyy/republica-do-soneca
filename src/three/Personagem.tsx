@@ -58,6 +58,8 @@ export interface PersonagemHandle {
   gesto: (g: Gesto) => void
   /** onde está agora o que resta do cigarro (o centro do bocado que sobra e a rotação, no mundo) */
   cigarroNoMundo: (p: THREE.Vector3, q: THREE.Quaternion) => void
+  /** segura o gesto no ponto de pausa (fumar: a puxar, com o cigarro na boca) até se largar */
+  segurar: (g: Gesto, sim: boolean) => void
 }
 /** o que manda nele de fora, frame a frame (a Residência Oficial usa isto para o pôr a andar pela casa) */
 export interface EstadoPersonagem {
@@ -73,6 +75,10 @@ export interface EstadoPersonagem {
   acesa?: number
   /** a chama do isqueiro à ponta do cigarro (0 a 1) */
   isqueiro?: number
+  /** a força do último bafo (0 a 1, por omissão 0.5): o peito enche mais e deita mais fumo */
+  forcaBafo?: number
+  /** a tossir (0 a 1): o tronco e a cabeça dão solavancos e o fumo sai aos bochechos */
+  tosse?: number
   /** para onde vira a cabeça (como o rato: x e y entre -1 e 1); null segue o rato */
   olhar: THREE.Vector2 | null
   /** 0 = de pé, 1 = sentado (o grupo fica onde estão os pés; o assento é atrás) */
@@ -129,6 +135,8 @@ interface Props {
 }
 
 const DURACAO: Record<Gesto, number> = { acenar: 3.4, dancar: 7, musculo: 3.4, fumar: 5, entregar: 3.8, reclamar: 4.4, apontar: 3.8, atirar: 1.7 }
+/** onde o gesto fica parado enquanto se segura (ver handle.segurar) */
+const PAUSA: Partial<Record<Gesto, number>> = { fumar: 1.6 }
 const MOMENTO: Record<Gesto, number> = { acenar: 1, dancar: 1, musculo: 1.2, fumar: 2.6, entregar: 1.6, reclamar: 1, apontar: 1, atirar: 0.74 }
 /** ritmo da dança (batidas por segundo) */
 const BATIDA = 1.8
@@ -599,7 +607,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
   }
 
   // ---------- gestos ----------
-  const gestos = useRef<{ g: Gesto; t: number; fim: number; feito: boolean }[]>([])
+  const gestos = useRef<{ g: Gesto; t: number; fim: number; feito: boolean; segura?: boolean }[]>([])
   const kebab = useRef<THREE.Group>(null)
   const oculos = useMemo(() => {
     if (!modelo.oculos || !comOculos) return null
@@ -627,7 +635,12 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       ardido.papel.getWorldPosition(p)
       cig.getWorldQuaternion(q)
     },
+    segurar: (g, sim) => {
+      for (const x of gestos.current) if (x.g === g) x.segura = sim
+    },
   }))
+  /** a tosse: o relógio dos solavancos e quantos ainda deitam fumo */
+  const tosse = useRef({ fase: 0, ultimo: -1, fumo: 0 })
 
   // ---------- ferramentas de pose ----------
   const T = useMemo(
@@ -843,7 +856,12 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     const { alvo, polo, f1, f2, hp, tq, tq2 } = T
 
     // ---- que gestos estão a correr e com que peso ----
-    gestos.current = gestos.current.filter((x) => (x.t += dt) < x.fim)
+    gestos.current = gestos.current.filter((x) => {
+      x.t += dt
+      const pausa = PAUSA[x.g]
+      if (x.segura && pausa !== undefined && x.t > pausa) x.t = pausa
+      return x.t < x.fim
+    })
     const peso: Partial<Record<Gesto, { e: number; w: number }>> = {}
     for (const gx of gestos.current) {
       const w = ss(gx.t, 0, 0.35) * (1 - ss(gx.t, gx.fim - 0.5, gx.fim))
@@ -1025,22 +1043,53 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       fechar('Right', 1.1 * mu.w, ['Index', 'Middle'], [1, 2])
       fechar('Right', 1.45 * mu.w, ['Index', 'Middle'], [3])
     }
+    // a tossir: deita o fumo aos bochechos em vez da baforada calma
+    const tw = clamp(E?.tosse ?? 0, 0, 1)
     if (fu) {
       const e = fu.e
+      const forca = clamp(E?.forcaBafo ?? 0.5, 0, 1)
       const puxa = janela(e, 1.15, 1.35, 1.95, 2.2) // a puxar
       const deita = janela(e, 2.4, 2.7, 3.6, 4.3) // a deitar o fumo
-      torcer('Spine2', X, -0.05 * puxa * fu.w) // o peito enche
-      torcer('Head', X, (0.04 * puxa - 0.2 * deita) * fu.w) // inclina-se para o cigarro, depois cabeça para trás
-      torcer('Neck', X, -0.08 * deita * fu.w)
-      brasaMat.emissiveIntensity = (2.5 + 7 * puxa) * acesa
-      if (deita > 0.3 && grupoFumo.current) {
+      // segurado a puxar, o peito vai enchendo (a força cresce enquanto se segura) e a brasa arde mais
+      torcer('Spine2', X, -0.05 * (0.6 + 1.6 * forca) * puxa * fu.w) // o peito enche
+      torcer('Head', X, (0.04 * puxa - (0.12 + 0.14 * forca) * deita * (1 - tw)) * fu.w) // inclina-se para o cigarro, depois cabeça para trás
+      torcer('Neck', X, -0.08 * deita * (1 - tw) * fu.w)
+      brasaMat.emissiveIntensity = (2.5 + (5 + 5 * forca) * puxa) * acesa
+      if (deita > 0.3 && tw < 0.3 && grupoFumo.current) {
         boca.getWorldPosition(va)
-        const dir = vb.set(0, 0.55, 1).applyQuaternion(ossos.Head.bone.getWorldQuaternion(qc)).multiplyScalar(0.42)
-        const n = Math.random() < dt * 30 ? (charro ? 3 : 2) : 0
+        const dir = vb.set(0, 0.55, 1).applyQuaternion(ossos.Head.bone.getWorldQuaternion(qc)).multiplyScalar(0.3 + 0.25 * forca)
+        const n = Math.random() < dt * (12 + 36 * forca) ? (charro ? 3 : 2) : 0
+        const tam = 0.65 + 0.7 * forca
         for (let k = 0; k < n; k++)
-          soltar(va, vc.copy(dir).add(vd.set((Math.random() - 0.5) * 0.12, Math.random() * 0.06, (Math.random() - 0.5) * 0.12)), charro ? 3.4 : 2.6, charro ? 0.034 : 0.025, charro ? 0.24 : 0.17)
+          soltar(va, vc.copy(dir).add(vd.set((Math.random() - 0.5) * 0.12, Math.random() * 0.06, (Math.random() - 0.5) * 0.12)), (charro ? 3.4 : 2.6) * (0.8 + 0.4 * forca), (charro ? 0.034 : 0.025) * tam, (charro ? 0.24 : 0.17) * tam)
       }
     } else brasaMat.emissiveIntensity = 2.5 * acesa
+    if (tw > 0.001) {
+      // cada tosse: um solavanco rápido para a frente (tronco, pescoço e cabeça) que volta devagar
+      const T0 = tosse.current
+      if (T0.ultimo < 0) {
+        T0.fase = 0
+        T0.fumo = 5
+      }
+      T0.fase += dt / (0.3 + 0.1 * (0.5 + 0.5 * Math.sin(t * 2.3)))
+      const k = T0.fase % 1
+      const sacao = (1 - Math.exp(-k * 40)) * Math.exp(-k * 7)
+      torcer('Spine1', X, 0.07 * sacao * tw)
+      torcer('Spine2', X, 0.09 * sacao * tw)
+      torcer('Neck', X, 0.07 * sacao * tw)
+      torcer('Head', X, 0.12 * sacao * tw)
+      const n = Math.floor(T0.fase)
+      if (n !== T0.ultimo) {
+        T0.ultimo = n
+        if (T0.fumo > 0 && grupoFumo.current) {
+          // o fumo que ficou nos pulmões sai aos bochechos, para a frente e para baixo
+          T0.fumo--
+          boca.getWorldPosition(va)
+          const dir = vb.set(0, -0.1, 1).applyQuaternion(ossos.Head.bone.getWorldQuaternion(qc)).multiplyScalar(0.75)
+          for (let j = 0; j < 4; j++) soltar(va, vc.copy(dir).add(vd.set((Math.random() - 0.5) * 0.25, Math.random() * 0.12, (Math.random() - 0.5) * 0.25)), 2.6, 0.03, 0.3)
+        }
+      }
+    } else tosse.current.ultimo = -1
     if (en) {
       const e = en.e
       const inclina = chave(e, [

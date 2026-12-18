@@ -25,6 +25,7 @@ import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { soprar } from './Hotbox'
+import { puxar, tossir } from './sons'
 import { PEDIDO, type Pedido } from './pedido'
 import { abrirEnrolar } from './Enrolar'
 import { BAFOS, enrolada, faltaParaEnrolar, INV, tirarGanza, type Qualidade } from './inventario'
@@ -120,6 +121,13 @@ const FUMADAS = 5
 /** a ganza: guardada, a acender, a fumar, a atirar a beata, acabada; ou a enrolar uma (quem joga, no mini-jogo) */
 type Ganza = 'nada' | 'acender' | 'fumar' | 'atirar' | 'fim' | 'enrolar'
 const FALAS_ENROLADA: Record<Qualidade, string> = { perfeita: 'Olha-me esta obra de arte.', boa: 'Tá jeitosa.', torta: 'Tá torta, mas fuma-se.' }
+/** o bafo: o gesto pára com a ganza na boca enquanto se segura (Personagem PAUSA) e quanto da ganza se gasta por
+ * segundo a puxar (uma ganza tem BAFOS unidades: um clique gasta ~0.6, um bafo comprido até ~2.7) */
+const PAUSA_BAFO = 1.6
+const GASTO_S = 0.6
+/** quanto tempo se aguenta a segurar (s) antes de tossir (pedrado aguenta menos) */
+const LIMITE_BAFO = 3.4
+const FALAS_TOSSE = ['Fogo... esta bateu.', 'Cof... tou bem, tou bem.', 'Puxei demais, caralho.', 'Ai os pulmões...']
 /** a ganza a meio de enrolar, entre as mãos */
 const MEIO = new THREE.Vector3()
 /** beatas no chão da garagem (as mais antigas desaparecem) */
@@ -498,6 +506,18 @@ function NPC() {
     bafo: -10,
     /** quem joga carregou na tecla do bafo, na de acender, ou escolheu enrolar no stash (vai sentar-se e enrola) */
     querBafo: false,
+    /** quem joga tem a tecla do bafo carregada */
+    tecla: false,
+    /** o bafo de agora: a segurar, o relógio do gesto (parado na pausa), quanto já puxou e segurou, se já contou */
+    segura: false,
+    eBafo: 10,
+    puxou: 0,
+    seguro: 0,
+    contado: true,
+    /** o Soneca sozinho: quanto quer segurar este bafo */
+    alvoSegura: 0,
+    /** a tossir (s que faltam) */
+    tosse: 0,
     querAcender: false,
     querEnrolar: false,
     /** a ganza do stash que está a fumar */
@@ -520,7 +540,21 @@ function NPC() {
   const ocupante = useMemo(() => ({ x: A.current.pos.x, z: A.current.pos.y }), [])
 
   // a ganza: a tecla do bafo (quem joga) e as beatas atiradas para o chão
-  const pedidoBafo = useMemo<Pedido>(() => ({ tecla: 'E', texto: 'Dar um bafo', fazer: () => void (S.current.querBafo = true), resta: 1 }), [])
+  const pedidoBafo = useMemo<Pedido>(
+    () => ({
+      tecla: 'E',
+      texto: 'Dar um bafo',
+      fazer: () => {
+        S.current.querBafo = true
+        S.current.tecla = true
+      },
+      largar: () => void (S.current.tecla = false),
+      resta: 1,
+    }),
+    [],
+  )
+  /** o chiar da ganza enquanto puxa */
+  const somPuxar = useRef<ReturnType<typeof puxar> | null>(null)
   const pedidoAcender = useMemo<Pedido>(() => ({ tecla: 'E', texto: 'Acender uma ganza', fazer: () => void (S.current.querAcender = true) }), [])
   // (a tecla muda: R ao lado de acender, E quando não há ganzas enroladas)
   const pedidoEnrolar = useMemo<Pedido>(() => ({ tecla: 'R', texto: 'Enrolar uma ganza', fazer: () => void (S.current.querEnrolar = true) }), [])
@@ -589,6 +623,7 @@ function NPC() {
     if (import.meta.env.DEV) (window as unknown as { __soneca: unknown }).__soneca = { s: S.current, e: estado.current, ir: (d: Destino) => irPara(d) }
     return () => {
       if (EU) PEDIDO.lista.length = 0
+      somPuxar.current?.parar()
       OCUPANTES.delete(ocupante)
       COLISAO_SONECA[4] = 100
       VIDA.soneca.anda = false
@@ -674,6 +709,8 @@ function NPC() {
     e.isqueiro = 0
     /** a mão esquerda com o isqueiro à ponta da ganza (a acender) */
     let maoIsqueiro = 0
+    /** a puxar a ganza neste frame (senão cala-se o chiar) */
+    let puxando = false
     let vAlvo = 0
     let yawAlvo = a.yaw
     let cigarro = 0
@@ -791,6 +828,7 @@ function NPC() {
             if (s.acendeu < 0 && s.t > s.proxima && e.cigarro > 0.95) {
               s.acendeu = s.t
               p.current?.gesto('fumar')
+              e.forcaBafo = 0.35
               dizer(NOME, '*acende a ganza*', 2)
               soprar(0.03)
             }
@@ -801,33 +839,89 @@ function NPC() {
               e.acesa = ss(k, 1.25, 1.85)
               if (k > 3.4) {
                 s.ganza = 'fumar'
-                s.bafo = s.t - 4
+                s.eBafo = 10
+                s.segura = false
+                s.contado = true
                 s.proxima = s.t + 3 + Math.random() * 3
               }
             }
           }
           if (s.ganza === 'fumar') {
-            const livre = s.t - s.bafo > 3.6 && s.conversa <= 0
+            // Os bafos: carregar e largar logo é um bafo leve; segurar deixa a ganza na boca a puxar, cada vez mais
+            // forte (mais moca, mais fumo, gasta mais ganza), até ao limite: aí engasga-se e tosse-se todo.
+            // (s.fumadas conta a ganza gasta, em unidades: a ganza tem n)
+            const livre = s.eBafo > 3.6 && s.conversa <= 0 && s.tosse <= 0
             const quer = EU ? s.querBafo : s.t > s.proxima
             s.querBafo = false
-            if (livre && s.fumadas < n && quer) {
+            if (livre && s.fumadas < n - 0.05 && quer) {
               p.current?.gesto('fumar')
-              s.fumadas++
-              s.bafo = s.t
-              if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.09)
-              // o fumo fica na garagem (hotbox)
-              soprar(0.045)
+              s.eBafo = 0
+              s.puxou = 0
+              s.seguro = 0
+              s.contado = false
+              s.segura = true
+              // sozinho: quase sempre bafos normais, às vezes compridos, e de vez em quando puxa demais
+              s.alvoSegura = Math.random() < 0.08 ? 99 : Math.random() < 0.55 ? 0 : 0.4 + Math.random() * 1.8
               s.proxima = s.t + 8 + Math.random() * 4
             }
-            // arde enquanto puxa
-            const k = s.t - s.bafo
-            if (k > 1.1 && k < 2.4) e.consumido = Math.min(s.fumadas / n, (e.consumido ?? 0) + dt * 0.6)
-            if (EU && livre && s.fumadas < n) {
-              pedidoBafo.resta = 1 - (e.consumido ?? 0)
+            if (EU && !s.tecla) s.segura = false
+            if (!EU && s.seguro >= s.alvoSegura) s.segura = false
+            // o relógio do bafo pára com a ganza na boca enquanto se segura
+            if (s.segura && s.eBafo >= PAUSA_BAFO) {
+              s.eBafo = PAUSA_BAFO
+              s.seguro += dt
+            } else s.eBafo += dt
+            const k = s.eBafo
+            const limite = LIMITE_BAFO / (1 + 0.6 * (EU ? JOGADOR.moca : 0.3))
+            const carga = s.seguro / limite
+            e.forcaBafo = THREE.MathUtils.clamp(0.2 + 0.8 * carga, 0.2, 1)
+            // a puxar: a ganza arde (gasta-se) e ouve-se a brasa
+            const aPuxar = k > 1.15 && k < 2.2 && s.fumadas < n
+            if (aPuxar) {
+              s.puxou += dt
+              s.fumadas = Math.min(n, s.fumadas + dt * GASTO_S)
+              puxando = true
+              const longe = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
+              if (!somPuxar.current && longe < 8) somPuxar.current = puxar(EU ? 1 : THREE.MathUtils.clamp(1.1 - longe / 8, 0, 1))
+              somPuxar.current?.nivel(carga)
+            }
+            p.current?.segurar('fumar', s.segura)
+            // acabou-se a ganza a meio do bafo: larga
+            if (s.fumadas >= n) s.segura = false
+            // passou do limite: engasga-se
+            if (s.segura && carga >= 1) {
+              s.segura = false
+              s.tosse = 3.4
+              const longe = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
+              tossir(7, EU ? 1 : THREE.MathUtils.clamp(1.1 - longe / 9, 0, 1))
+              if (EU || longe < 6) dizer(NOME, '*engasga-se e tosse-se todo* Cof! Cof! Cof!', 3)
+              if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.12)
+              soprar(0.03)
+            }
+            // o bafo acabou de puxar: a moca e o fumo na garagem (hotbox) contam pelo que puxou e pela força
+            if (!s.contado && k >= 2.2) {
+              s.contado = true
+              const gastou = s.puxou * GASTO_S
+              const f = e.forcaBafo
+              if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + gastou * (0.08 + 0.06 * f))
+              soprar(0.045 * gastou * (0.8 + 0.4 * f))
+            }
+            e.consumido = Math.min(1, s.fumadas / n)
+            if (EU && livre && s.fumadas < n - 0.05) {
+              pedidoBafo.texto = 'Dar um bafo'
+              pedidoBafo.dica = 'Segura para puxar mais'
+              pedidoBafo.resta = 1 - e.consumido
+              pedidoBafo.carga = undefined
+              PEDIDO.lista.push(pedidoBafo)
+            } else if (EU && s.segura) {
+              pedidoBafo.texto = carga < 0.55 ? 'A puxar...' : carga < 0.82 ? 'Puxa forte...' : 'Larga, senão tosses!'
+              pedidoBafo.dica = undefined
+              pedidoBafo.resta = undefined
+              pedidoBafo.carga = Math.min(1, carga)
               PEDIDO.lista.push(pedidoBafo)
             }
             // acabou: deita o último fumo e atira a beata
-            if (s.fumadas >= n && k > 4.6) {
+            if (s.fumadas >= n - 0.05 && k > 4.6 && s.tosse <= 0) {
               s.ganza = 'atirar'
               s.acabou = s.t
               p.current?.gesto('atirar')
@@ -868,6 +962,9 @@ function NPC() {
           s.ganza = 'nada'
           s.acendeu = -1
           s.querBafo = false
+          s.segura = false
+          s.eBafo = 10
+          s.contado = true
           estado.current.consumido = 0
           estado.current.acesa = 0
           s.espera = 60 + Math.random() * 40
@@ -936,6 +1033,17 @@ function NPC() {
       const dorme = s.modo === 'sentado' && s.lugar === CAMA && deitar.current > 0.98
       JOGADOR.moca = Math.max(0, JOGADOR.moca - dt * (dorme ? 0.05 : 0.002))
     }
+    // o chiar só enquanto puxa; a tosse: solavancos (Personagem), a câmara a abanar e no fim um desabafo
+    if (!puxando && somPuxar.current) {
+      somPuxar.current.parar()
+      somPuxar.current = null
+    }
+    e.tosse = THREE.MathUtils.clamp((e.tosse ?? 0) + (s.tosse > 0 ? dt * 5 : -dt * 1.5), 0, 1)
+    if (s.tosse > 0) {
+      s.tosse -= dt
+      if (s.tosse <= 0 && (EU || Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y) < 6)) dizer(NOME, FALAS_TOSSE[Math.floor(Math.random() * FALAS_TOSSE.length)], 2.6)
+    }
+    if (EU) JOGADOR.abanao = e.tosse
     if (s.conversa > 0) {
       vAlvo = 0
       if (s.modo === 'andar') yawAlvo = Math.atan2(cam.x - a.pos.x, cam.z - a.pos.y)

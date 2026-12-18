@@ -171,35 +171,57 @@ function App() {
   useEffect(() => {
     // E ou clique (com o rato preso) faz a tecla E que está no ecrã (o bafo, acender) ou usa o que está debaixo da
     // mira; R faz a segunda (enrolar). A enrolar, as teclas são do mini-jogo.
+    // (o que se segura, o bafo, larga-se quando se larga a tecla ou o botão do rato)
+    let seguro: Pedido | undefined
+    const largar = () => {
+      seguro?.largar?.()
+      seguro = undefined
+    }
     const usar = () => {
       if (MINIJOGO.aberto) return
       const p = pedidoDa('E')
-      if (p) p.fazer()
-      else usarAlvo()
+      if (p) {
+        p.fazer()
+        seguro = p
+      } else usarAlvo()
     }
     const tecla = (e: KeyboardEvent) => {
       if (e.repeat || MINIJOGO.aberto) return
       if (e.code === 'KeyE') usar()
       else if (e.code === 'KeyR') pedidoDa('R')?.fazer()
     }
+    const solta = (e: KeyboardEvent) => {
+      if (e.code === 'KeyE') largar()
+    }
     const clique = (e: MouseEvent) => {
       if (e.button === 0 && document.pointerLockElement) usar()
     }
+    const soltaRato = (e: MouseEvent) => {
+      if (e.button === 0) largar()
+    }
     addEventListener('keydown', tecla)
+    addEventListener('keyup', solta)
     addEventListener('mousedown', clique)
+    addEventListener('mouseup', soltaRato)
+    addEventListener('blur', largar)
     return () => {
       removeEventListener('keydown', tecla)
+      removeEventListener('keyup', solta)
       removeEventListener('mousedown', clique)
+      removeEventListener('mouseup', soltaRato)
+      removeEventListener('blur', largar)
     }
   }, [])
   // as teclas no ecrã (dar um bafo, acender, enrolar...): vê-se o que a personagem pôs em PEDIDO
-  type Visto = { tecla: Pedido['tecla']; texto: string; resta?: number }
+  type Visto = { tecla: Pedido['tecla']; texto: string; resta?: number; carga?: number; dica?: string; segura: boolean }
   const [pedidos, setPedidos] = useState<Visto[]>([])
   useEffect(() => {
+    // (a segurar, o medidor anda mais depressa)
     const i = setInterval(() => {
-      const agora: Visto[] = MINIJOGO.aberto ? [] : PEDIDO.lista.map((p) => ({ tecla: p.tecla, texto: p.texto, resta: p.resta === undefined ? undefined : Math.round(p.resta * 50) / 50 }))
-      setPedidos((v) => (v.length === agora.length && v.every((x, k) => x.tecla === agora[k].tecla && x.texto === agora[k].texto && x.resta === agora[k].resta) ? v : agora))
-    }, 100)
+      const r = (x: number | undefined, n: number) => (x === undefined ? undefined : Math.round(x * n) / n)
+      const agora: Visto[] = MINIJOGO.aberto ? [] : PEDIDO.lista.map((p) => ({ tecla: p.tecla, texto: p.texto, resta: r(p.resta, 50), carga: r(p.carga, 40), dica: p.dica, segura: !!p.largar }))
+      setPedidos((v) => (v.length === agora.length && v.every((x, k) => x.tecla === agora[k].tecla && x.texto === agora[k].texto && x.resta === agora[k].resta && x.carga === agora[k].carga && x.dica === agora[k].dica) ? v : agora))
+    }, 50)
     return () => clearInterval(i)
   }, [])
   const mira = !CIMA && (preso || toqueEcra || q.has('captura'))
@@ -248,13 +270,35 @@ function App() {
       {pedidos.length > 0 && (
         <div className="pedidos">
           {pedidos.map((pedido) => (
-            <button key={pedido.tecla} className="pedido" onPointerDown={(e) => e.stopPropagation()} onClick={() => pedidoDa(pedido.tecla)?.fazer()}>
+            <button
+              key={pedido.tecla}
+              className={pedido.carga !== undefined ? 'pedido a-segurar' : 'pedido'}
+              // as que se seguram fazem-se ao carregar e largam-se ao levantar o dedo; as outras ao clicar
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                if (!pedido.segura) return
+                ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+                pedidoDa(pedido.tecla)?.fazer()
+              }}
+              onPointerUp={() => pedido.segura && pedidoDa(pedido.tecla)?.largar?.()}
+              onPointerCancel={() => pedido.segura && pedidoDa(pedido.tecla)?.largar?.()}
+              onClick={() => !pedido.segura && pedidoDa(pedido.tecla)?.fazer()}
+            >
               {!toqueEcra && <kbd>{pedido.tecla}</kbd>}
-              {pedido.texto}
-              {pedido.resta !== undefined && (
-                <span className="pedido-ganza" aria-label={`Resta ${Math.round(pedido.resta * 100)}% da ganza`}>
-                  <span className="pedido-papel" style={{ width: `${12 + 88 * pedido.resta}%` }} />
+              <span className="pedido-texto">
+                {pedido.texto}
+                {pedido.dica && <small>{pedido.dica}</small>}
+              </span>
+              {pedido.carga !== undefined ? (
+                <span className="pedido-carga" role="meter" aria-label="Força do bafo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pedido.carga * 100)}>
+                  <span style={{ width: `${Math.min(100, pedido.carga * 100)}%` }} className={pedido.carga > 0.8 ? 'perigo' : pedido.carga > 0.55 ? 'forte' : ''} />
                 </span>
+              ) : (
+                pedido.resta !== undefined && (
+                  <span className="pedido-ganza" aria-label={`Resta ${Math.round(pedido.resta * 100)}% da ganza`}>
+                    <span className="pedido-papel" style={{ width: `${12 + 88 * pedido.resta}%` }} />
+                  </span>
+                )
               )}
             </button>
           ))}

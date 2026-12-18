@@ -265,7 +265,10 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     // a moca: o mundo balança devagar, a lente respira e as cores puxam para o néon
     const moca = SOU_SONECA ? JOGADOR.moca : 0
     const tm = performance.now() / 1000
-    eu.current.set(ang.current.pitch + Math.sin(tm * 0.9) * 0.025 * moca, yaw + Math.sin(tm * 0.37) * 0.03 * moca, Math.sin(tm * 0.55) * 0.07 * moca)
+    // a tossir: a câmara dá esticões ao ritmo da tosse
+    const ab = SOU_SONECA ? JOGADOR.abanao : 0
+    const esticao = ab > 0.001 ? ab * Math.max(0, Math.sin(tm * 18)) ** 6 : 0
+    eu.current.set(ang.current.pitch + Math.sin(tm * 0.9) * 0.025 * moca - esticao * 0.04, yaw + Math.sin(tm * 0.37) * 0.03 * moca + esticao * 0.012 * Math.sin(tm * 7), Math.sin(tm * 0.55) * 0.07 * moca)
     camera.quaternion.setFromEuler(eu.current)
     const cam = camera as THREE.PerspectiveCamera
     const fov = 60 + 7 * moca * (0.5 + 0.5 * Math.sin(tm * 0.45))

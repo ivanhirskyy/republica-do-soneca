@@ -627,3 +627,59 @@ canvas {
     padding: 10px 14px 12px;
   }
 }
+
+/* o bafo segurado: o texto com a dica por baixo e o medidor dos pulmões (amarelo, laranja, vermelho perto do limite) */
+.pedido-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+.pedido-texto small {
+  font: 500 12px 'Archivo', system-ui, sans-serif;
+  color: rgba(239, 228, 204, 0.65);
+}
+.pedido.a-segurar {
+  border-color: #f2b705;
+}
+.pedido-carga {
+  position: relative;
+  width: 96px;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(239, 228, 204, 0.15);
+  overflow: hidden;
+}
+/* a marca do limite: daqui para a frente tosse-se */
+.pedido-carga::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ff5a3c;
+}
+.pedido-carga > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px;
+  background: #f2b705;
+}
+.pedido-carga > span.forte {
+  background: #ff9a2a;
+}
+.pedido-carga > span.perigo {
+  background: #ff4b2b;
+  animation: pedido-perigo 0.25s ease-in-out infinite alternate;
+}
+@keyframes pedido-perigo {
+  to {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pedido-carga > span.perigo {
+    animation: none;
+  }
+}
