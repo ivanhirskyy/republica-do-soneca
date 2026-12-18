@@ -29,6 +29,9 @@ import { Inventario } from './PainelInventario'
 import { Stash } from './Stash'
 import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
+import { LUTA } from './luta'
+import { LutaHUD } from './LutaHUD'
+import { LutaMotor } from './LutaMotor'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
 
@@ -99,6 +102,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       <Hotbox />
       <Stash />
       <Simao />
+      <LutaMotor />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
@@ -178,7 +182,7 @@ function App() {
       seguro = undefined
     }
     const usar = () => {
-      if (MINIJOGO.aberto) return
+      if (MINIJOGO.aberto || LUTA.naArena) return
       const p = pedidoDa('E')
       if (p) {
         p.fazer()
@@ -186,7 +190,7 @@ function App() {
       } else usarAlvo()
     }
     const tecla = (e: KeyboardEvent) => {
-      if (e.repeat || MINIJOGO.aberto) return
+      if (e.repeat || MINIJOGO.aberto || LUTA.naArena) return
       if (e.code === 'KeyE') usar()
       else if (e.code === 'KeyR') pedidoDa('R')?.fazer()
     }
@@ -246,7 +250,7 @@ function App() {
         </a>
         <div className="divisao">{divisao}</div>
       </div>
-      {!preso && !toqueEcra && !CIMA && !q.has('captura') && (
+      {!preso && !toqueEcra && !CIMA && !q.has('captura') && LUTA.fase === 'nada' && (
         <div className="ajuda">
           {SOU_SONECA ? (
             <>
@@ -306,6 +310,7 @@ function App() {
       )}
       {SOU_SONECA && !CIMA && <Inventario visivel={mira} toque={toqueEcra} />}
       <Enrolar />
+      {!CIMA && <LutaHUD toque={toqueEcra} />}
       {fala && (
         <div className="fala" role="status">
           <strong>{fala.quem}</strong> {fala.texto}

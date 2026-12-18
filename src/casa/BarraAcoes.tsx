@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { listarAcoes, type AcaoMenu } from './acoes'
 import { MINIJOGO } from './Enrolar'
+import { LUTA } from './luta'
 
 export function BarraAcoes({ visivel, toque }: { visivel: boolean; toque: boolean }) {
   const [aberto, setAberto] = useState(false)
@@ -38,7 +39,7 @@ export function BarraAcoes({ visivel, toque }: { visivel: boolean; toque: boolea
     const tecla = (e: KeyboardEvent) => {
       const { aberto, itens, sel } = agora.current
       // (a enrolar, as teclas são do mini-jogo)
-      if (MINIJOGO.aberto) return
+      if (MINIJOGO.aberto || LUTA.naArena) return
       if (e.code === 'KeyF') {
         if (!e.repeat) abrir(!aberto)
         e.stopImmediatePropagation()

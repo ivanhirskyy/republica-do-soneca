@@ -26,6 +26,9 @@ import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { soprar } from './Hotbox'
 import { puxar, tossir } from './sons'
+import { precarregarTosse, tossirAmostra } from './somTosse'
+import { acenderAmostra, precarregarGanza, puxarAmostra } from './somGanza'
+import { desafiar, LUTA, poseLuta, quedaKO } from './luta'
 import { PEDIDO, type Pedido } from './pedido'
 import { abrirEnrolar } from './Enrolar'
 import { BAFOS, enrolada, faltaParaEnrolar, INV, tirarGanza, type Qualidade } from './inventario'
@@ -147,6 +150,8 @@ const RECLAMAR = ['Outra vez a fumar na sala?! A casa fica toda a cheirar a taba
 /** a reclamação com a voz verdadeira do Soneca (recortada de um vídeo dele); a primeira vez é sempre esta */
 const RECLAMAR_VOZ = { texto: 'Fds, abre a porta, caralho!', som: import.meta.env.BASE_URL + 'sons/soneca-abre-a-porta.mp3' }
 precarregar(RECLAMAR_VOZ.som)
+precarregarTosse()
+precarregarGanza()
 let reclamacoes = 0
 const RESMUNGAR = ['Pronto, pronto... já vou.', 'Tá bem, tá bem... Isto não fica assim.', 'Tsss... Ninguém me respeita nesta casa.']
 
@@ -554,9 +559,11 @@ function NPC() {
     [],
   )
   /** o chiar da ganza enquanto puxa */
-  const somPuxar = useRef<ReturnType<typeof puxar> | null>(null)
+  const somPuxar = useRef<{ nivel: (x: number) => void; parar: () => void } | null>(null)
   const pedidoAcender = useMemo<Pedido>(() => ({ tecla: 'E', texto: 'Acender uma ganza', fazer: () => void (S.current.querAcender = true) }), [])
   // (a tecla muda: R ao lado de acender, E quando não há ganzas enroladas)
+  // na sala, depois de levar com a resposta: ou se vai para o quarto, ou resolve-se isto lá fora
+  const pedidoPorrada = useMemo<Pedido>(() => ({ tecla: 'R', texto: 'Resolver isto lá fora', fazer: () => void desafiar() }), [])
   const pedidoEnrolar = useMemo<Pedido>(() => ({ tecla: 'R', texto: 'Enrolar uma ganza', fazer: () => void (S.current.querEnrolar = true) }), [])
   /** sentado no sofá da garagem: abre o stash e enrola (o mini-jogo); no fim a ganza vai para o inventário */
   const enrolar = () => {
@@ -620,7 +627,7 @@ function NPC() {
 
   useEffect(() => {
     OCUPANTES.add(ocupante)
-    if (import.meta.env.DEV) (window as unknown as { __soneca: unknown }).__soneca = { s: S.current, e: estado.current, ir: (d: Destino) => irPara(d) }
+    if (import.meta.env.DEV) (window as unknown as { __soneca: unknown }).__soneca = { s: S.current, e: estado.current, ir: (d: Destino) => irPara(d), g: () => grupo.current }
     return () => {
       if (EU) PEDIDO.lista.length = 0
       somPuxar.current?.parar()
@@ -672,12 +679,12 @@ function NPC() {
     p.current?.gesto(g[0])
     if (g[1]) dizer(NOME, g[1], 2.2)
   }
-  useAcoes(20, () => (EU && S.current.modo === 'livre' ? Object.values(GESTOS).map((g) => ({ nome: g[2], fazer: () => gesto(g) })) : []))
+  useAcoes(20, () => (EU && S.current.modo === 'livre' && !LUTA.naArena ? Object.values(GESTOS).map((g) => ({ nome: g[2], fazer: () => gesto(g) })) : []))
   useEffect(() => {
     if (!EU) return
     const baixo = (ev: KeyboardEvent) => {
       const g = GESTOS[ev.code]
-      if (!g || ev.repeat || S.current.modo !== 'livre') return
+      if (!g || ev.repeat || S.current.modo !== 'livre' || LUTA.naArena) return
       gesto(g)
     }
     window.addEventListener('keydown', baixo)
@@ -693,6 +700,47 @@ function NPC() {
   }, [])
   const relogio = useRef(0)
 
+  /** a porrada (quem joga): ao entrar no ringue larga tudo e fica de pé; ao acabar, se levou, acorda na cama */
+  const naLuta = useRef(false)
+  const porrada = () => {
+    const s = S.current
+    const e = estado.current
+    if (LUTA.naArena && !naLuta.current) {
+      naLuta.current = true
+      s.modo = 'livre'
+      s.levantar = null
+      s.ganza = 'nada'
+      s.querBafo = s.tecla = s.segura = s.querAcender = s.querEnrolar = false
+      s.tosse = 0
+      s.t = 0
+      e.cigarro = e.telemovel = e.sentar = 0
+      e.acesa = 0
+      deitar.current = 0
+      enrolarW.current = 0
+      if (VIDA.discussao !== 'nada') VIDA.discussao = 'nada'
+    } else if (!LUTA.naArena && naLuta.current) {
+      naLuta.current = false
+      e.rodarTronco = e.inclinarLado = e.levar = 0
+      maos.Left.w = maos.Right.w = 0
+      if (LUTA.vencedor && !LUTA.vencedor.eu) {
+        // levou uma tareia: acorda na cama, todo partido
+        const a = A.current
+        s.modo = 'sentado'
+        s.lugar = CAMA
+        s.levantar = null
+        s.sono = 0
+        s.t = 0
+        a.pos.set(CAMA.x, CAMA.z)
+        a.yaw = CAMA.yaw
+        e.assento = CAMA.assento
+        e.sentar = 1
+        deitar.current = 1
+        JOGADOR.teleporte = new THREE.Vector2(CAMA.x, CAMA.z)
+        JOGADOR.corpo.set(CAMA.x, CAMA.z)
+      }
+    }
+  }
+
   useFrame((_, dtCru) => {
     const dt = Math.min(dtCru, 1 / 20)
     const s = S.current
@@ -706,6 +754,7 @@ function NPC() {
     const vp = VIDA.personaije
 
     if (EU) PEDIDO.lista.length = 0
+    if (EU) porrada()
     e.isqueiro = 0
     /** a mão esquerda com o isqueiro à ponta da ganza (a acender) */
     let maoIsqueiro = 0
@@ -827,6 +876,8 @@ function NPC() {
             // leva-a à boca e acende: a chama na ponta enquanto puxa, a brasa pega
             if (s.acendeu < 0 && s.t > s.proxima && e.cigarro > 0.95) {
               s.acendeu = s.t
+              const longeI = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
+              if (longeI < 8) acenderAmostra(EU ? 1 : THREE.MathUtils.clamp(1.1 - longeI / 8, 0, 1))
               p.current?.gesto('fumar')
               e.forcaBafo = 0.35
               dizer(NOME, '*acende a ganza*', 2)
@@ -882,7 +933,11 @@ function NPC() {
               s.fumadas = Math.min(n, s.fumadas + dt * GASTO_S)
               puxando = true
               const longe = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
-              if (!somPuxar.current && longe < 8) somPuxar.current = puxar(EU ? 1 : THREE.MathUtils.clamp(1.1 - longe / 8, 0, 1))
+              if (!somPuxar.current && longe < 8) {
+                // o bafo gravado; sem ele (ainda não carregou...), o sintetizado
+                const vol = EU ? 1 : THREE.MathUtils.clamp(1.1 - longe / 8, 0, 1)
+                somPuxar.current = puxarAmostra(vol) ?? puxar(vol)
+              }
               somPuxar.current?.nivel(carga)
             }
             p.current?.segurar('fumar', s.segura)
@@ -893,7 +948,10 @@ function NPC() {
               s.segura = false
               s.tosse = 3.4
               const longe = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
-              tossir(7, EU ? 1 : THREE.MathUtils.clamp(1.1 - longe / 9, 0, 1))
+              const volT = EU ? 1 : THREE.MathUtils.clamp(1.1 - longe / 9, 0, 1)
+              // a tosse gravada (e logo outra a seguir); sem ela, a sintetizada
+              if (tossirAmostra(volT)) setTimeout(() => tossirAmostra(volT * 0.8), 900 + Math.random() * 400)
+              else tossir(7, volT)
               if (EU || longe < 6) dizer(NOME, '*engasga-se e tosse-se todo* Cof! Cof! Cof!', 3)
               if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.12)
               soprar(0.03)
@@ -988,7 +1046,8 @@ function NPC() {
       } else if (s.fase === 1 && s.t > 4.9) {
         s.fase = 2
         VIDA.discussao = 'resposta'
-      } else if (s.fase === 2 && s.t > 8.7) {
+      } else if (s.fase === 2 && EU && LUTA.fase === 'nada' && s.t > 5.2) PEDIDO.lista.push(pedidoPorrada)
+      if (s.fase === 2 && s.t > (EU ? 9.6 : 8.7) && LUTA.fase === 'nada') {
         s.fase = 3
         dizer(NOME, RESMUNGAR[Math.floor(Math.random() * RESMUNGAR.length)], 3.2)
         s.fodido = true
@@ -1008,7 +1067,11 @@ function NPC() {
       // acompanham a velocidade; a cabeça vira para onde a câmara olha
       a.pos.copy(JOGADOR.corpo)
       const vel = JOGADOR.vel.length()
-      if (vel > 0.15) yawAlvo = Math.atan2(JOGADOR.vel.x, JOGADOR.vel.y)
+      if (LUTA.naArena) {
+        // na porrada: sempre virado para o Personaije (menos caído ou a festejar)
+        const ac = LUTA.eu.acao
+        if (ac !== 'ko' && ac !== 'festejar') yawAlvo = Math.atan2(LUTA.ele.pos.x - a.pos.x, LUTA.ele.pos.y - a.pos.y)
+      } else if (vel > 0.15) yawAlvo = Math.atan2(JOGADOR.vel.x, JOGADOR.vel.y)
       else if (JOGADOR.primeira) yawAlvo = JOGADOR.yaw + Math.PI
       passada = PASSADA_EU
       if (VIDA.queixa && vp.sentado && VIDA.discussao === 'nada') {
@@ -1051,7 +1114,8 @@ function NPC() {
 
     if (s.modo === 'livre') {
       const vel = JOGADOR.vel.length()
-      a.yaw = roda(a.yaw, yawAlvo, PASSADA_EU.vira * dt)
+      a.yaw = roda(a.yaw, yawAlvo, (LUTA.naArena ? 9 : PASSADA_EU.vira) * dt)
+      if (EU) LUTA.eu.yaw = a.yaw
       a.v = vel
       e.andar += (Math.min(1, vel / 0.6) - e.andar) * Math.min(1, dt * 10)
       e.ritmo = Math.max(vel, 0.6) / SONECA.andarVel
@@ -1079,7 +1143,15 @@ function NPC() {
     const tt = s.t
     const L = maos.Left
     const R = maos.Right
-    if (wPC > 0.001) {
+    if (EU && (LUTA.naArena || LUTA.eu.wMaos > 0.001)) {
+      // na porrada: a guarda, os socos, a defesa (luta.ts)
+      poseLuta(LUTA.eu, e, maos, JOGADOR.pe, dt)
+      if (LUTA.eu.acao === 'festejar' && !LUTA.eu.festejou) {
+        LUTA.eu.festejou = true
+        // (a dança é comprida: só na vitória; a meio, o músculo)
+        p.current?.gesto(LUTA.eu.rondas >= 2 ? 'dancar' : 'musculo')
+      }
+    } else if (wPC > 0.001) {
       L.peito = R.peito = false
       L.p.set(7.81 + 0.006 * Math.sin(tt * 1.3), 0.815, 3.68 + 0.01 * Math.sin(tt * 0.7))
       L.dedos.set(-1, -0.25, 0.05)
@@ -1182,8 +1254,14 @@ function NPC() {
         g.quaternion.slerpQuaternions(QY, DEITADO, k)
         g.position.set(a.pos.x, 0, a.pos.y).lerp(DEITADO_POS, k)
         g.position.y += Math.sin(k * Math.PI) * 0.25
+      } else if (EU && LUTA.eu.ko > 0.001) {
+        // K.O.: cai de costas no chão da rua
+        const q = quedaKO(LUTA.eu.ko)
+        g.position.set(a.pos.x, JOGADOR.pe + 0.12 * q, a.pos.y)
+        g.rotation.set((-Math.PI / 2) * q, a.yaw, 0, 'YXZ')
       } else {
-        g.position.set(a.pos.x, 0, a.pos.y)
+        // (lá fora o chão não está a 0: o passeio, a rua)
+        g.position.set(a.pos.x, EU && s.modo === 'livre' ? JOGADOR.pe : 0, a.pos.y)
         g.rotation.set(0, a.yaw, 0)
       }
       if (sombraRef.current) sombraRef.current.visible = k < 0.01
@@ -1238,6 +1316,10 @@ function NPC() {
       if (k > 0.001) {
         // deitado, a cabeça está na almofada
         JOGADOR.olhos = CAB.y
+        JOGADOR.desvio.set(CAB.x - a.pos.x, CAB.z - a.pos.y)
+      } else if (LUTA.eu.ko > 0.001) {
+        // caído na rua: a câmara vai com a cabeça
+        JOGADOR.olhos = CAB.y - JOGADOR.pe
         JOGADOR.desvio.set(CAB.x - a.pos.x, CAB.z - a.pos.y)
       } else {
         JOGADOR.olhos = olhos

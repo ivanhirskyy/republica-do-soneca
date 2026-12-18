@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useAcoes } from './acoes'
 import { MINIJOGO } from './Enrolar'
+import { LUTA } from './luta'
 import { GRAMAS, INV, NOME_QUALIDADE, ouvirInventario, versaoInventario, type Qualidade } from './inventario'
 
 const ORDEM: Qualidade[] = ['perfeita', 'boa', 'torta']
@@ -58,7 +59,7 @@ export function Inventario({ visivel, toque }: { visivel: boolean; toque: boolea
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (MINIJOGO.aberto || e.repeat) return
+      if (MINIJOGO.aberto || LUTA.naArena || e.repeat) return
       if (e.code === 'KeyI') setAberto((a) => !a)
       else if (e.code === 'Escape') setAberto(false)
     }

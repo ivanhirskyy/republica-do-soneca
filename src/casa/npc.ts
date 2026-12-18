@@ -17,7 +17,7 @@ export interface Ponto {
 /** o que cada um sabe do outro */
 export const VIDA = {
   personaije: {
-    modo: 'casa' as 'casa' | 'ir' | 'fumar' | 'voltar',
+    modo: 'casa' as 'casa' | 'ir' | 'fumar' | 'voltar' | 'luta',
     /** sentado no sofá da sala, de cigarro */
     sentado: false,
     /** quantas vezes já se sentou a fumar (para o Soneca decidir uma vez por cigarro se vai reclamar) */

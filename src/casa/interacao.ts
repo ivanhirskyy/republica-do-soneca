@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { JOGADOR } from './quemJoga'
+import { LUTA } from './luta'
 
 export type Acao = { nome: string; fazer: () => void }
 
@@ -50,7 +51,7 @@ export function Mira({ onAlvo }: { onAlvo: (nome: string | null) => void }) {
     t.current = 0
     let achado: Acao | null = null
     // o Soneca a andar sozinho ou sentado não pega em nada (sentado levanta-se a andar)
-    if (INTERATIVOS.size && !JOGADOR.auto) {
+    if (INTERATIVOS.size && !JOGADOR.auto && !LUTA.naArena) {
       raio.setFromCamera(centro, camera)
       // o alcance conta-se da cabeça de quem joga (em terceira pessoa a câmara está atrás dela)
       const atras = camera.position.distanceTo(JOGADOR.pos)

@@ -9,13 +9,16 @@
 import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { Personagem, PERSONAIJE, progressoSentar, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
+import { Personagem, PERSONAIJE, progressoSentar, type AlvoMao, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
 import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { OCUPANTES } from './portas'
 import { ASSENTO_SALA, OLHOS_SALA, PES_SALA } from './sofaSala'
+import { desafiar, LUTA, poseLuta, quedaKO } from './luta'
+import { useAcoes } from './acoes'
+import { chao } from './rua'
 
 const REPOUSO = { x: 8.6, z: 8.8 } // junto à janela do quarto da mãe
 const PORTA_QUARTO = { x: 6.79, z: 4.9, porta: 'quarto da mãe', tolerancia: 0.04 }
@@ -77,7 +80,14 @@ function NPC() {
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
   const sala = INICIO === 'sala'
-  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / PERSONAIJE.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: sala ? 1 : 0, assento: ASSENTO_SALA })
+  const maos = useMemo(
+    () => ({
+      Left: { p: new THREE.Vector3(), dedos: new THREE.Vector3(), palma: new THREE.Vector3(), polo: new THREE.Vector3(), w: 0 } as AlvoMao,
+      Right: { p: new THREE.Vector3(), dedos: new THREE.Vector3(), palma: new THREE.Vector3(), polo: new THREE.Vector3(), w: 0 } as AlvoMao,
+    }),
+    [],
+  )
+  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / PERSONAIJE.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: sala ? 1 : 0, assento: ASSENTO_SALA, maos })
   const fim = ROTA[ROTA.length - 1]
   const S = useRef({
     modo: (sala ? 'fumar' : 'casa') as typeof VIDA.personaije.modo,
@@ -121,8 +131,71 @@ function NPC() {
       return { nome: 'Reclamar do fumo', fazer: () => void (VIDA.queixa = true) }
     return { nome: `Falar com o ${NOME}`, fazer: falar }
   })
+  // o Soneca (quem joga) pode desafiá-lo para a porrada lá fora, se estiver perto dele (barra de ações, F)
+  useAcoes(15, () =>
+    SOU_SONECA && LUTA.fase === 'nada' && VIDA.soneca.modo === 'livre' && VIDA.discussao === 'nada' && Math.hypot(JOGADOR.corpo.x - A.current.pos.x, JOGADOR.corpo.y - A.current.pos.y) < 6
+      ? [{ nome: `Andar à porrada com o ${NOME}`, fazer: desafiar }]
+      : [],
+  )
 
   const sombra = useMemo(() => texturaSombra(), [])
+
+  /** no ringue: segue o lutador dele (posição, viragem, pose); ao acabar volta para o quarto da mãe */
+  const porrada = (dt: number) => {
+    const s = S.current
+    const a = A.current
+    const e = estado.current
+    const L = LUTA.ele
+    if (LUTA.naArena && s.modo !== 'luta') {
+      // entrou agora (o ecrã está preto): larga o cigarro e o sofá
+      s.modo = 'luta'
+      s.t = 0
+      s.conversa = 0
+      s.fumadas = FUMADAS
+      e.cigarro = 0
+      e.sentar = 0
+      VIDA.personaije.sentado = false
+    }
+    if (!LUTA.naArena) {
+      // acabou: de volta ao quarto (se levou, fica lá muito tempo a lamber as feridas)
+      s.modo = 'casa'
+      s.t = 0
+      s.espera = LUTA.vencedor?.eu ? 300 : 45 + Math.random() * 30
+      a.pos.set(REPOUSO.x, REPOUSO.z)
+      a.yaw = YAW_QUARTO
+      a.v = 0
+      a.i = 1
+      a.rota = ROTA
+      e.rodarTronco = e.inclinarLado = e.inclinar = e.baixar = e.levar = 0
+      maos.Left.w = maos.Right.w = 0
+      e.andar = 0
+      VIDA.personaije.modo = 'casa'
+      return
+    }
+    a.pos.copy(L.pos)
+    a.yaw = L.yaw
+    const pe = chao(a.pos.x, a.pos.y)
+    e.andar += (Math.min(1, L.vel.length() / PASSADA.vmax) - e.andar) * Math.min(1, dt * 8)
+    e.ritmo = PASSADA.vmax / PERSONAIJE.andarVel
+    e.cigarro = 0
+    e.sentar = 0
+    poseLuta(L, e, maos, pe, dt)
+    if (L.acao === 'festejar' && !L.festejou) {
+      L.festejou = true
+      p.current?.gesto('musculo')
+    }
+    VIDA.personaije.modo = 'luta'
+    VIDA.personaije.sentado = false
+    const k = quedaKO(L.ko)
+    if (grupo.current) {
+      grupo.current.position.set(a.pos.x, pe + 0.12 * k, a.pos.y)
+      grupo.current.rotation.set((-Math.PI / 2) * k, a.yaw, 0, 'YXZ')
+    }
+    ocupante.x = a.pos.x
+    ocupante.z = a.pos.y
+    if (alvoMira.current) alvoMira.current.position.z = 0
+    caixaNPC(COLISAO_PERSONAIJE, a.pos.x, a.pos.y, RAIO, JOGADOR.pos)
+  }
 
   useFrame((_, dtCru) => {
     const dt = Math.min(dtCru, 1 / 20)
@@ -135,6 +208,12 @@ function NPC() {
     const cam = JOGADOR.pos
     const paraJogador = Math.atan2(cam.x - a.pos.x, cam.z - a.pos.y)
     const disc = VIDA.discussao
+
+    // a porrada: lá fora, no ringue, quem manda nele é o luta.ts
+    if (LUTA.naArena || s.modo === 'luta') {
+      porrada(dt)
+      return
+    }
 
     let vAlvo = 0
     let yawAlvo = a.yaw
@@ -224,7 +303,7 @@ function NPC() {
 
     if (grupo.current) {
       grupo.current.position.set(a.pos.x, 0, a.pos.y)
-      grupo.current.rotation.y = a.yaw
+      grupo.current.rotation.set(0, a.yaw, 0)
     }
     ocupante.x = a.pos.x
     ocupante.z = a.pos.y

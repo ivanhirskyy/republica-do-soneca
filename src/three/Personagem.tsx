@@ -96,6 +96,13 @@ export interface EstadoPersonagem {
   baixar?: number
   /** 0 = calado, 1 = a falar (o maxilar mexe; só nos modelos com o osso Maxilar) */
   falar?: number
+  /** tronco rodado à volta da vertical (rad; + roda para a esquerda dele: o ombro direito vem à frente) */
+  rodarTronco?: number
+  /** tronco inclinado para o lado (rad; + para a esquerda dele) */
+  inclinarLado?: number
+  /** levou um soco: cabeça e peito atirados para trás (0 a 1), e para que lado (-1 direita, 1 esquerda) */
+  levar?: number
+  levarLado?: number
 }
 export interface AlvoMao {
   p: THREE.Vector3
@@ -107,6 +114,8 @@ export interface AlvoMao {
   peito?: boolean
   /** dedos a mexer (teclado, botões do rato): quanto dobram */
   teclar?: number
+  /** punho fechado (0 a 1) */
+  punho?: number
 }
 
 /** pose sentada, no espaço do personagem (metros; +z para a frente, +x para a esquerda dele) */
@@ -814,6 +823,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       else dirPeito(sg * 0.6, -1, -0.3, polo)
     }
     braco(lado, alvo, polo, maoPara(lado, f1, f2, T.qMao), a.w, 0.12)
+    if (a.punho) fechar(lado, 1.45 * a.punho * a.w)
     if (a.teclar) {
       // cada dedo bate à sua vez (na mão direita, no rato, só o indicador e o médio)
       const t = tempo.current
@@ -1153,6 +1163,32 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       torcer('Neck', X, bx * 0.45)
       torcer('Head', X, bx * 0.55)
     }
+    // à porrada: o tronco roda com o soco (a cabeça fica a olhar para a frente), inclina-se para os lados ao esquivar e
+    // vai para trás quando leva
+    const rt = E?.rodarTronco ?? 0
+    if (rt) {
+      torcer('Spine', Y, rt * 0.3)
+      torcer('Spine1', Y, rt * 0.35)
+      torcer('Spine2', Y, rt * 0.35)
+      torcer('Neck', Y, -rt * 0.5)
+      torcer('Head', Y, -rt * 0.4)
+    }
+    const il = E?.inclinarLado ?? 0
+    if (il) {
+      torcer('Spine', Z, il * 0.45)
+      torcer('Spine1', Z, il * 0.55)
+    }
+    const lv = E?.levar ?? 0
+    if (lv > 0.001) {
+      const ld = E?.levarLado ?? 0
+      torcer('Spine1', X, -0.1 * lv)
+      torcer('Spine2', X, -0.14 * lv)
+      torcer('Spine1', Z, 0.1 * ld * lv)
+      torcer('Neck', X, -0.18 * lv)
+      torcer('Head', X, -0.28 * lv)
+      torcer('Head', Z, 0.3 * ld * lv)
+      torcer('Head', Y, 0.35 * ld * lv)
+    }
     cena.updateMatrixWorld(true)
 
     // ---- 3. IK ----
@@ -1179,18 +1215,21 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     }
     // pernas: na dança os pés ficam onde estão em descanso e os joelhos dobram (sempre para a frente)
     if (dw > 0) {
+      // (os tornozelos de descanso são no espaço do modelo: passam para o mundo, onde quer que ele esteja e para
+      // onde quer que esteja virado)
+      cena.getWorldQuaternion(tq2)
       for (const p of PES) {
         const A = ossos[p.lado + 'UpLeg'].bone
         const F = ossos[p.lado + 'Leg'].bone
         const H = ossos[p.lado + 'Foot'].bone
         const q0 = [A.quaternion.clone(), F.quaternion.clone()]
-        ik2(A, F, H, p.tornozelo, polo.set(p.lado === 'Left' ? 0.15 : -0.15, 0, 1))
+        ik2(A, F, H, cena.localToWorld(alvo.copy(p.tornozelo)), polo.set(p.lado === 'Left' ? 0.15 : -0.15, 0, 1).applyQuaternion(tq2))
         A.quaternion.copy(q0[0].slerp(A.quaternion, dw))
         F.quaternion.copy(q0[1].slerp(F.quaternion, dw))
         A.updateMatrixWorld(true)
         // planta do pé paralela ao chão
         H.getWorldQuaternion(T.qCur)
-        rodarMundo(H, qc.copy(p.rest).multiply(T.qCur.invert()).slerp(ID, 1 - dw))
+        rodarMundo(H, qc.copy(tq2).multiply(p.rest).multiply(T.qCur.invert()).slerp(ID, 1 - dw))
       }
     }
 

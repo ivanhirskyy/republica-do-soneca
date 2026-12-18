@@ -34,6 +34,24 @@ export const JOGADOR = {
   moca: 0,
   /** a câmara aos solavancos (0..1): o Soneca a tossir */
   abanao: 0,
+  /** a câmara a tremer de um soco (0..1, desce sozinho) */
+  tremor: 0,
+  /** a altura do chão debaixo dos pés */
+  pe: 0,
+  // --- à porrada (luta.ts) ---
+  /** leva os pés (e a câmara, se yawCam) para aqui de uma vez */
+  teleporte: null as THREE.Vector2 | null,
+  yawCam: null as number | null,
+  /** multiplica a velocidade a andar (a defender anda-se devagar; parado entre rondas) */
+  passo: 1,
+  /** empurrão (m/s, no chão): esquivas, avançar com o soco, ser atirado para trás; vai-se gastando */
+  empurrao: new THREE.Vector2(),
+  /** não sai deste círculo */
+  arena: null as { x: number; z: number; r: number } | null,
+  /** a câmara roda sozinha para ter isto à frente (o adversário) */
+  alvoCam: null as THREE.Vector3 | null,
+  /** para onde as teclas mandam andar (no chão, no mundo; comprimento 0 a 1) */
+  direcao: new THREE.Vector2(),
 }
 
 if (import.meta.env.DEV) (window as unknown as { __jogador: typeof JOGADOR }).__jogador = JOGADOR

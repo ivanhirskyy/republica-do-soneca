@@ -122,3 +122,97 @@ export function tossir(n = 7, volume = 1) {
     t += 0.24 + Math.random() * 0.16 + (i === 3 ? 0.45 : 0)
   }
 }
+
+// ---- à porrada (luta.ts) ----
+/** um envelope rápido: sobe em `ataque`, cai até `fim` */
+function env(c: AudioContext, g: GainNode, t: number, pico: number, ataque: number, fim: number) {
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, pico), t + ataque)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + fim)
+}
+/** soco que entra: o baque grave no corpo e o estalo da pele (forca 0..1) */
+export function somSoco(forca = 0.5, volume = 1) {
+  const c = audio()
+  if (!c || volume <= 0.01) return
+  const t = c.currentTime + 0.005
+  const o = c.createOscillator()
+  o.type = 'sine'
+  o.frequency.setValueAtTime(150 + 40 * forca, t)
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.14)
+  const og = c.createGain()
+  env(c, og, t, (0.5 + 0.5 * forca) * volume, 0.004, 0.18 + 0.1 * forca)
+  o.connect(og).connect(c.destination)
+  o.start(t)
+  o.stop(t + 0.35)
+  const s = fonteRuido(c)
+  const f = c.createBiquadFilter()
+  f.type = 'bandpass'
+  f.frequency.value = 1400 + 900 * (1 - forca)
+  f.Q.value = 0.8
+  const sg = c.createGain()
+  env(c, sg, t, (0.45 + 0.25 * forca) * volume, 0.002, 0.07)
+  s.connect(f).connect(sg).connect(c.destination)
+  s.start(t)
+  s.stop(t + 0.1)
+}
+/** soco na guarda: abafado, nos antebraços */
+export function somDefesa(volume = 1) {
+  const c = audio()
+  if (!c || volume <= 0.01) return
+  const t = c.currentTime + 0.005
+  const s = fonteRuido(c)
+  const f = c.createBiquadFilter()
+  f.type = 'lowpass'
+  f.frequency.value = 650
+  const g = c.createGain()
+  env(c, g, t, 0.6 * volume, 0.003, 0.11)
+  s.connect(f).connect(g).connect(c.destination)
+  s.start(t)
+  s.stop(t + 0.15)
+  const o = c.createOscillator()
+  o.frequency.setValueAtTime(95, t)
+  o.frequency.exponentialRampToValueAtTime(60, t + 0.08)
+  const og = c.createGain()
+  env(c, og, t, 0.3 * volume, 0.003, 0.1)
+  o.connect(og).connect(c.destination)
+  o.start(t)
+  o.stop(t + 0.15)
+}
+/** soco ao ar (ou esquiva): o assobio do braço */
+export function somAr(volume = 1) {
+  const c = audio()
+  if (!c || volume <= 0.01) return
+  const t = c.currentTime + 0.005
+  const s = fonteRuido(c)
+  const f = c.createBiquadFilter()
+  f.type = 'bandpass'
+  f.Q.value = 2.2
+  f.frequency.setValueAtTime(500, t)
+  f.frequency.exponentialRampToValueAtTime(2600, t + 0.16)
+  const g = c.createGain()
+  env(c, g, t, 0.16 * volume, 0.05, 0.2)
+  s.connect(f).connect(g).connect(c.destination)
+  s.start(t)
+  s.stop(t + 0.25)
+}
+/** o sino do ringue: n badaladas */
+export function somSino(n = 1, volume = 1) {
+  const c = audio()
+  if (!c || volume <= 0.01) return
+  for (let i = 0; i < n; i++) {
+    const t = c.currentTime + 0.02 + i * 0.32
+    for (const [fr, a] of [
+      [1046, 0.28],
+      [2093, 0.12],
+      [2637, 0.06],
+    ] as const) {
+      const o = c.createOscillator()
+      o.frequency.value = fr
+      const g = c.createGain()
+      env(c, g, t, a * volume, 0.003, 1.3)
+      o.connect(g).connect(c.destination)
+      o.start(t)
+      o.stop(t + 1.4)
+    }
+  }
+}

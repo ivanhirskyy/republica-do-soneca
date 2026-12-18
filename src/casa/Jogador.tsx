@@ -216,6 +216,18 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       const d = Math.atan2(Math.sin(alvo - ang.current.yaw), Math.cos(alvo - ang.current.yaw))
       ang.current.yaw += THREE.MathUtils.clamp(d, -2 * dt, 2 * dt)
     } else volta.current = 0
+    // à porrada: a câmara vai rodando para o adversário ficar à frente (o rato ainda espreita, mas volta)
+    if (JOGADOR.alvoCam) {
+      const ac = JOGADOR.alvoCam
+      // (de onde está a câmara, por cima do ombro: o adversário fica ao meio e o Soneca de lado, sem o tapar)
+      const ox = primeira ? pos.current.x : camera.position.x
+      const oz = primeira ? pos.current.y : camera.position.z
+      const quer = Math.atan2(-(ac.x - ox), -(ac.z - oz))
+      const d = Math.atan2(Math.sin(quer - ang.current.yaw), Math.cos(quer - ang.current.yaw))
+      const solto = performance.now() - mexeu.current > 450
+      ang.current.yaw += d * Math.min(1, dt * (solto ? 6 : 1.5))
+      if (solto && !primeira) ang.current.pitch += (-0.22 - ang.current.pitch) * Math.min(1, dt * 3)
+    }
     ang.current.yaw -= t.dx * SENS * 1.6
     ang.current.pitch = THREE.MathUtils.clamp(ang.current.pitch - t.dy * SENS * 1.6, pMin, pMax)
     t.dx = t.dy = 0
@@ -233,6 +245,15 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     fr.current.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     di.current.set(Math.cos(yaw), 0, -Math.sin(yaw))
     const p = pos.current
+    JOGADOR.direcao.set(fr.current.x * f + di.current.x * l, fr.current.z * f + di.current.z * l)
+    if (JOGADOR.teleporte) {
+      p.copy(JOGADOR.teleporte)
+      JOGADOR.corpo.copy(p)
+      pe.current = alt.current = chao(p.x, p.y, 0)
+      if (JOGADOR.yawCam !== null) ang.current.yaw = JOGADOR.yawCam
+      JOGADOR.teleporte = null
+      JOGADOR.yawCam = null
+    }
     let dx = 0
     let dz = 0
     const auto = JOGADOR.auto
@@ -246,18 +267,33 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       // perto (andar sem colisões até sair atravessava a secretária e a parede)
       if (eraAuto.current && bate(p.x, p.y, pe.current, caixas)) livrar(p, pe.current, caixas)
       // pedrado anda mais devagar
-      const v = VEL * corre * dt * (1 - 0.3 * JOGADOR.moca)
+      const v = VEL * corre * dt * (1 - 0.3 * JOGADOR.moca) * JOGADOR.passo
       dx = (fr.current.x * f + di.current.x * l) * v
       dz = (fr.current.z * f + di.current.z * l) * v
+      // os empurrões (esquivar, avançar com o soco, levar) somam-se e gastam-se depressa
+      const em = JOGADOR.empurrao
+      if (em.lengthSq() > 1e-6) {
+        dx += em.x * dt
+        dz += em.y * dt
+        em.multiplyScalar(Math.exp(-dt * 7))
+      }
       if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
       else dx = 0
       if (!bate(p.x, p.y + dz, pe.current, caixas)) p.y += dz
       else dz = 0
+      const ar = JOGADOR.arena
+      if (ar) {
+        const ox = p.x - ar.x
+        const oz = p.y - ar.z
+        const d = Math.hypot(ox, oz)
+        if (d > ar.r) p.set(ar.x + (ox / d) * ar.r, ar.z + (oz / d) * ar.r)
+      }
       JOGADOR.corpo.copy(p)
     }
     eraAuto.current = auto
     JOGADOR.vel.set(dx / dt, dz / dt)
     pe.current = chao(p.x, p.y, pe.current)
+    JOGADOR.pe = pe.current
     // degraus e rampa lá fora: os olhos acompanham o chão com um pouco de suavidade
     alt.current += (pe.current - alt.current) * Math.min(1, dt * 10)
     JOGADOR.yaw = yaw
@@ -267,7 +303,8 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     const tm = performance.now() / 1000
     // a tossir: a câmara dá esticões ao ritmo da tosse
     const ab = SOU_SONECA ? JOGADOR.abanao : 0
-    const esticao = ab > 0.001 ? ab * Math.max(0, Math.sin(tm * 18)) ** 6 : 0
+    const esticao = (ab > 0.001 ? ab * Math.max(0, Math.sin(tm * 18)) ** 6 : 0) + (SOU_SONECA ? JOGADOR.tremor * Math.sin(tm * 47) * 0.6 : 0)
+    JOGADOR.tremor *= Math.exp(-dt * 9)
     eu.current.set(ang.current.pitch + Math.sin(tm * 0.9) * 0.025 * moca - esticao * 0.04, yaw + Math.sin(tm * 0.37) * 0.03 * moca + esticao * 0.012 * Math.sin(tm * 7), Math.sin(tm * 0.55) * 0.07 * moca)
     camera.quaternion.setFromEuler(eu.current)
     const cam = camera as THREE.PerspectiveCamera
@@ -299,8 +336,10 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
         let serve = -1
         let melhor = 0
         let longe = -1
+        // na porrada a câmara afasta-se (vê-se os dois) e vai mais para o lado
+        const ka = JOGADOR.arena ? 1.6 : 1
         OPCOES.forEach(([om, ci, lo], i) => {
-          const d = livreAte(c, atras(yaw, ang.current.pitch, om, ci, lo), alt.current, caixas) * TRAS.length()
+          const d = livreAte(c, atras(yaw, ang.current.pitch, om * ka, ci, lo * ka), alt.current, caixas) * TRAS.length()
           if (serve < 0 && d >= (i === opcao.current ? SERVE_AGORA : SERVE)) serve = i
           if (d > longe + 0.05) {
             longe = d
@@ -312,7 +351,7 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
         // a câmara vira logo com o rato; a mudança de sítio é que desliza
         const j = jeito.current
         const op = opcao.current < 0 ? DE_CIMA : OPCOES[opcao.current]
-        op.forEach((v, i) => (j[i] += (v - j[i]) * Math.min(1, dt * 6)))
+        op.forEach((v, i) => (j[i] += (v * (i === 1 || opcao.current < 0 ? 1 : ka) - j[i]) * Math.min(1, dt * 6)))
         tras.current.copy(atras(yaw, ang.current.pitch, j[0], j[1], j[2]))
         const comp = tras.current.length()
         const alvo = livreAte(c, tras.current, alt.current, caixas) * comp

@@ -683,3 +683,455 @@ canvas {
     animation: none;
   }
 }
+
+/* ── a porrada ── */
+.luta {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  --eu: #f2b705;
+  --ele: #d2442a;
+  --fundo: rgba(28, 19, 16, 0.85);
+}
+.luta button {
+  pointer-events: auto;
+  font: 600 15px 'Archivo', system-ui, sans-serif;
+  color: #1c1310;
+  background: #f2b705;
+  border: 0;
+  border-radius: 3px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.luta button.secundario {
+  background: transparent;
+  color: #efe4cc;
+  box-shadow: inset 0 0 0 2px rgba(239, 228, 204, 0.5);
+}
+.luta button:focus-visible {
+  outline: 3px solid #efe4cc;
+  outline-offset: 2px;
+}
+.luta kbd {
+  font: inherit;
+  font-size: 0.8em;
+  opacity: 0.7;
+  margin-left: 6px;
+}
+.luta-dor {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(170, 20, 10, 0.9) 100%);
+}
+.luta-preto {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+.luta-topo {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(980px, calc(100vw - 24px));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.luta-barra {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.luta-barra.dir {
+  align-items: flex-end;
+}
+.luta-nome {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-size: 17px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+.luta-barra.dir .luta-nome {
+  flex-direction: row-reverse;
+}
+.luta-barra.eu .luta-nome {
+  color: var(--eu);
+}
+.luta-barra.ele .luta-nome {
+  color: #f3a08f;
+}
+.luta-rondas {
+  display: flex;
+  gap: 4px;
+}
+.luta-rondas i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid rgba(239, 228, 204, 0.7);
+  background: transparent;
+}
+.luta-rondas i.ganha {
+  background: #efe4cc;
+  border-color: #efe4cc;
+}
+.luta-vida {
+  position: relative;
+  width: 100%;
+  height: 20px;
+  background: var(--fundo);
+  border: 2px solid rgba(239, 228, 204, 0.85);
+  transform: skewX(-14deg);
+  overflow: hidden;
+}
+.luta-barra.dir .luta-vida {
+  transform: skewX(14deg);
+}
+.luta-vida span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+.luta-barra.dir .luta-vida span {
+  left: auto;
+  right: 0;
+}
+.luta-vida .rasto {
+  background: #efe4cc;
+  opacity: 0.85;
+}
+.luta-barra.eu .luta-vida .cheia {
+  background: linear-gradient(#ffd23c, var(--eu) 55%, #c08f00);
+}
+.luta-barra.ele .luta-vida .cheia {
+  background: linear-gradient(#ee6a4f, var(--ele) 55%, #9a2a14);
+}
+.luta-vida.pouca .cheia {
+  animation: luta-pisca 0.5s steps(2) infinite;
+}
+@keyframes luta-pisca {
+  50% {
+    filter: brightness(1.6);
+  }
+}
+.luta-folego {
+  width: 72%;
+  height: 6px;
+  background: var(--fundo);
+  transform: skewX(-14deg);
+  overflow: hidden;
+}
+.luta-barra.dir .luta-folego {
+  transform: skewX(14deg);
+  display: flex;
+  justify-content: flex-end;
+}
+.luta-folego span {
+  display: block;
+  height: 100%;
+  background: #8fc7d8;
+}
+.luta-folego span.pouco {
+  background: #e2793f;
+}
+.luta-relogio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  padding: 4px 8px 6px;
+  background: var(--fundo);
+  border: 2px solid rgba(239, 228, 204, 0.85);
+}
+.luta-relogio span {
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.luta-relogio span.pouco {
+  color: var(--ele);
+}
+.luta-relogio small {
+  font-size: 11px;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+.luta-anuncio {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+.luta-anuncio strong {
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-weight: 400;
+  font-size: clamp(42px, 9vw, 104px);
+  line-height: 0.95;
+  color: #f2b705;
+  -webkit-text-stroke: 3px #1c1310;
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 #1c1310, 0 10px 24px rgba(0, 0, 0, 0.6);
+  transform: rotate(-4deg);
+}
+.luta-anuncio span {
+  font-size: clamp(15px, 2vw, 20px);
+  font-weight: 600;
+  background: var(--fundo);
+  padding: 4px 12px;
+}
+.luta-aviso {
+  position: absolute;
+  top: 96px;
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-size: 22px;
+  color: #efe4cc;
+  text-shadow: 0 2px 0 #1c1310, 0 3px 10px rgba(0, 0, 0, 0.7);
+}
+.luta-aviso.esq {
+  left: max(16px, calc(50vw - 480px));
+  color: var(--eu);
+}
+.luta-aviso.dir {
+  right: max(16px, calc(50vw - 480px));
+  color: #f3a08f;
+}
+.luta-carga {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  transform: translateX(-50%);
+  width: 180px;
+  height: 10px;
+  background: var(--fundo);
+  border: 2px solid rgba(239, 228, 204, 0.8);
+}
+.luta-carga span {
+  display: block;
+  height: 100%;
+  background: #efe4cc;
+}
+.luta-carga span.cheio {
+  background: var(--eu);
+}
+.luta-carga small {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 4px #000;
+}
+.luta-moral {
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--eu);
+  text-shadow: 0 1px 4px #000;
+}
+.luta-teclas {
+  position: absolute;
+  left: 16px;
+  bottom: 18px;
+  margin: 0;
+  padding: 12px 16px;
+  list-style: none;
+  background: var(--fundo);
+  border-left: 4px solid var(--eu);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.luta-teclas kbd {
+  font-size: 13px;
+  opacity: 1;
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(239, 228, 204, 0.15);
+}
+.luta-pausa,
+.luta-fim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  background: rgba(28, 19, 16, 0.94);
+  border: 2px solid rgba(239, 228, 204, 0.6);
+  padding: 22px 26px;
+  text-align: center;
+}
+.luta-pausa strong {
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-size: 30px;
+  color: var(--eu);
+}
+.luta-pausa p {
+  margin: 6px 0 16px;
+}
+.luta-pausa div,
+.luta-fim-botoes {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.luta-fim {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+.luta-fim h2 {
+  margin: 0;
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.05;
+}
+.luta-fim.ganhou h2 {
+  color: var(--eu);
+}
+.luta-fim.perdeu h2 {
+  color: #f3a08f;
+}
+.luta-fim-sub {
+  margin: 8px 0 14px;
+  font-size: 15px;
+  opacity: 0.9;
+}
+.luta-fim-placar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.luta-fim-placar span:first-child {
+  text-align: right;
+  color: var(--eu);
+}
+.luta-fim-placar span:last-child {
+  text-align: left;
+  color: #f3a08f;
+}
+.luta-fim-placar strong {
+  font-family: 'Dela Gothic One', Impact, sans-serif;
+  font-weight: 400;
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.luta-fim table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.luta-fim th,
+.luta-fim td {
+  padding: 5px 6px;
+  border-top: 1px solid rgba(239, 228, 204, 0.15);
+}
+.luta-fim tbody th {
+  text-align: left;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.luta-fim td {
+  text-align: right;
+}
+.luta-fim thead th {
+  border-top: 0;
+  text-align: right;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.luta-fim .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.luta-registo {
+  margin: 12px 0 16px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.luta-botoes {
+  position: absolute;
+  right: 16px;
+  bottom: 22px;
+  display: grid;
+  grid-template-columns: repeat(2, 84px);
+  gap: 10px;
+  pointer-events: auto;
+}
+.luta .luta-botoes button {
+  height: 84px;
+  border-radius: 50%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(28, 19, 16, 0.75);
+  color: #efe4cc;
+  box-shadow: inset 0 0 0 2px rgba(239, 228, 204, 0.6);
+  touch-action: none;
+}
+.luta .luta-botoes button.soco {
+  background: #f2b705;
+  color: #1c1310;
+  box-shadow: none;
+}
+.luta .luta-botoes button small {
+  font-size: 10px;
+  font-weight: 400;
+}
+.luta .luta-botoes button.pequeno {
+  font-size: 13px;
+}
+@media (max-width: 620px) {
+  .luta-nome {
+    font-size: 13px;
+  }
+  .luta-vida {
+    height: 14px;
+  }
+  .luta-relogio span {
+    font-size: 22px;
+  }
+  .luta-aviso {
+    top: 76px;
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .luta-vida.pouca .cheia {
+    animation: none;
+  }
+}
+.a-lutar .hud,
+.a-lutar .inv,
+.a-lutar .acoes,
+.a-lutar .pedidos,
+.a-lutar .mira {
+  display: none;
+}
