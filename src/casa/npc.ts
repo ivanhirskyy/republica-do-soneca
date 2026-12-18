@@ -17,7 +17,7 @@ export interface Ponto {
 /** o que cada um sabe do outro */
 export const VIDA = {
   personaije: {
-    modo: 'casa' as 'casa' | 'ir' | 'fumar' | 'voltar' | 'luta',
+    modo: 'casa' as 'casa' | 'ir' | 'fumar' | 'voltar' | 'luta' | 'garagem',
     /** sentado no sofá da sala, de cigarro */
     sentado: false,
     /** quantas vezes já se sentou a fumar (para o Soneca decidir uma vez por cigarro se vai reclamar) */
@@ -27,6 +27,8 @@ export const VIDA = {
   soneca: { anda: false, x: 0, z: 0, modo: '' },
   /** a discussão na sala: o Soneca vai lá reclamar do fumo e o Personaije manda-o para o cantinho dele */
   discussao: 'nada' as 'nada' | 'caminho' | 'reclamar' | 'resposta' | 'sair',
+  /** o confronto na garagem (confronto.ts): o Personaije viu o Soneca a fumar na câmara e vai lá discutir */
+  confronto: 'nada' as 'nada' | 'caminho' | 'discutir' | 'fim',
   /** quem joga (o Soneca) pediu para ir reclamar do fumo (a mira no Personaije sentado a fumar) */
   queixa: false,
 }

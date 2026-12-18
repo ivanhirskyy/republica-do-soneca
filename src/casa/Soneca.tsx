@@ -34,6 +34,7 @@ import { abrirEnrolar } from './Enrolar'
 import { BAFOS, enrolada, faltaParaEnrolar, INV, tirarGanza, type Qualidade } from './inventario'
 import { OCUPANTES } from './portas'
 import { OLHOS_SALA } from './sofaSala'
+import { CONFRONTO, FRENTE_SOFA } from './confronto'
 
 const BASE = import.meta.env.BASE_URL
 const SONECA: Modelo = {
@@ -749,6 +750,11 @@ function NPC() {
     s.t += dt
     e.falar = aFalar(NOME) ? 1 : 0
     s.conversa = Math.max(0, s.conversa - dt)
+    // o confronto na garagem (confronto.ts): os gestos das falas dele
+    if (CONFRONTO.gesto) {
+      if (VIDA.confronto === 'discutir') p.current?.gesto(CONFRONTO.gesto)
+      CONFRONTO.gesto = null
+    }
     // quem o Soneca vê e por quem espera nas portas (como jogador ninguém: é ele)
     const cam = EU ? LONGE : JOGADOR.pos
     const vp = VIDA.personaije
@@ -839,13 +845,18 @@ function NPC() {
           const pronto = e.sentar! > 0.9
           const n = EU ? BAFOS[s.qual] : FUMADAS
           inclinar = -0.2 * e.sentar!
-          if (!EU && pronto && s.ganza === 'nada') {
+          // o Personaije veio cá discutir (viu-o na câmara): esconde a ganza e o telemóvel até ele se ir embora
+          const apanhado = VIDA.confronto === 'discutir'
+          if (apanhado) s.segura = false
+          // (ou não se fica calado: resolve-se isto lá fora)
+          if (EU && apanhado && LUTA.fase === 'nada') PEDIDO.lista.push(pedidoPorrada)
+          if (!EU && pronto && s.ganza === 'nada' && !apanhado) {
             s.ganza = 'acender'
             s.acendeu = -1
             s.proxima = s.t + 0.6
           }
           const semGanza = s.ganza === 'nada' || s.ganza === 'fim'
-          if (EU && pronto && semGanza) {
+          if (EU && pronto && semGanza && !apanhado) {
             if (s.querAcender && INV.ganzas.length) {
               s.qual = tirarGanza()!
               s.ganza = 'acender'
@@ -871,11 +882,12 @@ function NPC() {
             }
           }
           s.querAcender = false
-          cigarro = pronto && (s.ganza === 'acender' || s.ganza === 'fumar' || s.ganza === 'atirar') ? 1 : 0
+          cigarro = pronto && !apanhado && (s.ganza === 'acender' || s.ganza === 'fumar' || s.ganza === 'atirar') ? 1 : 0
           if (s.ganza === 'acender') {
             // leva-a à boca e acende: a chama na ponta enquanto puxa, a brasa pega
             if (s.acendeu < 0 && s.t > s.proxima && e.cigarro > 0.95) {
               s.acendeu = s.t
+              CONFRONTO.acesas++
               const longeI = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
               if (longeI < 8) acenderAmostra(EU ? 1 : THREE.MathUtils.clamp(1.1 - longeI / 8, 0, 1))
               p.current?.gesto('fumar')
@@ -901,7 +913,7 @@ function NPC() {
             // Os bafos: carregar e largar logo é um bafo leve; segurar deixa a ganza na boca a puxar, cada vez mais
             // forte (mais moca, mais fumo, gasta mais ganza), até ao limite: aí engasga-se e tosse-se todo.
             // (s.fumadas conta a ganza gasta, em unidades: a ganza tem n)
-            const livre = s.eBafo > 3.6 && s.conversa <= 0 && s.tosse <= 0
+            const livre = s.eBafo > 3.6 && s.conversa <= 0 && s.tosse <= 0 && !apanhado && e.cigarro > 0.95
             const quer = EU ? s.querBafo : s.t > s.proxima
             s.querBafo = false
             if (livre && s.fumadas < n - 0.05 && quer) {
@@ -979,7 +991,7 @@ function NPC() {
               PEDIDO.lista.push(pedidoBafo)
             }
             // acabou: deita o último fumo e atira a beata
-            if (s.fumadas >= n - 0.05 && k > 4.6 && s.tosse <= 0) {
+            if (s.fumadas >= n - 0.05 && k > 4.6 && s.tosse <= 0 && !apanhado) {
               s.ganza = 'atirar'
               s.acabou = s.t
               p.current?.gesto('atirar')
@@ -988,14 +1000,14 @@ function NPC() {
           // (se o gesto for cortado a meio, a beata sai na mesma)
           if (s.ganza === 'atirar' && s.t - s.acabou > 1.4) atirarBeata()
           // quem joga fica no Clash depois de acabar a ganza (até se levantar); sozinho, volta ao PC
-          telemovel = pronto && s.ganza !== 'acender' && s.ganza !== 'enrolar' && (s.ganza !== 'fim' || EU) ? 1 : 0
+          telemovel = pronto && !apanhado && s.ganza !== 'acender' && s.ganza !== 'enrolar' && (s.ganza !== 'fim' || EU) ? 1 : 0
           baixar = 0.5 * e.telemovel!
           // a enrolar: debruça-se sobre as mãos, à frente da barriga
           if (s.ganza === 'enrolar') {
             inclinar = 0.3 * enrolarW.current
             baixar = 0.45 * enrolarW.current
           }
-          if (s.ganza === 'fim' && !EU && s.t - s.acabou > 2.5 && e.telemovel! < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar') s.levantar = 'pc'
+          if (s.ganza === 'fim' && !EU && s.t - s.acabou > 2.5 && e.telemovel! < 0.02 && vp.modo !== 'ir' && vp.modo !== 'voltar' && VIDA.confronto === 'nada') s.levantar = 'pc'
         }
       }
     } else if (s.modo === 'andar') {
@@ -1133,7 +1145,8 @@ function NPC() {
       // a cabeça vai para onde quem joga olha (até onde o pescoço deixa)
       const off = angulo(JOGADOR.yaw + Math.PI - a.yaw)
       e.olhar!.set(Math.abs(off) < 1.7 ? THREE.MathUtils.clamp(off / 0.32, -1, 1) : 0, THREE.MathUtils.clamp(JOGADOR.pitch / 0.14 / 3, -1, 1))
-    } else if (s.conversa > 0) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
+    } else if (VIDA.confronto === 'discutir' && s.modo === 'sentado' && s.lugar === GARAGEM) olharPara(e, a, olhos, FRENTE_SOFA.x, 1.5, FRENTE_SOFA.z)
+    else if (s.conversa > 0) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
     else if (wPC > 0.5) olharPara(e, a, olhos, 7.53, 0.99, 3.6)
     else if (s.modo === 'sala') olharPara(e, a, olhos, OLHOS_SALA.x, OLHOS_SALA.y, OLHOS_SALA.z)
     else if (wTV > 0.5) olharPara(e, a, olhos, TV_ECRA.x, TV_ECRA.y, TV_ECRA.z)

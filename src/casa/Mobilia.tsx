@@ -9,6 +9,7 @@ import { SOFA_SALA } from './sofaSala'
 import { CamaSoneca } from './Cama'
 import { CadeiraGaming } from './Cadeira'
 import { GUARNICAO, temGuarnicao } from './PortasInteriores'
+import { COLISOES_CENTRO } from './CentroControlo'
 
 function useTexturas() {
   return useMemo(() => {
@@ -1443,4 +1444,5 @@ export const COLISOES_MOVEIS: (readonly [number, number, number, number] | reado
   [12.02, 5.5, 12.7, 7.85], // armário e arca da garagem
   [14.0, 5.55, 14.8, 7.05, -1, 0.55], // mesinha da garagem
   [15.09, 4.85, 16.0, 7.15, -1, 0.9], // sofá da garagem (só até ao encosto: sentado, a cabeça fica por cima)
+  ...COLISOES_CENTRO, // secretária e cadeira do centro de controlo, no quarto da mãe (CentroControlo.tsx)
 ]

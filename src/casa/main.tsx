@@ -32,6 +32,8 @@ import { SOU_SONECA } from './quemJoga'
 import { LUTA } from './luta'
 import { LutaHUD } from './LutaHUD'
 import { LutaMotor } from './LutaMotor'
+import { CentroControlo } from './CentroControlo'
+import { CameraGaragem } from './CameraGaragem'
 import { DIVISOES, divisaoEm } from './planta'
 import './casa.css'
 
@@ -98,6 +100,11 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       <PortasInteriores />
       <Personaije />
       <Soneca />
+      {/* a câmara da garagem e o centro de controlo do Personaije (a câmara desenha o que vê depois dos NPCs) */}
+      <Estatico>
+        <CentroControlo />
+        <CameraGaragem />
+      </Estatico>
       <CasotaSimao />
       <Hotbox />
       <Stash />

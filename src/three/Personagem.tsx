@@ -191,6 +191,9 @@ const TORCAO_F = [0.2, 0.5, 0.8]
 const ss = THREE.MathUtils.smoothstep
 /** O Personaije firma primeiro os pés e só depois recua a anca. */
 export const progressoSentar = (t: number) => ss(t, 0.12, 1)
+/** outras câmaras que estão a desenhar a cena (a da garagem, quando alguém vê o monitor): com `poupar`, quem estiver
+ *  à vista de uma delas também faz a pose e se desenha */
+export const OUTRAS_VISTAS = new Set<THREE.Camera>()
 const clamp = THREE.MathUtils.clamp
 /** sobe de 0 a 1 entre a e b e volta a 0 entre c e d (suave) */
 const janela = (e: number, a: number, b: number, c: number, d: number) => ss(e, a, b) * (1 - ss(e, c, d))
@@ -886,6 +889,11 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
       vista.fr.setFromProjectionMatrix(vista.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse))
       cena.getWorldPosition(vista.esfera.center).y += 0.9
       cena.visible = vista.fr.intersectsSphere(vista.esfera)
+      for (const o of OUTRAS_VISTAS) {
+        if (cena.visible) break
+        vista.fr.setFromProjectionMatrix(vista.m.multiplyMatrices(o.projectionMatrix, o.matrixWorldInverse))
+        cena.visible = vista.fr.intersectsSphere(vista.esfera)
+      }
       // ao longe (muitas vezes atrás de paredes) a pose só se refaz de 3 em 3 frames: não se nota e poupa a IK
       const longe = vista.esfera.center.distanceTo(c.position) > 7 && vista.n++ % 3 !== 0
       if (!cena.visible || longe) {
