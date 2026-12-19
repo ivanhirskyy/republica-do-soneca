@@ -44,6 +44,7 @@ function Topo() {
         <a href="#simao">Don Simão</a>
         <a href="#personaije">Personaije</a>
         <a href="#feitos">Feitos</a>
+        <a href={import.meta.env.BASE_URL + 'casa.html'}>Residência</a>
       </nav>
     </header>
   )
@@ -90,6 +91,9 @@ function Heroi() {
           <button className="btn btn--fantasma-claro btn--grande" onClick={homenagear}>
             Prestar homenagem
           </button>
+          <a className="btn btn--fantasma-claro btn--grande" href={import.meta.env.BASE_URL + 'casa.html'}>
+            Ser o Soneca na Residência
+          </a>
         </div>
         <p className="heroi__contador" aria-live="polite">
           {homenagens === 0

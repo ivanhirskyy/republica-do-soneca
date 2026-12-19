@@ -1,8 +1,8 @@
-// A tosse gravada (duas amostras, já cortadas e com o mesmo volume): calha uma das duas, nunca a mesma duas vezes
-// seguidas, e um pouco mais aguda ou mais grave de cada vez. Cada tosse é uma cópia do <audio> carregado, para
-// poderem tossir dois ao mesmo tempo sem se cortarem.
+// A tosse gravada (já cortada e com o volume acertado), um pouco mais aguda ou mais grave de cada vez. Com mais de
+// uma amostra na lista, calha uma ao calhas e nunca a mesma duas vezes seguidas. Cada tosse é uma cópia do <audio>
+// carregado, para poderem tossir dois ao mesmo tempo sem se cortarem.
 
-const FICHEIROS = ['sons/tosse-1.mp3', 'sons/tosse-2.mp3']
+const FICHEIROS = ['sons/tosse-2.mp3']
 
 let amostras: HTMLAudioElement[] = []
 let ultima = -1
