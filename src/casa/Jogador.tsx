@@ -2,12 +2,17 @@
 // lado direito olha. Colisão com as paredes em 2D (círculo contra caixas).
 // Como Rei Soneca (quemJoga.ts) a câmara fica atrás do ombro e chega-se à cabeça quando há uma parede atrás; V passa
 // para a primeira pessoa. Quando o Soneca anda sozinho (JOGADOR.auto) os pés são dele e a câmara só o segue.
+// A câmara não sai pelas janelas, chega-se à frente depressa quando bate e volta para trás devagar; encostada à
+// cabeça o corpo desvanece-se (corpoSoneca.ts). Na porrada: tremor com os socos e, no K.O. final, aproxima-se.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { altura, divisaoEm } from './planta'
+import { ABERTURAS, altura, divisaoEm } from './planta'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { chao } from './rua'
+import { CORPO } from './corpoSoneca'
+import { LUTA, tempoLuta } from './luta'
+import { cobrir, CORTINA } from './transicao'
 
 const OLHOS = 1.62
 const RAIO = 0.22
@@ -21,6 +26,24 @@ const OMBRO = 0.32
 const CIMA = 0.18
 /** a câmara não entra nas paredes: fica a esta distância delas */
 const FOLGA = 0.1
+/** os vãos das janelas (o vidro): quem joga não passa por eles de qualquer maneira (o peitoril), mas a câmara passava
+ *  e ia ver a casa lá de fora */
+const JANELAS: readonly number[][] = ABERTURAS.filter((a) => a.tipo === 'janela').map((a) =>
+  a.o === 'h' ? [a.de, a.em - 0.08, a.de + a.larg, a.em + 0.08, 0.9, 2.2] : [a.em - 0.08, a.de, a.em + 0.08, a.de + a.larg, 0.9, 2.2],
+)
+/** ao voltar para trás (deixou de bater) espera um nadinha e vai devagar; a chegar à frente, quase de uma vez */
+const SOLTA_ESPERA = 0.25
+const SOLTA_VEL = 2.2
+const SOLTA_MAX = 1.6
+const ENTRA_VEL = 22
+/** o corpo desvanece-se com a câmara a menos disto da cabeça (de todo a de baixo) */
+const DESVANECE: readonly [number, number] = [0.3, 0.6]
+/** com a câmara perto da cabeça abre-se um pouco a lente (graus a mais, de todo a menos de PERTO m) */
+const ABRE_LENTE = 8
+const PERTO = 0.5
+const LONGE_LENTE = 1.15
+/** quem pediu menos movimento no sistema: os tremores e o zoom do K.O. ficam mais leves */
+const MENOS_MOVIMENTO = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
 
 /** x0, z0, x1, z1 e, opcional, a altura de baixo e de cima (por omissão é coisa do rés-do-chão) */
 type Caixa2 = readonly number[]
@@ -138,6 +161,13 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
   /** qual das OPCOES a câmara está a usar, e o ombro, altura e distância de agora (deslizam de uma para a outra) */
   const opcao = useRef(0)
   const jeito = useRef([OMBRO, CIMA, 1])
+  /** há quanto tempo a câmara deixou de bater (para só voltar para trás passado um nadinha) */
+  const solta = useRef(0)
+  /** graus a mais na lente (perto da cabeça) */
+  const lente = useRef(0)
+  /** as caixas para a câmara: as de quem joga e os vidros das janelas */
+  const caixasCam = useRef<readonly Caixa2[]>([])
+  if (caixasCam.current.length !== caixas.length + JANELAS.length) caixasCam.current = [...caixas, ...JANELAS]
 
   // (para os testes: virar a câmara sem rato preso)
   useEffect(() => {
@@ -146,7 +176,8 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       ang.current.yaw = y
       ang.current.pitch = p
     }
-  }, [])
+    ;(window as unknown as { __camara: THREE.Camera }).__camara = camera
+  }, [camera])
 
   useEffect(() => {
     const el = gl.domElement
@@ -195,12 +226,12 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     if (SOU_SONECA && JOGADOR.auto && !primeira && performance.now() - mexeu.current > 1500) {
       // (encostado a uma parede, como sentado no sofá da garagem, vê-se de lado ou de frente)
       const base = JOGADOR.yawCorpo + Math.PI
-      const fica = livreAte(JOGADOR.pos, atras(base + volta.current, ang.current.pitch), alt.current, caixas) * ATRAS >= 1.0
+      const fica = livreAte(JOGADOR.pos, atras(base + volta.current, ang.current.pitch), alt.current, caixasCam.current) * ATRAS >= 1.0
       if (!fica) {
         let melhor = 0
         let longe = -1
         for (const v of VOLTAS) {
-          const l = livreAte(JOGADOR.pos, atras(base + v, ang.current.pitch), alt.current, caixas)
+          const l = livreAte(JOGADOR.pos, atras(base + v, ang.current.pitch), alt.current, caixasCam.current)
           if (l * ATRAS >= 1.1) {
             melhor = v
             break
@@ -226,7 +257,8 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       const d = Math.atan2(Math.sin(quer - ang.current.yaw), Math.cos(quer - ang.current.yaw))
       const solto = performance.now() - mexeu.current > 450
       ang.current.yaw += d * Math.min(1, dt * (solto ? 6 : 1.5))
-      if (solto && !primeira) ang.current.pitch += (-0.22 - ang.current.pitch) * Math.min(1, dt * 3)
+      // (no K.O. final olha mais para baixo, para quem caiu)
+      if (solto && !primeira) ang.current.pitch += (-0.22 - 0.3 * LUTA.zoomKO - ang.current.pitch) * Math.min(1, dt * 3)
     }
     ang.current.yaw -= t.dx * SENS * 1.6
     ang.current.pitch = THREE.MathUtils.clamp(ang.current.pitch - t.dy * SENS * 1.6, pMin, pMax)
@@ -247,6 +279,8 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     const p = pos.current
     JOGADOR.direcao.set(fr.current.x * f + di.current.x * l, fr.current.z * f + di.current.z * l)
     if (JOGADOR.teleporte) {
+      // um salto de sítio fica escondido num piscar de preto (ao entrar e sair do ringue já está preto)
+      if (SOU_SONECA && LUTA.fase !== 'entrar' && LUTA.fase !== 'sair' && CORTINA.k < 0.9) cobrir()
       p.copy(JOGADOR.teleporte)
       JOGADOR.corpo.copy(p)
       pe.current = alt.current = chao(p.x, p.y, 0)
@@ -272,10 +306,12 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       dz = (fr.current.z * f + di.current.z * l) * v
       // os empurrões (esquivar, avançar com o soco, levar) somam-se e gastam-se depressa
       const em = JOGADOR.empurrao
-      if (em.lengthSq() > 1e-6) {
-        dx += em.x * dt
-        dz += em.y * dt
-        em.multiplyScalar(Math.exp(-dt * 7))
+      // (no instante parado de um soco que entra os empurrões esperam, e na câmara lenta vão devagar)
+      const tl = JOGADOR.arena ? tempoLuta() : 1
+      if (em.lengthSq() > 1e-6 && tl > 0) {
+        dx += em.x * dt * tl
+        dz += em.y * dt * tl
+        em.multiplyScalar(Math.exp(-dt * tl * 7))
       }
       if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
       else dx = 0
@@ -303,12 +339,19 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
     const tm = performance.now() / 1000
     // a tossir: a câmara dá esticões ao ritmo da tosse
     const ab = SOU_SONECA ? JOGADOR.abanao : 0
-    const esticao = (ab > 0.001 ? ab * Math.max(0, Math.sin(tm * 18)) ** 6 : 0) + (SOU_SONECA ? JOGADOR.tremor * Math.sin(tm * 47) * 0.6 : 0)
+    // os socos: um tremor irregular (soma de senos desencontrados), do tamanho do soco (JOGADOR.tremor, posto pelo
+    // luta.ts conforme o dano), que se gasta depressa
+    const menos = MENOS_MOVIMENTO?.matches ? 0.35 : 1
+    const tr = SOU_SONECA ? JOGADOR.tremor * menos : 0
+    const esticao = (ab > 0.001 ? ab * Math.max(0, Math.sin(tm * 18)) ** 6 : 0) + tr * (Math.sin(tm * 47) * 0.45 + Math.sin(tm * 71 + 1.3) * 0.25)
+    const tremorLado = tr * (Math.sin(tm * 53 + 0.7) * 0.016 + Math.sin(tm * 89) * 0.008)
     JOGADOR.tremor *= Math.exp(-dt * 9)
-    eu.current.set(ang.current.pitch + Math.sin(tm * 0.9) * 0.025 * moca - esticao * 0.04, yaw + Math.sin(tm * 0.37) * 0.03 * moca + esticao * 0.012 * Math.sin(tm * 7), Math.sin(tm * 0.55) * 0.07 * moca)
+    eu.current.set(ang.current.pitch + Math.sin(tm * 0.9) * 0.025 * moca - esticao * 0.04, yaw + Math.sin(tm * 0.37) * 0.03 * moca + esticao * 0.012 * Math.sin(tm * 7) + tremorLado, Math.sin(tm * 0.55) * 0.07 * moca + tremorLado * 0.6)
     camera.quaternion.setFromEuler(eu.current)
     const cam = camera as THREE.PerspectiveCamera
-    const fov = 60 + 7 * moca * (0.5 + 0.5 * Math.sin(tm * 0.45))
+    // no K.O. final a lente fecha (aproxima-se); perto da cabeça abre-se um pouco (não se fica com a nuca no ecrã todo)
+    const zoomKO = SOU_SONECA ? LUTA.zoomKO * (MENOS_MOVIMENTO?.matches ? 0.4 : 1) : 0
+    const fov = 60 + 7 * moca * (0.5 + 0.5 * Math.sin(tm * 0.45)) + lente.current - 14 * zoomKO
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov
       cam.updateProjectionMatrix()
@@ -327,6 +370,8 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
       if (primeira) {
         camera.position.copy(c)
         JOGADOR.colado = false
+        CORPO.opac = 1
+        lente.current = 0
       } else {
         // atrás da cabeça e por cima do ombro; avança-se pelo segmento até bater em alguma coisa
         // de cada sítio possível, até onde se chega sem bater; fica-se no de agora enquanto não houver um bem melhor
@@ -337,9 +382,11 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
         let melhor = 0
         let longe = -1
         // na porrada a câmara afasta-se (vê-se os dois) e vai mais para o lado
-        const ka = JOGADOR.arena ? 1.6 : 1
+        // (no K.O. final chega-se mais perto)
+        const ka = JOGADOR.arena ? 1.6 - 0.45 * zoomKO : 1
+        const cs = caixasCam.current
         OPCOES.forEach(([om, ci, lo], i) => {
-          const d = livreAte(c, atras(yaw, ang.current.pitch, om * ka, ci, lo * ka), alt.current, caixas) * TRAS.length()
+          const d = livreAte(c, atras(yaw, ang.current.pitch, om * ka, ci, lo * ka), alt.current, cs) * TRAS.length()
           if (serve < 0 && d >= (i === opcao.current ? SERVE_AGORA : SERVE)) serve = i
           if (d > longe + 0.05) {
             longe = d
@@ -354,13 +401,22 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
         op.forEach((v, i) => (j[i] += (v * (i === 1 || opcao.current < 0 ? 1 : ka) - j[i]) * Math.min(1, dt * 6)))
         tras.current.copy(atras(yaw, ang.current.pitch, j[0], j[1], j[2]))
         const comp = tras.current.length()
-        const alvo = livreAte(c, tras.current, alt.current, caixas) * comp
-        // bate: chega-se logo à frente; deixou de bater: afasta-se devagar
-        dist.current = alvo < dist.current ? alvo : dist.current + (alvo - dist.current) * Math.min(1, dt * 3)
+        const alvo = livreAte(c, tras.current, alt.current, cs) * comp
+        // bate: chega-se à frente quase de uma vez (com a folga das paredes para suavizar os toques pequenos);
+        // deixou de bater: espera um nadinha e afasta-se devagar (sem ir e vir ao passar rente a uma parede)
+        if (alvo < dist.current) {
+          dist.current = Math.min(alvo + FOLGA * 0.8, dist.current - (dist.current - alvo) * Math.min(1, dt * ENTRA_VEL))
+          solta.current = 0
+        } else {
+          solta.current += dt
+          if (solta.current > SOLTA_ESPERA) dist.current += Math.min((alvo - dist.current) * Math.min(1, dt * SOLTA_VEL), SOLTA_MAX * dt)
+        }
         const s = Math.min(1, dist.current / comp)
         const cx = c.x + tras.current.x * s
         const cz = c.z + tras.current.z * s
         camera.position.set(cx, altCam(cx, c.y + tras.current.y * s, cz, alt.current), cz)
+        // o tremor dos socos também abana um nadinha o sítio da câmara
+        if (tr > 0.01) camera.position.y += tr * Math.sin(tm * 61) * 0.02
         // mais por cima, a olhar mais para baixo: a cabeça fica uns 20° abaixo do meio do ecrã
         const w = THREE.MathUtils.clamp((j[1] - CIMA) / (DE_CIMA[1] - CIMA), 0, 1)
         if (w > 0.01) {
@@ -371,9 +427,13 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
             camera.quaternion.setFromEuler(eu.current)
           }
         }
-        // encostada à cabeça a câmara via o cabelo por dentro: passa a olhar dos olhos
+        // encostada à cabeça a câmara via o cabelo por dentro: o corpo desvanece-se e, mesmo rente, a câmara desliza
+        // para os olhos (sem saltar)
         JOGADOR.colado = dist.current < 0.35
-        if (JOGADOR.colado) camera.position.copy(c)
+        CORPO.opac = THREE.MathUtils.smoothstep(dist.current, DESVANECE[0], DESVANECE[1])
+        if (dist.current < 0.3) camera.position.lerp(c, 1 - THREE.MathUtils.smoothstep(dist.current, 0.1, 0.3))
+        const abre = ABRE_LENTE * (1 - THREE.MathUtils.smoothstep(dist.current, PERTO, LONGE_LENTE))
+        lente.current += (abre - lente.current) * Math.min(1, dt * 4)
       }
     }
     const chave = `${p.x.toFixed(1)},${p.y.toFixed(1)},${pe.current.toFixed(1)}`

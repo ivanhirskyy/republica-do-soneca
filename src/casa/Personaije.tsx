@@ -8,7 +8,7 @@
 // ?personaije=sala começa já a fumar na sala, ?personaije=ir sai logo do quarto e ?personaije=0 tira-o de casa.
 // Descansa sentado no centro de controlo (CentroControlo.tsx), a ver a câmara da garagem: quando o Soneca acende lá
 // uma ganza, às vezes vai lá discutir com ele e volta (confronto.ts; modo 'garagem').
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Personagem, PERSONAIJE, progressoSentar, type AlvoMao, type EstadoPersonagem, type PersonagemHandle } from '../three/Personagem'
@@ -16,7 +16,8 @@ import { aFalar, dizer } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { angulo, caixaNPC, mover, olharPara, partir, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
-import { OCUPANTES } from './portas'
+import { abrirPorta, OCUPANTES, portaAberta } from './portas'
+import { gerarParedes } from './paredes'
 import { ASSENTO_SALA, OLHOS_SALA, PES_SALA } from './sofaSala'
 import { desafiar, LUTA, poseLuta, quedaKO } from './luta'
 import { useAcoes } from './acoes'
@@ -53,6 +54,43 @@ const YAW_QUARTO = CENTRO.yaw
 const YAW_SALA = Math.PI / 2
 
 const PASSADA: Passada = { vmax: 0.95, acel: 1.6, vira: 3.2, andarVel: PERSONAIJE.andarVel }
+/** a caminho da garagem vai com pressa: passo apressado à vista (o clipe de andar acelera com a velocidade, os pés não
+ *  patinam) e, onde ninguém o vê (atrás das paredes, nas traseiras), ainda mais depressa. Assim chega em ~12 s */
+const PRESSA: Passada = { vmax: 2.0, acel: 4, vira: 7, andarVel: PERSONAIJE.andarVel }
+const PRESSA_ESCONDIDO: Passada = { ...PRESSA, vmax: 3.4 }
+/** com pressa abre as portas antes de lá chegar (não pára à frente delas) */
+const ABRE_ANTES = 2.6
+/** as paredes à altura dos olhos (as janelas deixam ver), em 2D: x0, z0, x1, z1 */
+const PAREDES_OLHOS = gerarParedes()
+  .caixas.filter((c) => c.cy - c.sy / 2 < 1.5 && c.cy + c.sy / 2 > 1.5)
+  .map((c) => [c.cx - c.sx / 2, c.cz - c.sz / 2, c.cx + c.sx / 2, c.cz + c.sz / 2])
+/** o segmento de (ax, az) a (bx, bz) passa por alguma parede? (slab test em 2D) */
+function tapado(ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax
+  const dz = bz - az
+  for (const [x0, z0, x1, z1] of PAREDES_OLHOS) {
+    let t0 = 0
+    let t1 = 1
+    let ok = true
+    for (const [o, d, lo, hi] of [
+      [ax, dx, x0, x1],
+      [az, dz, z0, z1],
+    ]) {
+      if (Math.abs(d) < 1e-9) {
+        if (o < lo || o > hi) ok = false
+      } else {
+        const ta = (lo - o) / d
+        const tb = (hi - o) / d
+        t0 = Math.max(t0, Math.min(ta, tb))
+        t1 = Math.min(t1, Math.max(ta, tb))
+      }
+      if (!ok || t0 > t1) break
+    }
+    if (ok && t0 <= t1) return true
+  }
+  return false
+}
+const VISTA = { fr: new THREE.Frustum(), m: new THREE.Matrix4(), p: new THREE.Vector3() }
 const RAIO = 0.24
 const LONGE = new THREE.Vector3(1e4, 0, 1e4)
 /** passas por cigarro */
@@ -84,6 +122,7 @@ export function Personaije() {
 }
 
 function NPC() {
+  const camera = useThree((s) => s.camera)
   const grupo = useRef<THREE.Group>(null)
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
@@ -239,6 +278,7 @@ function NPC() {
 
     let vAlvo = 0
     let yawAlvo = a.yaw
+    let passada = PASSADA
     let cigarro = 0
     let sentar = 0
     if (s.modo === 'casa') {
@@ -252,7 +292,7 @@ function NPC() {
         s.vistas = CONFRONTO.acesas
         if (!s.sair && e.sentar! > 0.9 && VIDA.soneca.modo === 'garagem' && VIDA.confronto === 'nada' && vaiConfrontar()) {
           s.sair = 'garagem'
-          s.saiEm = s.t + 2.2
+          s.saiEm = s.t + 1.2
           p.current?.gesto('apontar')
           if (perto < 6) dizer(NOME, FALAS_REPARAR[Math.floor(Math.random() * FALAS_REPARAR.length)], 2.6)
         }
@@ -333,7 +373,19 @@ function NPC() {
       // a andar pela rota
       // o Soneca sentado (quem joga) não sai da frente: contorna-o em vez de esperar por ele
       const sentado = SOU_SONECA && ['pc', 'garagem', 'tv', 'cama'].includes(VIDA.soneca.modo)
-      const r = seguirRota(a, dt, PASSADA, sentado ? LONGE : cam, () => dizer(NOME, LICENCA))
+      // a caminho da garagem vai com pressa (ver PRESSA); abre as portas à frente antes de lá chegar
+      const pressa = a.rota === PARA_GARAGEM
+      if (pressa) {
+        for (let j = a.i; j <= Math.min(a.i + 1, a.rota.length - 1); j++) {
+          const pt = a.rota[j]
+          if (pt.porta && !portaAberta(pt.porta) && Math.hypot(pt.x - a.pos.x, pt.z - a.pos.y) < ABRE_ANTES) abrirPorta(pt.porta)
+        }
+        // à vista de quem joga (na câmara dele e sem paredes no meio) vai a passo apressado; escondido, mais depressa
+        VISTA.fr.setFromProjectionMatrix(VISTA.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+        const visto = Math.hypot(cam.x - a.pos.x, cam.z - a.pos.y) < 3 || (VISTA.fr.containsPoint(VISTA.p.set(a.pos.x, 1.2, a.pos.y)) && !tapado(camera.position.x, camera.position.z, a.pos.x, a.pos.y))
+        passada = visto ? PRESSA : PRESSA_ESCONDIDO
+      }
+      const r = seguirRota(a, dt, passada, sentado ? LONGE : cam, () => dizer(NOME, LICENCA))
       vAlvo = r.vAlvo
       yawAlvo = r.yawAlvo
       if (r.chegou) {
@@ -356,9 +408,14 @@ function NPC() {
       cigarro = Math.max(cigarro, e.cigarro > 0.5 ? 1 : 0)
     }
 
-    mover(a, e, vAlvo, yawAlvo, dt, PASSADA, s.modo === 'ir' || s.modo === 'voltar')
+    mover(a, e, vAlvo, yawAlvo, dt, passada, s.modo === 'ir' || s.modo === 'voltar')
+    // (com pressa o clipe vai ao ritmo da velocidade de agora, não da máxima, e o tronco vai inclinado para a frente)
+    if (passada !== PASSADA) e.ritmo = Math.max(PASSADA.vmax, a.v) / PERSONAIJE.andarVel
+    const pressa = s.modo === 'ir' && a.rota === PARA_GARAGEM
+    e.inclinar = THREE.MathUtils.damp(e.inclinar ?? 0, pressa ? 0.12 * Math.min(1, a.v / PRESSA.vmax) : 0, 6, dt)
     e.cigarro = THREE.MathUtils.clamp(e.cigarro + Math.sign(cigarro - e.cigarro) * dt * 1.4, 0, 1)
-    e.sentar = THREE.MathUtils.clamp(e.sentar! + Math.sign(sentar - e.sentar!) * dt * 0.9, 0, 1)
+    // (levanta-se mais depressa quando vai à garagem)
+    e.sentar = THREE.MathUtils.clamp(e.sentar! + Math.sign(sentar - e.sentar!) * dt * (s.sair === 'garagem' && sentar === 0 ? 2.2 : 0.9), 0, 1)
     if (s.modo === 'fumar' || s.modo === 'casa') e.assento = s.modo === 'fumar' ? ASSENTO_SALA : CENTRO.assento
     // cabeça: na discussão olha para o Soneca; senão segue o jogador se estiver perto e à frente (a andar, olha para
     // o caminho)

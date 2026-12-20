@@ -10,6 +10,9 @@
 //
 // Aqui só há regras e números (sem React): o LutaMotor (dentro do Canvas) chama atualizar() a cada frame e o
 // LutaHUD mostra tudo e passa as teclas (ENTRADA). O Soneca e o Personaije leem a pose de cada um (poseLuta).
+// O sumo: cada soco que entra para tudo um instante (LUTA.paragem) e abana a câmara conforme o dano; o K.O. que acaba
+// o jogo passa a câmara lenta (LUTA.lento) e a câmara aproxima-se (LUTA.zoomKO). Entre rondas a volta ao meio do
+// ringue faz-se com um piscar de preto (transicao.ts).
 import * as THREE from 'three'
 import type { AlvoMao, EstadoPersonagem } from '../three/Personagem'
 import { emitir } from './eventos'
@@ -17,6 +20,7 @@ import { dizer } from './fala'
 import { JOGADOR } from './quemJoga'
 import { PASSEIO } from './rua'
 import { somAr, somDefesa, somKO, somMultidao, somSino, somSoco } from './sons'
+import { escurecer } from './transicao'
 
 export type Acao = 'guarda' | 'jab' | 'direto' | 'carregar' | 'gancho' | 'defender' | 'esquiva' | 'levou' | 'atordoado' | 'ko' | 'provocar' | 'festejar'
 export type Fase = 'nada' | 'entrar' | 'apresentar' | 'luta' | 'ko' | 'fim' | 'sair'
@@ -171,6 +175,11 @@ export const LUTA = {
   pausa: false,
   /** um nadinha parado quando um soco entra (para se sentir) */
   paragem: 0,
+  /** câmara lenta (s de tempo verdadeiro que faltam, a LENTO do ritmo) no K.O. que acaba o jogo */
+  lento: 0,
+  /** a câmara aproxima-se no K.O. final (0 a 1; o Jogador fecha a lente e chega-se) e há quanto tempo foi */
+  zoomKO: 0,
+  zoomT: -1,
   eu: lutador('Rei Soneca', true, 1),
   ele: lutador('Personaije', false, 1.6 / 1.771),
   anuncios: [] as Anuncio[],
@@ -435,7 +444,7 @@ function resolver(at: Lutador) {
   at.stats.maiorCombo = Math.max(at.stats.maiorCombo, at.combo)
   if (at.combo >= 3) anunciar(`${at.combo} seguidos!`, undefined, false, 0.9, at.eu ? 'eu' : 'ele')
   LUTA.efeitos.push({ p: cabeca, forca: clamp(dano / 22, 0.25, 1), defendido: false })
-  LUTA.paragem = 0.035 + 0.05 * clamp(dano / 22, 0, 1)
+  LUTA.paragem = 0.04 + 0.04 * clamp(dano / 22, 0, 1)
   if (alvo.eu || at.eu) JOGADOR.tremor = Math.min(1, JOGADOR.tremor + (alvo.eu ? 0.5 : 0.25) * clamp(dano / 14, 0.4, 1.4))
   if (alvo.eu) LUTA.dor = Math.min(1, LUTA.dor + 0.35 + dano / 30)
   if (!alvo.eu && dano > 16 && Math.random() < 0.5) dizer('Personaije', escolher(FALAS_ELE_LEVOU), 1.6)
@@ -458,6 +467,11 @@ function acabarRonda(vencedor: Lutador | null, como: 'ko' | 'tempo') {
     if (como === 'ko') fazer(perdedor, 'ko')
     if (como === 'ko') somKO()
     fazer(vencedor, 'guarda')
+    // o K.O. que acaba o jogo: câmara lenta e a câmara chega-se
+    if (como === 'ko' && vencedor.rondas >= RONDAS_GANHAR) {
+      LUTA.lento = DURA_LENTO
+      LUTA.zoomT = 0
+    }
   }
   somSino(3)
   const quem = vencedor ? (vencedor.eu ? 'Ronda para o Rei Soneca' : 'Ronda para o Personaije') : 'Ninguém ganha a ronda'
@@ -663,10 +677,23 @@ function mexer(L: Lutador, dt: number) {
   L.vidaVista = Math.max(L.vida, L.vidaVista - dt * (L.vidaVista - L.vida > 15 ? 40 : 18))
 }
 
+/** quanto vale o tempo agora para a luta: 0 no instante parado de um soco, LENTO na câmara lenta do K.O. */
+export const tempoLuta = () => (LUTA.paragem > 0 && LUTA.fase === 'luta' ? 0 : LUTA.lento > 0 ? LENTO : 1)
+const LENTO = 0.3
+const DURA_LENTO = 0.4
+
 /** chamado pelo LutaMotor a cada frame */
 export function atualizar(dtCru: number) {
   if (LUTA.fase === 'nada') return
-  const dt = LUTA.pausa ? 0 : dtCru
+  // (a câmara lenta conta em tempo verdadeiro)
+  const lento = LUTA.lento > 0
+  LUTA.lento = Math.max(0, LUTA.lento - dtCru)
+  if (LUTA.zoomT >= 0) {
+    LUTA.zoomT += dtCru
+    LUTA.zoomKO = ss(LUTA.zoomT, 0, 0.35) * (1 - ss(LUTA.zoomT, 2.4, 3.2))
+    if (LUTA.zoomT > 3.2) LUTA.zoomT = -1
+  } else LUTA.zoomKO = 0
+  const dt = LUTA.pausa ? 0 : lento ? dtCru * LENTO : dtCru
   LUTA.t += dt
   for (const a of LUTA.anuncios) a.t += dt
   LUTA.anuncios = LUTA.anuncios.filter((a) => a.t < a.dur)
@@ -727,6 +754,8 @@ export function atualizar(dtCru: number) {
     }
     const v = LUTA.vencedorRonda
     if (v && LUTA.t > 0.9 && v.acao !== 'festejar') fazer(v, 'festejar', 3)
+    // vem aí outra ronda: um piscar de preto esconde a volta de cada um ao seu lado do ringue
+    if (LUTA.t >= 3.15 && LUTA.t - dt < 3.15 && ![eu, ele].some((L) => L.rondas >= RONDAS_GANHAR)) escurecer(0.22, 0.1, 0.32)
     if (LUTA.t >= 3.4) {
       const venceu = [eu, ele].find((L) => L.rondas >= RONDAS_GANHAR)
       if (venceu) {
@@ -858,6 +887,8 @@ export function poseLuta(L: Lutador, e: EstadoPersonagem, maos: { Left: AlvoMao;
   const a = L.acao
   const t = L.t
   const naLuta = LUTA.naArena && a !== 'ko' && a !== 'festejar' && LUTA.fase !== 'sair'
+  // (parada no instante de um soco, devagar na câmara lenta)
+  dt *= tempoLuta()
   L.wMaos = clamp(L.wMaos + (naLuta ? dt * 4 : -dt * 3), 0, 1)
   let me = GUARDA_E
   let md = GUARDA_D

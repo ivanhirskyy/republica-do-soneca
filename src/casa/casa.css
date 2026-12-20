@@ -1642,3 +1642,13 @@ canvas {
 .a-lutar .som {
   top: 150px;
 }
+/* a cortina das transições (Cortina.tsx): preto com vinheta, por cima do 3D e por baixo dos letreiros */
+.cortina {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, #050505 0%, #050505 35%, #000 75%);
+}

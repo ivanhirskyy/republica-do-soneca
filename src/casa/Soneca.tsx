@@ -23,6 +23,7 @@ import { useAcoes } from './acoes'
 import { aFalar, dizer, precarregar, tocar } from './fala'
 import { useInterativo } from './interacao'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
+import { mostrarCorpo } from './corpoSoneca'
 import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSombra, VIDA, type Andante, type Passada, type Ponto } from './npc'
 import { soprar } from './Hotbox'
 import { puxar, tossir } from './sons'
@@ -1343,7 +1344,7 @@ function NPC() {
         JOGADOR.olhos = olhos
         JOGADOR.desvio.set(-Math.sin(a.yaw) * rec * 2, -Math.cos(a.yaw) * rec * 2)
       }
-      if (grupo.current) grupo.current.visible = !JOGADOR.primeira && !JOGADOR.colado
+      if (grupo.current) mostrarCorpo(grupo.current)
     } else caixaNPC(COLISAO_SONECA, a.pos.x - Math.sin(a.yaw) * rec, a.pos.y - Math.cos(a.yaw) * rec, RAIO, cam)
   })
 

@@ -1,10 +1,11 @@
 // Dentro do Canvas: faz andar a porrada (luta.ts) a cada frame e desenha o que é dela no mundo: o ringue de giz na
-// rua (só durante a porrada), o estoiro de cada soco que entra (estrelinhas brancas e amarelas; na guarda, pó) e
-// os passarinhos... estrelinhas à volta da cabeça de quem está atordoado.
+// rua (só durante a porrada), o estoiro de cada soco que entra (um clarão branco e estrelinhas brancas e amarelas; na
+// guarda, um anel azulado que se abre e umas lascas frias, para se ver logo a diferença) e os passarinhos...
+// estrelinhas à volta da cabeça de quem está atordoado. Na câmara lenta do K.O. as faíscas também vão devagar.
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { atualizar, LUTA, RINGUE } from './luta'
+import { atualizar, LUTA, RINGUE, tempoLuta } from './luta'
 
 function texturaGiz() {
   const n = 512
@@ -65,7 +66,34 @@ function texturaEstrela() {
   return new THREE.CanvasTexture(c)
 }
 
+/** um disco suave (o clarão do soco) ou um anel (a guarda), brancos, para tingir */
+function texturaRedonda(anel: boolean) {
+  const n = 64
+  const c = document.createElement('canvas')
+  c.width = c.height = n
+  const x = c.getContext('2d')!
+  const g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
+  if (anel) {
+    g.addColorStop(0, 'rgba(255,255,255,0)')
+    g.addColorStop(0.62, 'rgba(255,255,255,0)')
+    g.addColorStop(0.8, 'rgba(255,255,255,1)')
+    g.addColorStop(0.9, 'rgba(255,255,255,0.35)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+  } else {
+    g.addColorStop(0, 'rgba(255,255,255,1)')
+    g.addColorStop(0.3, 'rgba(255,255,255,0.7)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+  }
+  x.fillStyle = g
+  x.fillRect(0, 0, n, n)
+  return new THREE.CanvasTexture(c)
+}
+
 const N_FAISCAS = 40
+const N_CLAROES = 6
+/** as cores: o soco que entra é quente, a guarda é fria */
+const COR_SOCO = ['#fff6d8', '#ffc93a', '#ff9a2a']
+const COR_GUARDA = '#7cc6ff'
 export function LutaMotor() {
   const ringue = useRef<THREE.Mesh>(null)
   const giz = useMemo(() => texturaGiz(), [])
@@ -93,28 +121,64 @@ export function LutaMotor() {
       ),
     [estrela],
   )
+  const redondas = useMemo(() => ({ disco: texturaRedonda(false), anel: texturaRedonda(true) }), [])
+  /** os clarões (soco) e os anéis (guarda): crescem e apagam-se depressa */
+  const claroes = useMemo(
+    () =>
+      Array.from({ length: N_CLAROES }, () => {
+        const m = new THREE.SpriteMaterial({ map: redondas.disco, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })
+        const s = new THREE.Sprite(m)
+        s.visible = false
+        s.renderOrder = 5
+        return { s, m, vida: 0, max: 1, de: 0.1, ate: 0.3 }
+      }),
+    [redondas],
+  )
   const prox = useRef(0)
+  const proxC = useRef(0)
 
   useFrame((_, dtCru) => {
-    const dt = Math.min(dtCru, 1 / 20)
-    atualizar(dt)
+    const dtReal = Math.min(dtCru, 1 / 20)
+    atualizar(dtReal)
+    // (as faíscas vão devagar na câmara lenta, mas não param no instante do soco: é aí que rebentam)
+    const dt = dtReal * (LUTA.lento > 0 ? tempoLuta() : 1)
     if (ringue.current) ringue.current.visible = LUTA.naArena
     // os socos que entraram desde o último frame
     for (const ef of LUTA.efeitos) {
-      const n = ef.defendido ? 4 : 6 + Math.round(ef.forca * 8)
+      const n = ef.defendido ? 5 : 6 + Math.round(ef.forca * 8)
       for (let i = 0; i < n; i++) {
         const f = faiscas[prox.current++ % N_FAISCAS]
         f.s.position.copy(ef.p)
         f.v.set(Math.random() - 0.5, Math.random() * 0.8 - 0.2, Math.random() - 0.5)
           .normalize()
-          .multiplyScalar((ef.defendido ? 0.6 : 1.2 + ef.forca * 1.6) * (0.5 + Math.random() * 0.6))
-        f.max = f.vida = ef.defendido ? 0.25 : 0.3 + ef.forca * 0.2
-        f.tam = (ef.defendido ? 0.03 : 0.04 + ef.forca * 0.05) * (0.6 + Math.random() * 0.7)
-        f.m.color.set(ef.defendido ? '#d8d2c4' : Math.random() < 0.5 ? '#fff6d8' : '#ffc93a')
+          .multiplyScalar((ef.defendido ? 0.7 : 1.2 + ef.forca * 1.6) * (0.5 + Math.random() * 0.6))
+        f.max = f.vida = ef.defendido ? 0.22 : 0.3 + ef.forca * 0.2
+        f.tam = (ef.defendido ? 0.025 : 0.04 + ef.forca * 0.05) * (0.6 + Math.random() * 0.7)
+        f.m.color.set(ef.defendido ? COR_GUARDA : COR_SOCO[Math.floor(Math.random() * (ef.forca > 0.6 ? 3 : 2))])
         f.s.visible = true
       }
+      // o soco que entra: um clarão branco que rebenta; a guarda: um anel frio que se abre (como um escudo)
+      const c = claroes[proxC.current++ % N_CLAROES]
+      c.s.position.copy(ef.p)
+      c.m.map = ef.defendido ? redondas.anel : redondas.disco
+      c.m.color.set(ef.defendido ? COR_GUARDA : '#ffffff')
+      c.max = c.vida = ef.defendido ? 0.22 : 0.09 + ef.forca * 0.05
+      c.de = ef.defendido ? 0.07 : 0.16 + ef.forca * 0.22
+      c.ate = ef.defendido ? 0.42 : c.de * 1.5
+      c.s.visible = true
     }
     LUTA.efeitos.length = 0
+    for (const c of claroes) {
+      if (c.vida <= 0) continue
+      c.vida -= dt
+      if (c.vida <= 0) {
+        c.s.visible = false
+        continue
+      }
+      const k = 1 - c.vida / c.max
+      c.s.scale.setScalar(c.de + (c.ate - c.de) * (1 - (1 - k) * (1 - k)))
+      c.m.opacity = 1 - k * k
+    }
     for (const f of faiscas) {
       if (f.vida <= 0) continue
       f.vida -= dt
@@ -150,6 +214,9 @@ export function LutaMotor() {
       </mesh>
       {faiscas.map((f, i) => (
         <primitive key={i} object={f.s} />
+      ))}
+      {claroes.map((c, i) => (
+        <primitive key={'c' + i} object={c.s} />
       ))}
       {tontas.flat().map((s, i) => (
         <primitive key={'t' + i} object={s} />

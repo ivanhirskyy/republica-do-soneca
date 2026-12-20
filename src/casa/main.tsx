@@ -32,6 +32,7 @@ import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from
 import { SOU_SONECA } from './quemJoga'
 import { LUTA } from './luta'
 import { LutaHUD } from './LutaHUD'
+import { Cortina } from './Cortina'
 import { LutaMotor } from './LutaMotor'
 import { Ambiente, BotaoSom } from './Ambiente'
 import { CentroControlo } from './CentroControlo'
@@ -244,6 +245,7 @@ function App() {
       <Canvas shadows camera={{ fov: 60, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura') }}>
         <Cena toque={toque} onDivisao={setDivisao} onAlvo={setAlvo} />
       </Canvas>
+      <Cortina />
       {toqueEcra && <Toques toque={toque} />}
       {mira && (
         <div className={alvo ? 'mira ativa' : 'mira'} aria-hidden="true">
