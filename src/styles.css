@@ -1186,6 +1186,106 @@ input[type='range'] {
   margin-bottom: 1rem;
 }
 
+/* os Feitos da Residência (o jogo), lidos deste aparelho */
+.residencia-feitos {
+  display: grid;
+  gap: 1.1rem;
+  justify-items: start;
+  margin-top: 4rem;
+  padding: 1.8rem clamp(1.2rem, 4vw, 2.5rem) 2rem;
+  background: var(--tinta);
+  border: 2px solid var(--ouro);
+  border-radius: 6px;
+  box-shadow: 8px 8px 0 var(--vermelho-escuro);
+}
+
+.residencia-feitos__cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  width: 100%;
+}
+
+.residencia-feitos__cab h3 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(1.5rem, 3.4vw, 2.2rem);
+  line-height: 1.05;
+  color: var(--ouro);
+}
+
+.residencia-feitos__conta {
+  font-family: var(--display);
+  font-size: 1.2rem;
+  color: rgba(239, 228, 204, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+
+.residencia-feitos__conta span {
+  font-size: 2.2rem;
+  color: var(--ouro);
+}
+
+.residencia-feitos__texto {
+  max-width: 62ch;
+  opacity: 0.88;
+}
+
+.residencia-feitos__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 0.9rem 1.6rem;
+}
+
+.residencia-feitos__lista li {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(239, 228, 204, 0.18);
+}
+
+.residencia-feitos__lista strong {
+  display: block;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 112;
+  line-height: 1.2;
+}
+
+.residencia-feitos__lista span {
+  display: block;
+  font-size: 0.92rem;
+  opacity: 0.78;
+  line-height: 1.4;
+}
+
+.residencia-feitos__estrela {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  fill: var(--ouro);
+}
+
+.residencia-feitos .btn {
+  --sombra: var(--vermelho-escuro);
+  margin-top: 0.4rem;
+}
+
+.residencia-feitos--vazio {
+  border-style: dashed;
+}
+
+.residencia-feitos--vazio .residencia-feitos__conta span {
+  color: var(--papel);
+}
+
 /* ---------- Rodapé ---------- */
 
 .rodape {

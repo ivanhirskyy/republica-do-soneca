@@ -35,6 +35,7 @@ import { BAFOS, enrolada, faltaParaEnrolar, INV, tirarGanza, type Qualidade } fr
 import { OCUPANTES } from './portas'
 import { OLHOS_SALA } from './sofaSala'
 import { CONFRONTO, FRENTE_SOFA } from './confronto'
+import { emitir } from './eventos'
 
 const BASE = import.meta.env.BASE_URL
 const SONECA: Modelo = {
@@ -888,6 +889,7 @@ function NPC() {
             if (s.acendeu < 0 && s.t > s.proxima && e.cigarro > 0.95) {
               s.acendeu = s.t
               CONFRONTO.acesas++
+              if (EU) emitir('ganza-acesa', { qual: s.qual })
               const longeI = EU ? 0 : Math.hypot(JOGADOR.pos.x - a.pos.x, JOGADOR.pos.z - a.pos.y)
               if (longeI < 8) acenderAmostra(EU ? 1 : THREE.MathUtils.clamp(1.1 - longeI / 8, 0, 1))
               p.current?.gesto('fumar')
@@ -966,6 +968,7 @@ function NPC() {
               else tossir(7, volT)
               if (EU || longe < 6) dizer(NOME, '*engasga-se e tosse-se todo* Cof! Cof! Cof!', 3)
               if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + 0.12)
+              if (EU) emitir('tosse')
               soprar(0.03)
             }
             // o bafo acabou de puxar: a moca e o fumo na garagem (hotbox) contam pelo que puxou e pela força
@@ -975,6 +978,7 @@ function NPC() {
               const f = e.forcaBafo
               if (EU) JOGADOR.moca = Math.min(1, JOGADOR.moca + gastou * (0.08 + 0.06 * f))
               soprar(0.045 * gastou * (0.8 + 0.4 * f))
+              if (EU) emitir('bafo', { forca: f, gastou })
             }
             e.consumido = Math.min(1, s.fumadas / n)
             if (EU && livre && s.fumadas < n - 0.05) {
@@ -995,6 +999,7 @@ function NPC() {
               s.ganza = 'atirar'
               s.acabou = s.t
               p.current?.gesto('atirar')
+              if (EU) emitir('ganza-acabada', { qual: s.qual })
             }
           }
           // (se o gesto for cortado a meio, a beata sai na mesma)

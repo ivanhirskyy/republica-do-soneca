@@ -1,6 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import Senhas from './components/Senhas'
-import { ARQUIVO, FEITOS, FRASES, TICKER, type Foto } from './data'
+import { ARQUIVO, FEITOS, FEITOS_RESIDENCIA, FRASES, TICKER, type Foto } from './data'
+import { FEITOS_CASA } from './casa/conquistas'
+import { CHAVE_PROGRESSO, lerProgresso } from './casa/progresso'
 import { usePersistente } from './store'
 import type { EstatuaHandle } from './three/EstatuaReal'
 import type { SimaoHandle } from './three/Simao'
@@ -356,6 +358,53 @@ function Personaije({ onToast }: { onToast: (m: string) => void }) {
   )
 }
 
+/** os feitos desbloqueados na Residência (casa.html) neste aparelho: lê a mesma chave do localStorage que o jogo */
+function FeitosResidencia() {
+  const [feitos, setFeitos] = useState<Record<string, number>>({})
+  useEffect(() => {
+    const ler = () => setFeitos(lerProgresso().feitos)
+    ler()
+    // (jogou noutro separador: atualiza)
+    const mudou = (e: StorageEvent) => (e.key === null || e.key === CHAVE_PROGRESSO) && ler()
+    addEventListener('storage', mudou)
+    return () => removeEventListener('storage', mudou)
+  }, [])
+  const tem = FEITOS_CASA.filter((f) => feitos[f.id]).sort((a, b) => feitos[b.id] - feitos[a.id])
+  const casa = import.meta.env.BASE_URL + 'casa.html'
+  const T = FEITOS_RESIDENCIA
+  return (
+    <div className={tem.length ? 'residencia-feitos' : 'residencia-feitos residencia-feitos--vazio'}>
+      <div className="residencia-feitos__cab">
+        <h3>{T.titulo}</h3>
+        <p className="residencia-feitos__conta" aria-label={`${tem.length} de ${FEITOS_CASA.length} feitos`}>
+          <span>{tem.length}</span>/{FEITOS_CASA.length}
+        </p>
+      </div>
+      {tem.length ? (
+        <>
+          <p className="residencia-feitos__texto">{T.texto}</p>
+          <ul className="residencia-feitos__lista">
+            {tem.map((f) => (
+              <li key={f.id}>
+                <Estrela className="residencia-feitos__estrela" />
+                <div>
+                  <strong>{f.titulo}</strong>
+                  <span>{f.texto}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="residencia-feitos__texto">{T.vazio}</p>
+      )}
+      <a className="btn btn--ouro" href={casa}>
+        {tem.length ? T.ir : T.comecar}
+      </a>
+    </div>
+  )
+}
+
 function Feitos() {
   const [promessas, setPromessas] = usePersistente('soneca:promessas', 0)
   return (
@@ -375,6 +424,7 @@ function Feitos() {
           </li>
         ))}
       </ul>
+      <FeitosResidencia />
       <div className="promessa">
         <p className="promessa__num" aria-live="polite">
           {promessas + 412}

@@ -12,6 +12,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as clonarComEsqueleto } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { useAcoes } from './acoes'
+import { emitir } from './eventos'
 import { dizer } from './fala'
 import { useInterativo } from './interacao'
 import { angulo, caixaNPC, texturaSombra } from './npc'
@@ -338,10 +339,12 @@ function Cao() {
       const surdo = s.preguica <= 0 && Math.random() < (s.modo === 'dormir' ? 0.35 : 0.12)
       if (surdo) {
         s.preguica = 15
+        emitir('simao-chamado', { veio: false })
         dizer(NOME, s.modo === 'dormir' ? '*abre um olho... e volta a dormir*' : '*finge que não ouviu*', 2.6)
         return
       }
       s.preguica = 0
+      emitir('simao-chamado', { veio: true })
       s.interesse = Math.max(s.interesse, 40)
       s.senta = 0
       const dormia = s.modo === 'dormir'
@@ -410,6 +413,7 @@ function Cao() {
       s.senta = 0
       // com festinhas fica com vontade de te seguir mais um bocado
       s.interesse = Math.min(Math.max(s.interesse, 0) + 35, 80)
+      emitir('simao-festinha')
       dizer(NOME, ['*abana o rabo todo*', 'Au! *lambe-te a mão*', '*vira a barriga para cima... quase*', '*fecha os olhos de contente*'][s.falas++ % 4], 3)
     },
   }))
@@ -437,6 +441,7 @@ function Cao() {
     s.senta = Math.max(0, s.senta - dt)
     s.ola -= dt
     const segue = s.interesse > 0
+    if (segue && SOU_SONECA && dDono < 4 && s.modo !== 'dormir') emitir('simao-segue', { dt })
     if (seguia && !segue && (s.modo === 'parado' || s.modo === 'ir')) {
       if (Math.random() < 0.6) dizer(NOME, escolher(['*boceja e vai à vida dele*', '*perde o interesse e vai cheirar outra coisa*', '*suspira e afasta-se*']), 2.6)
       s.modo = 'parado'

@@ -12,6 +12,7 @@
 // LutaHUD mostra tudo e passa as teclas (ENTRADA). O Soneca e o Personaije leem a pose de cada um (poseLuta).
 import * as THREE from 'three'
 import type { AlvoMao, EstadoPersonagem } from '../three/Personagem'
+import { emitir } from './eventos'
 import { dizer } from './fala'
 import { JOGADOR } from './quemJoga'
 import { PASSEIO } from './rua'
@@ -237,6 +238,7 @@ export function desafiar() {
   LUTA.geracao++
   LUTA.escolha = null
   dizer('Rei Soneca', 'Vamos resolver isto lá fora!', 2.4)
+  emitir('porrada-desafio')
   return true
 }
 /** desistir (no meio da porrada): perde */
@@ -245,6 +247,7 @@ export function desistir() {
   LUTA.vencedor = LUTA.ele
   LUTA.registo.derrotas++
   guardarRegisto()
+  emitir('porrada-fim', { ganhou: false, limpa: false, maiorCombo: LUTA.eu.stats.maiorCombo, desistiu: true })
   LUTA.fase = 'sair'
   LUTA.t = 0
   LUTA.pausa = false
@@ -458,6 +461,7 @@ function acabarRonda(vencedor: Lutador | null, como: 'ko' | 'tempo') {
   somSino(3)
   const quem = vencedor ? (vencedor.eu ? 'Ronda para o Rei Soneca' : 'Ronda para o Personaije') : 'Ninguém ganha a ronda'
   anunciar(como === 'ko' ? 'K.O.!' : 'Tempo!', quem, true, 2.6)
+  emitir('porrada-ronda', { ganhou: vencedor ? vencedor.eu : null, ko: como === 'ko' })
 }
 
 // ---------- quem joga ----------
@@ -730,6 +734,7 @@ export function atualizar(dtCru: number) {
         if (venceu.eu) LUTA.registo.vitorias++
         else LUTA.registo.derrotas++
         guardarRegisto()
+        emitir('porrada-fim', { ganhou: venceu.eu, limpa: outro(venceu).rondas === 0, maiorCombo: eu.stats.maiorCombo })
         dizer(venceu.nome, escolher(venceu.eu ? FALAS_EU_GANHOU : FALAS_ELE_GANHOU), 3)
       } else {
         LUTA.ronda++

@@ -27,6 +27,7 @@ import { PEDIDO, pedidoDa, type Pedido } from './pedido'
 import { Enrolar, MINIJOGO } from './Enrolar'
 import { Inventario } from './PainelInventario'
 import { Stash } from './Stash'
+import { Objetivos } from './PainelObjetivos'
 import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
 import { SOU_SONECA } from './quemJoga'
 import { LUTA } from './luta'
@@ -316,6 +317,7 @@ function App() {
         </div>
       )}
       {SOU_SONECA && !CIMA && <Inventario visivel={mira} toque={toqueEcra} />}
+      {SOU_SONECA && !CIMA && <Objetivos visivel={mira} toque={toqueEcra} />}
       <Enrolar />
       {!CIMA && <LutaHUD toque={toqueEcra} />}
       {fala && (

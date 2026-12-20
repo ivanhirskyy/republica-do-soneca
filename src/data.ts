@@ -154,6 +154,15 @@ export const FEITOS = [
   },
 ]
 
+/** o bloco dos Feitos da Residência (o jogo, casa.html), na secção dos Feitos: lê o progresso guardado neste aparelho */
+export const FEITOS_RESIDENCIA = {
+  titulo: 'Feitos da Residência',
+  texto: 'Conquistados pelo Líder na Residência Oficial, neste aparelho. O Comité confirma: estão gravados para a posteridade.',
+  vazio: 'Neste aparelho a história ainda não começou. Na Residência Oficial enrola-se, fuma-se no sofá da garagem, chama-se o Simão e resolve-se tudo lá fora com o Personaije. Há 20 feitos à espera de um líder.',
+  ir: 'Ir à Residência',
+  comecar: 'Começar a instrução cívica',
+}
+
 export const TICKER = [
   'Glória eterna ao Camarada Soneca',
   'O Don Simão volta a ganhar peso, a nação celebra',
