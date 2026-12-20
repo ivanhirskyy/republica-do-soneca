@@ -1,7 +1,8 @@
 // O corpo do Soneca (quem joga) para quem o vê. Na primeira pessoa (V) a câmara está dentro da cabeça dele e o corpo
 // não se desenha, mas a câmara da garagem (CameraGaragem.tsx) continua a vê-lo: durante a imagem dela o corpo volta
 // (paraCCTV). Em terceira pessoa, quando a câmara se encosta à cabeça (uma parede atrás), o corpo vai-se desvanecendo
-// em vez de ser atravessado (CORPO.opac, posto pelo Jogador).
+// em vez de ser atravessado (CORPO.opac, posto pelo Jogador): às pintinhas (alphaHash), que não precisa de ordenar
+// nada e não deixa ver a cara por dentro da nuca como a transparência a sério.
 import * as THREE from 'three'
 import { JOGADOR } from './quemJoga'
 
@@ -14,7 +15,7 @@ export const CORPO = {
 
 /** a opacidade de origem de cada material (para voltar a ela) */
 interface Origem {
-  t: boolean
+  h: boolean
   o: number
 }
 const ORIGEM = new WeakMap<THREE.Material, Origem>()
@@ -28,10 +29,11 @@ function opacidade(g: THREE.Object3D, k: number) {
     if (!m) return
     for (const mat of Array.isArray(m) ? m : [m]) {
       let og = ORIGEM.get(mat)
-      if (!og) ORIGEM.set(mat, (og = { t: mat.transparent, o: mat.opacity }))
-      const t = opaco ? og.t : true
-      if (mat.transparent !== t) {
-        mat.transparent = t
+      if (!og) ORIGEM.set(mat, (og = { h: mat.alphaHash, o: mat.opacity }))
+      // (os que já são transparentes, como a sombra no chão, só baixam a opacidade)
+      const h = opaco || mat.transparent ? og.h : true
+      if (mat.alphaHash !== h) {
+        mat.alphaHash = h
         mat.needsUpdate = true
       }
       mat.opacity = og.o * (opaco ? 1 : k)
