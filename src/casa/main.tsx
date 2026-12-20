@@ -1,6 +1,6 @@
 // Visita à Residência Oficial do Soneca (página própria: casa.html)
 import { OrbitControls, Sky } from '@react-three/drei'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as THREE from 'three'
@@ -29,7 +29,7 @@ import { Inventario } from './PainelInventario'
 import { Stash } from './Stash'
 import { Objetivos } from './PainelObjetivos'
 import { CasotaSimao, COLISAO_CASOTA, COLISAO_SIMAO, PAREDES_SIMAO, Simao } from './Simao'
-import { SOU_SONECA } from './quemJoga'
+import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { LUTA } from './luta'
 import { LutaHUD } from './LutaHUD'
 import { Cortina } from './Cortina'
@@ -38,6 +38,8 @@ import { Ambiente, BotaoSom } from './Ambiente'
 import { CentroControlo } from './CentroControlo'
 import { CameraGaragem } from './CameraGaragem'
 import { DIVISOES, divisaoEm } from './planta'
+import { Carregar } from './Carregar'
+import { Desempenho, DPR_MAX, SOMBRA, TOQUE } from './desempenho'
 import './casa.css'
 
 const q = new URLSearchParams(location.search)
@@ -71,7 +73,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
     <>
       <Sky sunPosition={[30, 40, 20]} turbidity={6} rayleigh={1.2} />
       <hemisphereLight args={['#eef2f6', '#a39276', 1.15]} />
-      <directionalLight position={[20, 26, 14]} intensity={2.2} color="#fff3e0" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}>
+      <directionalLight position={[20, 26, 14]} intensity={2.2} color="#fff3e0" castShadow shadow-mapSize={[SOMBRA, SOMBRA]} shadow-bias={-0.0004}>
         <orthographicCamera attach="shadow-camera" args={[-14, 14, 12, -12, 1, 70]} />
       </directionalLight>
       {/* luz de teto em cada divisão (quente, sem sombras) */}
@@ -120,8 +122,22 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
   )
 }
 
+/** ao alto (telemóvel em pé) abre-se a imagem para os lados: com os 60° de sempre via-se só uma fatia estreita
+ *  (o zoom e não o fov, que o Jogador mexe com a moca) */
+function AoAlto() {
+  const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
+  useEffect(() => {
+    const a = size.width / size.height
+    const cam = camera as THREE.PerspectiveCamera
+    cam.zoom = a >= 1 ? 1 : Math.max(0.68, Math.sqrt(a))
+    cam.updateProjectionMatrix()
+  }, [camera, size])
+  return null
+}
+
 /** joystick e olhar por toque */
-function Toques({ toque }: { toque: React.MutableRefObject<Toque> }) {
+function Toques({ toque, onToque }: { toque: React.MutableRefObject<Toque>; onToque: () => void }) {
   const [base, setBase] = useState<{ id: number; x: number; y: number; px: number; py: number } | null>(null)
   const olhar = useRef<{ id: number; x: number; y: number } | null>(null)
   const R = 55
@@ -130,6 +146,7 @@ function Toques({ toque }: { toque: React.MutableRefObject<Toque> }) {
       className="toques"
       onPointerDown={(e) => {
         if (e.pointerType === 'mouse') return
+        onToque()
         ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
         if (e.clientX < innerWidth / 2 && !base) setBase({ id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY })
         else if (!olhar.current) olhar.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
@@ -171,13 +188,46 @@ function Toques({ toque }: { toque: React.MutableRefObject<Toque> }) {
   )
 }
 
+/** no telemóvel: a tecla V (a câmara nos olhos ou atrás do ombro) */
+function BotaoCamara() {
+  const [primeira, setPrimeira] = useState(JOGADOR.primeira)
+  return (
+    <button
+      className="botao-camara"
+      aria-pressed={primeira}
+      onClick={() => {
+        JOGADOR.primeira = !JOGADOR.primeira
+        setPrimeira(JOGADOR.primeira)
+      }}
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" strokeWidth="2" />
+      </svg>
+      <span>
+        Câmara
+        <small>{primeira ? 'nos olhos' : 'atrás'}</small>
+      </span>
+    </button>
+  )
+}
+
+/** uma tecla no ecrã (o que a personagem pôs em PEDIDO), como se vê */
+type Visto = { tecla: Pedido['tecla']; texto: string; resta?: number; carga?: number; dica?: string; segura: boolean }
+
+/** uma tecla da ajuda */
+const K = ({ children }: { children: React.ReactNode }) => <kbd>{children}</kbd>
+
 function App() {
   const toque = useRef<Toque>({ mx: 0, mz: 0, dx: 0, dy: 0 })
   const [divisao, setDivisao] = useState('Sala')
   const [preso, setPreso] = useState(false)
   const [alvo, setAlvo] = useState<string | null>(null)
   const fala = useFala()
-  const toqueEcra = matchMedia('(pointer: coarse)').matches
+  const toqueEcra = TOQUE
+  // no telemóvel, a dica de onde arrastar sai ao primeiro toque
+  const [dicaToque, setDicaToque] = useState(true)
+  const tirarDica = useCallback(() => setDicaToque(false), [])
   useEffect(() => {
     const f = () => setPreso(!!document.pointerLockElement)
     document.addEventListener('pointerlockchange', f)
@@ -228,7 +278,6 @@ function App() {
     }
   }, [])
   // as teclas no ecrã (dar um bafo, acender, enrolar...): vê-se o que a personagem pôs em PEDIDO
-  type Visto = { tecla: Pedido['tecla']; texto: string; resta?: number; carga?: number; dica?: string; segura: boolean }
   const [pedidos, setPedidos] = useState<Visto[]>([])
   useEffect(() => {
     // (a segurar, o medidor anda mais depressa)
@@ -240,13 +289,17 @@ function App() {
     return () => clearInterval(i)
   }, [])
   const mira = !CIMA && (preso || toqueEcra || q.has('captura'))
+  const listaPedidos = <Pedidos pedidos={pedidos} toqueEcra={toqueEcra} />
   return (
     <>
-      <Canvas shadows camera={{ fov: 60, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura') }}>
+      <Canvas shadows dpr={DPR_MAX} camera={{ fov: 60, near: 0.05, far: 200, position: CIMA ? [8, 18, 18] : [INICIO[0], 1.6, INICIO[1]] }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: q.has('captura'), powerPreference: 'high-performance' }}>
+        <Desempenho />
+        <AoAlto />
         <Cena toque={toque} onDivisao={setDivisao} onAlvo={setAlvo} />
       </Canvas>
       <Cortina />
-      {toqueEcra && <Toques toque={toque} />}
+      <Carregar />
+      {toqueEcra && <Toques toque={toque} onToque={tirarDica} />}
       {mira && (
         <div className={alvo ? 'mira ativa' : 'mira'} aria-hidden="true">
           {alvo && !toqueEcra && (
@@ -265,25 +318,117 @@ function App() {
       <BotaoSom />
       {!preso && !toqueEcra && !CIMA && !q.has('captura') && LUTA.fase === 'nada' && (
         <div className="ajuda">
-          {SOU_SONECA ? (
-            <>
-              <strong>Hoje és o Rei Soneca</strong>
-              <span>Clica para jogar · WASD para te levantares e andar · rato para olhar · Shift para correr · E para usar · F para ações · I para o inventário · 1 a 4 para gestos · V muda a câmara · Esc para sair</span>
-            </>
-          ) : (
-            <>
-              <strong>Residência Oficial do Soneca</strong>
-              <span>Clica para entrar · WASD para andar · rato para olhar · Shift para correr · E para abrir · F para ações · Esc para sair</span>
-            </>
-          )}
+          <strong>{SOU_SONECA ? 'Hoje és o Rei Soneca' : 'Residência Oficial do Soneca'}</strong>
+          {/* as teclas em três grupos: mexer, fazer e o resto */}
+          <div className="ajuda-grupos">
+            <dl>
+              <div>
+                <dt>{SOU_SONECA ? 'Levantar e andar' : 'Andar'}</dt>
+                <dd>
+                  <K>W</K>
+                  <K>A</K>
+                  <K>S</K>
+                  <K>D</K>
+                </dd>
+              </div>
+              <div>
+                <dt>Correr</dt>
+                <dd>
+                  <K>Shift</K>
+                </dd>
+              </div>
+              <div>
+                <dt>Olhar</dt>
+                <dd>
+                  <K>Rato</K>
+                </dd>
+              </div>
+            </dl>
+            <dl>
+              <div>
+                <dt>{SOU_SONECA ? 'Usar' : 'Abrir'}</dt>
+                <dd>
+                  <K>E</K>
+                </dd>
+              </div>
+              <div>
+                <dt>Ações</dt>
+                <dd>
+                  <K>F</K>
+                </dd>
+              </div>
+              <div>
+                {SOU_SONECA ? <dt>Inventário</dt> : <dt>Sair</dt>}
+                <dd>{SOU_SONECA ? <K>I</K> : <K>Esc</K>}</dd>
+              </div>
+            </dl>
+            {/* (a visita não tem inventário, gestos nem câmara: o Esc fica na coluna do meio) */}
+            {SOU_SONECA && (
+              <dl>
+                <div>
+                  <dt>Gestos</dt>
+                  <dd>
+                    <K>1</K>–<K>4</K>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Câmara</dt>
+                  <dd>
+                    <K>V</K>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Sair</dt>
+                  <dd>
+                    <K>Esc</K>
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </div>
+          <span className="ajuda-cta">{SOU_SONECA ? 'Clica para jogar' : 'Clica para entrar'}</span>
         </div>
       )}
-      {mira && toqueEcra && alvo && (
-        <button className="mira-acao mira-botao" onPointerDown={(e) => e.stopPropagation()} onClick={usarAlvo}>
-          {alvo}
-        </button>
-      )}
       {!CIMA && <BarraAcoes visivel={mira} toque={toqueEcra} />}
+      {toqueEcra ? (
+        !CIMA && (
+          // no telemóvel o que se faz com o dedo fica numa coluna à direita, por cima das Ações (longe do joystick)
+          <div className="dedos">
+            {SOU_SONECA && <BotaoCamara />}
+            {listaPedidos}
+            {mira && alvo && (
+              <button className="mira-botao" onPointerDown={(e) => e.stopPropagation()} onClick={usarAlvo}>
+                {alvo}
+              </button>
+            )}
+          </div>
+        )
+      ) : (
+        listaPedidos
+      )}
+      {SOU_SONECA && !CIMA && <Inventario visivel={mira} toque={toqueEcra} />}
+      {SOU_SONECA && !CIMA && <Objetivos visivel={mira} toque={toqueEcra} />}
+      <Enrolar />
+      {!CIMA && <LutaHUD toque={toqueEcra} />}
+      {fala && (
+        <div className="fala" role="status">
+          <strong>{fala.quem}</strong> {fala.texto}
+        </div>
+      )}
+      {toqueEcra && dicaToque && !CIMA && (
+        <div className="dica-toque" aria-hidden="true">
+          <span className="dica-andar">Arrasta aqui para andar</span>
+          <span className="dica-olhar">Arrasta aqui para olhar</span>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** as teclas no ecrã (dar um bafo, acender, enrolar...) */
+function Pedidos({ pedidos, toqueEcra }: { pedidos: Visto[]; toqueEcra: boolean }) {
+  return (
+    <>
       {pedidos.length > 0 && (
         <div className="pedidos">
           {pedidos.map((pedido) => (
@@ -321,16 +466,6 @@ function App() {
           ))}
         </div>
       )}
-      {SOU_SONECA && !CIMA && <Inventario visivel={mira} toque={toqueEcra} />}
-      {SOU_SONECA && !CIMA && <Objetivos visivel={mira} toque={toqueEcra} />}
-      <Enrolar />
-      {!CIMA && <LutaHUD toque={toqueEcra} />}
-      {fala && (
-        <div className="fala" role="status">
-          <strong>{fala.quem}</strong> {fala.texto}
-        </div>
-      )}
-      {toqueEcra && <div className="ajuda ajuda-toque">Arrasta à esquerda para andar, à direita para olhar</div>}
     </>
   )
 }

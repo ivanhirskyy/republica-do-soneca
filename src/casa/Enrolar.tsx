@@ -15,6 +15,7 @@ export function abrirEnrolar(fim: Fim) {
   abrir?.(fim)
 }
 
+const TOQUE = matchMedia('(pointer: coarse)').matches
 const W = 560
 const H = 270
 const PASSOS = ['Moer', 'Carregar', 'Enrolar', 'Lamber'] as const
@@ -289,13 +290,24 @@ export function Enrolar() {
     largarCola()
   }
 
-  const instr = [
-    'Roda o grinder: arrasta em círculos à volta dele (ou carrega em ← e →).',
-    'Espalha a erva por igual: segura para deitar e mexe para os lados (ou espaço e ← →). Enter quando estiver pronta.',
-    'Enrola: carrega (espaço, clique ou toque) quando o marcador estiver na zona amarela. Três vezes.',
-    'Lambe a cola: segura e larga quando estiver na zona (nem seca, nem encharcada).',
-    '',
-  ][s.passo]
+  // (no telemóvel sem as teclas)
+  const instr = (
+    TOQUE
+      ? [
+          'Roda o grinder: arrasta o dedo em círculos à volta dele.',
+          'Espalha a erva por igual: segura para deitar e arrasta para os lados. Carrega em Pronto quando estiver.',
+          'Enrola: toca quando o marcador estiver na zona amarela. Três vezes.',
+          'Lambe a cola: segura e larga quando estiver na zona (nem seca, nem encharcada).',
+          '',
+        ]
+      : [
+          'Roda o grinder: arrasta em círculos à volta dele (ou carrega em ← e →).',
+          'Espalha a erva por igual: segura para deitar e mexe para os lados (ou espaço e ← →). Enter quando estiver pronta.',
+          'Enrola: carrega (espaço, clique ou toque) quando o marcador estiver na zona amarela. Três vezes.',
+          'Lambe a cola: segura e larga quando estiver na zona (nem seca, nem encharcada).',
+          '',
+        ]
+  )[s.passo]
 
   return (
     <div className="enrolar" role="dialog" aria-modal="true" aria-label="Enrolar uma ganza">
