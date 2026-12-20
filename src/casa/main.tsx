@@ -32,6 +32,7 @@ import { SOU_SONECA } from './quemJoga'
 import { LUTA } from './luta'
 import { LutaHUD } from './LutaHUD'
 import { LutaMotor } from './LutaMotor'
+import { Ambiente, BotaoSom } from './Ambiente'
 import { CentroControlo } from './CentroControlo'
 import { CameraGaragem } from './CameraGaragem'
 import { DIVISOES, divisaoEm } from './planta'
@@ -110,6 +111,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
       <Stash />
       <Simao />
       <LutaMotor />
+      <Ambiente />
       {!CIMA && <Mira onAlvo={onAlvo} />}
       {CIMA ? <OrbitControls target={[8, 0, 5]} /> : <Jogador caixas={cs.current} inicio={INICIO} toque={toque} onPosicao={posicao} />}
     </>
@@ -257,6 +259,7 @@ function App() {
         </a>
         <div className="divisao">{divisao}</div>
       </div>
+      <BotaoSom />
       {!preso && !toqueEcra && !CIMA && !q.has('captura') && LUTA.fase === 'nada' && (
         <div className="ajuda">
           {SOU_SONECA ? (

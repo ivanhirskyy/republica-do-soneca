@@ -1,29 +1,12 @@
-// Sons feitos na hora (Web Audio, sem ficheiros): o chiar da ganza a ser puxada (com a brasa a estalar) e a tosse.
-// O contexto só arranca depois de uma tecla ou clique (os browsers não deixam antes).
+// Sons feitos na hora (Web Audio, sem ficheiros): o chiar da ganza a ser puxada (com a brasa a estalar), a tosse e a
+// porrada (os sons em si estão em somSintese.ts). Tudo passa pelo motor (somMotor.ts): o mesmo contexto, o volume geral
+// e o silêncio (M); o contexto só arranca depois de uma tecla ou clique (os browsers não deixam antes).
+// Os sons do Soneca passam pelas paredes como os outros: de outra divisão chegam abafados.
+import { audio, fonteRuido, saida, saidaDe } from './somMotor'
+import { assobio, defesa, multidao, queda, sino, soco } from './somSintese'
 
-let ctx: AudioContext | null = null
-let ruido: AudioBuffer | null = null
-function audio() {
-  if (!ctx) {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AC) return null
-    ctx = new AC()
-  }
-  if (ctx.state === 'suspended') void ctx.resume()
-  if (!ruido) {
-    ruido = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-    const d = ruido.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-  }
-  return ctx
-}
-function fonteRuido(c: AudioContext) {
-  const s = c.createBufferSource()
-  s.buffer = ruido
-  s.loop = true
-  s.loopStart = Math.random()
-  return s
-}
+/** quem faz os sons da ganza e da tosse */
+const SONECA = 'Rei Soneca'
 
 /** o puxar: ar a passar pelo filtro (chiado) e a brasa a estalar; nivel(0..1) sobe com a força, parar() acaba */
 export function puxar(volume = 1) {
@@ -36,7 +19,8 @@ export function puxar(volume = 1) {
   banda.Q.value = 0.9
   const g = c.createGain()
   g.gain.value = 0
-  s.connect(banda).connect(g).connect(c.destination)
+  const out = saidaDe(c, SONECA)
+  s.connect(banda).connect(g).connect(out)
   s.start()
   // os estalidos da brasa: pedacinhos de ruído agudo, ao acaso
   const estalos = c.createGain()
@@ -44,7 +28,7 @@ export function puxar(volume = 1) {
   const alto = c.createBiquadFilter()
   alto.type = 'highpass'
   alto.frequency.value = 3500
-  alto.connect(estalos).connect(c.destination)
+  alto.connect(estalos).connect(out)
   let n = 0
   let parado = false
   const t0 = c.currentTime
@@ -81,7 +65,7 @@ export function puxar(volume = 1) {
 }
 
 /** uma tosse: o estouro de ar (ruído com corpo) e a voz rouca por baixo, com o tom a cair */
-function cof(c: AudioContext, t: number, v: number) {
+function cof(c: AudioContext, out: AudioNode, t: number, v: number) {
   const s = fonteRuido(c)
   const banda = c.createBiquadFilter()
   banda.type = 'bandpass'
@@ -93,7 +77,7 @@ function cof(c: AudioContext, t: number, v: number) {
   g.gain.exponentialRampToValueAtTime(0.55 * v, t + 0.012)
   g.gain.exponentialRampToValueAtTime(0.12 * v, t + 0.08)
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3)
-  s.connect(banda).connect(g).connect(c.destination)
+  s.connect(banda).connect(g).connect(out)
   s.start(t)
   s.stop(t + 0.35)
   const o = c.createOscillator()
@@ -107,7 +91,7 @@ function cof(c: AudioContext, t: number, v: number) {
   og.gain.setValueAtTime(0.0001, t)
   og.gain.exponentialRampToValueAtTime(0.09 * v, t + 0.015)
   og.gain.exponentialRampToValueAtTime(0.0001, t + 0.2)
-  o.connect(lp).connect(og).connect(c.destination)
+  o.connect(lp).connect(og).connect(out)
   o.start(t)
   o.stop(t + 0.25)
 }
@@ -116,103 +100,56 @@ function cof(c: AudioContext, t: number, v: number) {
 export function tossir(n = 7, volume = 1) {
   const c = audio()
   if (!c || volume <= 0.01) return
+  const out = saidaDe(c, SONECA)
   let t = c.currentTime + 0.03
   for (let i = 0; i < n; i++) {
-    cof(c, t, volume * (1 - i * 0.07))
+    cof(c, out, t, volume * (1 - i * 0.07))
     t += 0.24 + Math.random() * 0.16 + (i === 3 ? 0.45 : 0)
   }
 }
 
 // ---- à porrada (luta.ts) ----
-/** um envelope rápido: sobe em `ataque`, cai até `fim` */
-function env(c: AudioContext, g: GainNode, t: number, pico: number, ataque: number, fim: number) {
-  g.gain.setValueAtTime(0.0001, t)
-  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, pico), t + ataque)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + fim)
+/** a saída da porrada com o volume dado: null se não há som (ainda sem tecla ou clique, ou volume nenhum) */
+function porrada(volume: number) {
+  const c = audio()
+  if (!c || volume <= 0.01) return null
+  const g = c.createGain()
+  g.gain.value = volume
+  g.connect(saida(c))
+  return { c, g, t: c.currentTime + 0.005 }
 }
 /** soco que entra: o baque grave no corpo e o estalo da pele (forca 0..1) */
 export function somSoco(forca = 0.5, volume = 1) {
-  const c = audio()
-  if (!c || volume <= 0.01) return
-  const t = c.currentTime + 0.005
-  const o = c.createOscillator()
-  o.type = 'sine'
-  o.frequency.setValueAtTime(150 + 40 * forca, t)
-  o.frequency.exponentialRampToValueAtTime(45, t + 0.14)
-  const og = c.createGain()
-  env(c, og, t, (0.5 + 0.5 * forca) * volume, 0.004, 0.18 + 0.1 * forca)
-  o.connect(og).connect(c.destination)
-  o.start(t)
-  o.stop(t + 0.35)
-  const s = fonteRuido(c)
-  const f = c.createBiquadFilter()
-  f.type = 'bandpass'
-  f.frequency.value = 1400 + 900 * (1 - forca)
-  f.Q.value = 0.8
-  const sg = c.createGain()
-  env(c, sg, t, (0.45 + 0.25 * forca) * volume, 0.002, 0.07)
-  s.connect(f).connect(sg).connect(c.destination)
-  s.start(t)
-  s.stop(t + 0.1)
+  const p = porrada(volume)
+  if (p) soco(p.c, p.g, p.t, forca)
 }
 /** soco na guarda: abafado, nos antebraços */
 export function somDefesa(volume = 1) {
-  const c = audio()
-  if (!c || volume <= 0.01) return
-  const t = c.currentTime + 0.005
-  const s = fonteRuido(c)
-  const f = c.createBiquadFilter()
-  f.type = 'lowpass'
-  f.frequency.value = 650
-  const g = c.createGain()
-  env(c, g, t, 0.6 * volume, 0.003, 0.11)
-  s.connect(f).connect(g).connect(c.destination)
-  s.start(t)
-  s.stop(t + 0.15)
-  const o = c.createOscillator()
-  o.frequency.setValueAtTime(95, t)
-  o.frequency.exponentialRampToValueAtTime(60, t + 0.08)
-  const og = c.createGain()
-  env(c, og, t, 0.3 * volume, 0.003, 0.1)
-  o.connect(og).connect(c.destination)
-  o.start(t)
-  o.stop(t + 0.15)
+  const p = porrada(volume)
+  if (p) defesa(p.c, p.g, p.t)
 }
 /** soco ao ar (ou esquiva): o assobio do braço */
 export function somAr(volume = 1) {
-  const c = audio()
-  if (!c || volume <= 0.01) return
-  const t = c.currentTime + 0.005
-  const s = fonteRuido(c)
-  const f = c.createBiquadFilter()
-  f.type = 'bandpass'
-  f.Q.value = 2.2
-  f.frequency.setValueAtTime(500, t)
-  f.frequency.exponentialRampToValueAtTime(2600, t + 0.16)
-  const g = c.createGain()
-  env(c, g, t, 0.16 * volume, 0.05, 0.2)
-  s.connect(f).connect(g).connect(c.destination)
-  s.start(t)
-  s.stop(t + 0.25)
+  const p = porrada(volume)
+  if (p) assobio(p.c, p.g, p.t, 1)
 }
 /** o sino do ringue: n badaladas */
 export function somSino(n = 1, volume = 1) {
-  const c = audio()
-  if (!c || volume <= 0.01) return
-  for (let i = 0; i < n; i++) {
-    const t = c.currentTime + 0.02 + i * 0.32
-    for (const [fr, a] of [
-      [1046, 0.28],
-      [2093, 0.12],
-      [2637, 0.06],
-    ] as const) {
-      const o = c.createOscillator()
-      o.frequency.value = fr
-      const g = c.createGain()
-      env(c, g, t, a * volume, 0.003, 1.3)
-      o.connect(g).connect(c.destination)
-      o.start(t)
-      o.stop(t + 1.4)
-    }
-  }
+  const p = porrada(volume)
+  if (p) sino(p.c, p.g, p.t + 0.015, n)
+}
+/** K.O.: o corpo a cair no alcatrão (atraso: o tempo que leva a chegar ao chão) e os vizinhos a fazer "óóó" */
+export function somKO(atraso = 0.55, volume = 1) {
+  const p = porrada(volume)
+  if (!p) return
+  queda(p.c, p.g, p.t + atraso)
+  const v = p.c.createGain()
+  v.gain.value = 0.6
+  v.connect(p.g)
+  multidao(p.c, v, p.t + atraso + 0.08, 'oh')
+}
+/** os vizinhos a ver a porrada: vivas e palmas (começa a ronda) */
+export function somMultidao(volume = 0.7) {
+  const p = porrada(volume)
+  if (p) multidao(p.c, p.g, p.t, 'viva')
 }
