@@ -16,7 +16,7 @@ import { emitir } from './eventos'
 import { dizer } from './fala'
 import { JOGADOR } from './quemJoga'
 import { PASSEIO } from './rua'
-import { somAr, somDefesa, somSino, somSoco } from './sons'
+import { somAr, somDefesa, somKO, somMultidao, somSino, somSoco } from './sons'
 
 export type Acao = 'guarda' | 'jab' | 'direto' | 'carregar' | 'gancho' | 'defender' | 'esquiva' | 'levou' | 'atordoado' | 'ko' | 'provocar' | 'festejar'
 export type Fase = 'nada' | 'entrar' | 'apresentar' | 'luta' | 'ko' | 'fim' | 'sair'
@@ -456,6 +456,7 @@ function acabarRonda(vencedor: Lutador | null, como: 'ko' | 'tempo') {
     vencedor.rondas++
     const perdedor = outro(vencedor)
     if (como === 'ko') fazer(perdedor, 'ko')
+    if (como === 'ko') somKO()
     fazer(vencedor, 'guarda')
   }
   somSino(3)
@@ -697,6 +698,7 @@ export function atualizar(dtCru: number) {
     if (LUTA.t >= 1.35 && LUTA.t - dt < 1.35) {
       anunciar('Porrada!', undefined, true, 1)
       somSino(1)
+      somMultidao()
     }
     if (LUTA.t >= 2.2) {
       LUTA.fase = 'luta'

@@ -1587,3 +1587,58 @@ canvas {
 .a-lutar .obj {
   display: none;
 }
+
+/* o som: o altifalante (M) à direita, por baixo do inventário; ao passar o rato, o volume (à esquerda dele) */
+.som {
+  position: fixed;
+  right: 16px;
+  top: 72px;
+  z-index: 6;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+}
+.som-botao {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  color: #efe4cc;
+  background: rgba(28, 19, 16, 0.7);
+  cursor: pointer;
+}
+.som-botao[aria-pressed='true'] {
+  color: #f2b705;
+}
+.som-botao:focus-visible {
+  outline: 3px solid #f2b705;
+}
+.som-volume {
+  width: 96px;
+  accent-color: #f2b705;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.som:hover .som-volume,
+.som:focus-within .som-volume {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (pointer: coarse) {
+  .som-botao {
+    width: 40px;
+    height: 40px;
+  }
+  .som-volume {
+    display: none;
+  }
+}
+/* a lutar, o altifalante desce para não tapar a barra do Personaije */
+.a-lutar .som {
+  top: 150px;
+}

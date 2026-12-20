@@ -2,6 +2,8 @@
 // uma amostra na lista, calha uma ao calhas e nunca a mesma duas vezes seguidas. Cada tosse é uma cópia do <audio>
 // carregado, para poderem tossir dois ao mesmo tempo sem se cortarem.
 
+import { abafamentoDe, ganhoMestre } from './somMotor'
+
 const FICHEIROS = ['sons/tosse-2.mp3']
 
 let amostras: HTMLAudioElement[] = []
@@ -37,7 +39,8 @@ export function tossirAmostra(volume: number): boolean {
   const escolhas = prontas.length > 1 ? prontas.filter((i) => i !== ultima) : prontas
   const i = escolhas[Math.floor(Math.random() * escolhas.length)]
   const a = amostras[i].cloneNode(true) as HTMLAudioElement
-  a.volume = v
+  // o volume geral (e o silêncio, M) e, se for de outra divisão, mais baixinho
+  a.volume = Math.min(1, v * ganhoMestre() * abafamentoDe('Rei Soneca').ganho)
   // a variar o ritmo muda também o tom (como numa fita): cada tosse sai um bocadinho diferente
   a.preservesPitch = false
   a.playbackRate = 0.94 + Math.random() * 0.12
