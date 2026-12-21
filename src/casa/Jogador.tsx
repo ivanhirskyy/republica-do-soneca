@@ -68,6 +68,25 @@ function bate(x: number, z: number, pe: number, cs: readonly Caixa2[]) {
   return false
 }
 
+/** a normal da caixa onde (x, z) bate mais fundo (do ponto mais perto dela para (x, z)), ou nada */
+function normalDoToque(x: number, z: number, pe: number, cs: readonly Caixa2[], n: THREE.Vector2) {
+  let melhor = RAIO * RAIO
+  let achou = false
+  for (const [x0, z0, x1, z1, y0 = -1, y1 = 2.6] of cs) {
+    if (pe >= y1 - 0.35 || pe + 1.75 <= y0) continue
+    const px = Math.max(x0, Math.min(x, x1))
+    const pz = Math.max(z0, Math.min(z, z1))
+    const d = (x - px) ** 2 + (z - pz) ** 2
+    if (d < melhor && d > 1e-10) {
+      melhor = d
+      n.set(x - px, z - pz).normalize()
+      achou = true
+    }
+  }
+  return achou
+}
+const NORMAL = new THREE.Vector2()
+
 /** o sítio livre mais perto (em anéis de 5 cm até 1,2 m) */
 function livrar(p: THREE.Vector2, pe: number, cs: readonly Caixa2[]) {
   for (let r = 0.05; r <= 1.2; r += 0.05)
@@ -313,10 +332,25 @@ export function Jogador({ caixas, inicio, toque, onPosicao }: { caixas: readonly
         dz += em.y * dt * tl
         em.multiplyScalar(Math.exp(-dt * tl * 7))
       }
+      const qx = dx
+      const qz = dz
       if (!bate(p.x + dx, p.y, pe.current, caixas)) p.x += dx
       else dx = 0
       if (!bate(p.x, p.y + dz, pe.current, caixas)) p.y += dz
       else dz = 0
+      // bateu nos dois eixos (de frente contra uma esquina, a andar na diagonal): em vez de parar, desliza à volta dela,
+      // pela tangente do sítio onde toca (num canto de duas paredes a tangente também bate e fica parado na mesma)
+      if (dx === 0 && dz === 0 && (qx !== 0 || qz !== 0) && normalDoToque(p.x + qx, p.y + qz, pe.current, caixas, NORMAL)) {
+        const ao = qx * -NORMAL.y + qz * NORMAL.x
+        const tx = -NORMAL.y * ao
+        const tz = NORMAL.x * ao
+        if (!bate(p.x + tx, p.y + tz, pe.current, caixas)) {
+          p.x += tx
+          p.y += tz
+          dx = tx
+          dz = tz
+        }
+      }
       const ar = JOGADOR.arena
       if (ar) {
         const ox = p.x - ar.x
