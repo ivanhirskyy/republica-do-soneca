@@ -4,6 +4,8 @@
 // casa, o zumbido baixinho de uma casa. O Simão ladra de onde está. Cada fonte passa pelas paredes: de outra divisão
 // chega abafada (as portas abertas deixam passar). Os passos de quem joga mudam com o chão (madeira, ladrilho,
 // tijoleira, pedra, cimento, alcatrão, o tapete da cozinha) e com a velocidade.
+// De noite (tempo.ts) o trânsito acalma, os pássaros calam-se e cantam os grilos; e o Personaije ressona na cama do
+// quarto da mãe (somNoite.ts), baixinho e do sítio dele. A TV e o rádio ficam como estão.
 // E, fora do Canvas, o altifalante no canto (BotaoSom): silêncio (ou M) e o volume, guardados no browser.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
@@ -19,6 +21,10 @@ import { ABERTURAS, divisaoEm, type Piso } from './planta'
 import { JOGADOR, SOU_SONECA } from './quemJoga'
 import { DEGRAUS, FACE } from './rua'
 import { COLISAO_SIMAO } from './Simao'
+import { CAMA_MAE } from './CamaMae'
+import { VIDA } from './npc'
+import { agendarGrilos, ressonar } from './somNoite'
+import { escuro } from './tempo'
 import { COLISAO_SONECA } from './Soneca'
 import { ONDE, OUVIDO, SOM, TAPA_SOM, abafamento, alternarMudo, aoArrancar, atualizarVozes, oclusao, porVolume, saida, useSom } from './somMotor'
 import {
@@ -46,6 +52,8 @@ const TV_ECRA = new THREE.Vector3(6.162, 1.11, 7.11)
 const FRIGORIFICO: [number, number, number] = [3.25, 0.9, 3.1]
 /** o rádio, em cima da arca frigorífica da garagem, virado para o sofá */
 const RADIO: [number, number, number] = [12.36, 0.9, 7.45]
+/** a cabeça do Personaije deitado na cama do quarto da mãe (os pés na origem, a cabeça para +z) */
+const ALMOFADA: [number, number, number] = [CAMA_MAE.pos.x, CAMA_MAE.pos.y + 0.1, CAMA_MAE.pos.z + 1.55]
 /** o tapete de trapos da cozinha (x0, z0, x1, z1) */
 const TAPETE = [0.305, 3.625, 1.655, 4.175]
 /** o rádio está ligado? (E no rádio) */
@@ -154,14 +162,19 @@ interface Grafo {
   c: AudioContext
   fora: ReturnType<typeof camada>
   aves: ReturnType<typeof camada>
+  grilos: ReturnType<typeof camada>
   dentro: ReturnType<typeof camada>
   passos: GainNode
   frigo: Posicional
   tv: Posicional & { som: TV }
   radio: Posicional & { fonte: AudioBufferSourceNode | null }
+  ronco: Posicional
   camadas: Camada[]
   carros: { t: number }
   passaros: { t: number }
+  grilosT: { t: number }
+  /** quando é o próximo ronco */
+  roncoT: number
   parar: () => void
 }
 
@@ -171,6 +184,7 @@ function montar(c: AudioContext): Grafo {
   const t = c.currentTime
   const fora = camada(c)
   const aves = camada(c)
+  const grilos = camada(c)
   const dentro = camada(c)
   const passos = c.createGain()
   passos.gain.value = 0.6
@@ -183,6 +197,8 @@ function montar(c: AudioContext): Grafo {
   camadas.push(tv.som)
   const radioP = posicional(c, RADIO, 1.2)
   const radio: Grafo['radio'] = { ...radioP, fonte: null }
+  // (baixinho: só se ouve no quarto da mãe e ao pé da porta)
+  const ronco = posicional(c, ALMOFADA, 0.5)
   const alti = altifalanteRadio(c)
   alti.saida.connect(radio.entrada)
   let vivo = true
@@ -208,14 +224,18 @@ function montar(c: AudioContext): Grafo {
     c,
     fora,
     aves,
+    grilos,
     dentro,
     passos,
     frigo,
     tv,
     radio,
+    ronco,
     camadas,
     carros: { t: 0 },
     passaros: { t: 0 },
+    grilosT: { t: 0 },
+    roncoT: 0,
     parar: () => {
       vivo = false
       for (const k of camadas) {
@@ -225,7 +245,7 @@ function montar(c: AudioContext): Grafo {
           // já tinha parado
         }
       }
-      for (const n of [fora.g, aves.g, dentro.g, passos, frigo.pan, tv.pan, radio.pan]) n.disconnect()
+      for (const n of [fora.g, aves.g, grilos.g, dentro.g, passos, frigo.pan, tv.pan, radio.pan, ronco.pan]) n.disconnect()
     },
   }
 }
@@ -266,6 +286,8 @@ export function Ambiente() {
     simaoMexeu: -1e9,
     proxLatido: 30,
     lugar: '',
+    /** quanto é de noite (tempo.ts), de 0,1 em 0,1 s */
+    noite: 0,
   })
 
   useEffect(() => {
@@ -396,10 +418,16 @@ export function Ambiente() {
         m[2] += 0.6 * k
         m[3] += 6000 * k
       }
-      G.fora.g.gain.setTargetAtTime(0.5 * m[0], t, 0.35)
+      // de noite: menos trânsito, nada de pássaros e os grilos no lugar deles (com o mesmo filtro, vêm de fora)
+      const noite = escuro()
+      s.noite = noite
+      G.fora.g.gain.setTargetAtTime(0.5 * m[0] * (1 - 0.6 * noite), t, 0.35)
       G.fora.lp.frequency.setTargetAtTime(m[1], t, 0.35)
-      G.aves.g.gain.setTargetAtTime(0.9 * m[2], t, 0.35)
+      G.aves.g.gain.setTargetAtTime(0.9 * m[2] * (1 - noite), t, 0.35)
       G.aves.lp.frequency.setTargetAtTime(m[3], t, 0.35)
+      G.grilos.g.gain.setTargetAtTime(0.75 * m[2] * noite, t, 0.5)
+      G.grilos.lp.frequency.setTargetAtTime(m[3], t, 0.35)
+      G.ronco.g.gain.setTargetAtTime(VIDA.personaije.dorme ? 0.5 * paredes(G.ronco, t) : 0, t, 0.2)
       G.dentro.g.gain.setTargetAtTime(0.3 * m[4], t, 0.5)
       // as fontes com sítio, pelas paredes
       G.frigo.g.gain.setTargetAtTime(0.35 * paredes(G.frigo, t), t, 0.15)
@@ -411,8 +439,20 @@ export function Ambiente() {
     // ---- o que vai acontecendo (marcado uns segundos à frente) ----
     if (t >= s.agendado - 1) {
       s.agendado = t + 2
+      // (de noite passa um carro de longe a longe)
+      const antes = G.carros.t
       agendarCarros(c, G.fora.entrada, t, t + 2, G.carros)
-      agendarPassaros(c, G.aves.entrada, t, t + 2, G.passaros)
+      if (G.carros.t !== antes && s.noite > 0.5) G.carros.t += s.noite * (15 + Math.random() * 25)
+      if (s.noite < 0.98) agendarPassaros(c, G.aves.entrada, t, t + 2, G.passaros)
+      if (s.noite > 0.02) agendarGrilos(c, G.grilos.entrada, t, t + 2, G.grilosT)
+      // o Personaije a dormir: um ronco a cada 3,5 s, mais ou menos
+      if (VIDA.personaije.dorme && !SOM.mudo) {
+        if (G.roncoT < t) G.roncoT = t + 0.3
+        while (G.roncoT < t + 2) {
+          ressonar(c, G.ronco.entrada, G.roncoT, 0.8 + Math.random() * 0.3)
+          G.roncoT += 3.3 + Math.random() * 0.8
+        }
+      }
       G.tv.som.agendar(t, t + 2)
     }
 

@@ -8,6 +8,10 @@
 // ?personaije=sala começa já a fumar na sala, ?personaije=ir sai logo do quarto e ?personaije=0 tira-o de casa.
 // Descansa sentado no centro de controlo (CentroControlo.tsx), a ver a câmara da garagem: quando o Soneca acende lá
 // uma ganza, às vezes vai lá discutir com ele e volta (confronto.ts; modo 'garagem').
+// Da meia-noite às 7h30 (o relógio de tempo.ts) dorme na cama do quarto da mãe (CamaMae.tsx; modo 'cama'): deitado,
+// de olhos fechados, com os Z por cima e a ressonar (o som está no Ambiente.tsx). Não vê a câmara; mas uma tosse do
+// Soneca perto, ou com uma ou duas paredes pelo meio, pode acordá-lo: se o Soneca estiver na garagem vai lá de mau
+// humor discutir; senão resmunga da cama e volta a dormir. De manhã levanta-se e volta aos monitores.
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -23,7 +27,13 @@ import { desafiar, LUTA, poseLuta, quedaKO } from './luta'
 import { useAcoes } from './acoes'
 import { chao } from './rua'
 import { CENTRO } from './CentroControlo'
-import { CONFRONTO, deixas, DO_HALL_A_GARAGEM, escolherGuiao, FALAS_REPARAR, fimDoGuiao, FOGE, FRENTE_SOFA, FUGIU, vaiConfrontar, type Deixa } from './confronto'
+import { CHANCE_ACORDAR, CONFRONTO, deixas, DO_HALL_A_GARAGEM, escolherGuiao, FALAS_REPARAR, falasAcordar, falasResmungar, fimDoGuiao, FOGE, FRENTE_SOFA, FUGIU, FUGIU_NOITE, vaiConfrontar, type Deixa } from './confronto'
+import { CAMA_MAE, CamaMae } from './CamaMae'
+import { Estatico } from './estatico'
+import { emitir, ouvir } from './eventos'
+import { oclusao } from './somMotor'
+import { texturaZ } from './Soneca'
+import { hora, horaDeDormir } from './tempo'
 
 const REPOUSO = CENTRO.pes // sentado no centro de controlo do quarto da mãe, a ver a câmara da garagem
 const PORTA_QUARTO = { x: 6.79, z: 4.9, porta: 'quarto da mãe', tolerancia: 0.04 }
@@ -49,6 +59,16 @@ const VOLTA = [...ROTA].reverse()
 /** à garagem: o princípio da ROTA até ao hall e depois o caminho do Soneca (confronto.ts) */
 const PARA_GARAGEM: Ponto[] = [...ROTA.slice(0, 7), ...DO_HALL_A_GARAGEM]
 const DA_GARAGEM = [...PARA_GARAGEM].reverse()
+/** do centro de controlo para o lado da cama (contorna a cadeira e passa entre ela e a cama) e de volta */
+const LADO_CAMA: Ponto = { x: CAMA_MAE.lado.x, z: CAMA_MAE.lado.z, tolerancia: 0.06 }
+const PARA_CAMA: Ponto[] = [REPOUSO, ROTA[1], { x: 8.42, z: 6.9 }, LADO_CAMA]
+const DA_CAMA: Ponto[] = [LADO_CAMA, { x: 8.42, z: 6.9 }, ROTA[1], REPOUSO]
+/** acordou com a tosse: da cama à garagem (sai do quarto pela porta e segue o caminho de sempre) */
+const CAMA_A_GARAGEM: Ponto[] = [LADO_CAMA, { x: 8.1, z: 6.75 }, ...ROTA.slice(2, 7), ...DO_HALL_A_GARAGEM]
+const aGaragem = (r: Ponto[]) => r === PARA_GARAGEM || r === CAMA_A_GARAGEM
+const EIXO_Y = new THREE.Vector3(0, 1, 0)
+const QY = new THREE.Quaternion()
+const CAB = new THREE.Vector3()
 /** No quarto fica virado para os monitores e na sala de costas para o sofá, virado para a TV. */
 const YAW_QUARTO = CENTRO.yaw
 const YAW_SALA = Math.PI / 2
@@ -104,6 +124,8 @@ const FALAS_FUMAR = ['Não digas nada à tua mãe.', 'É só este e já está.',
 const LICENCA = SOU_SONECA ? 'Sai da frente, Soneca.' : 'Com licença, chefe.'
 const FALAS_ANDAR = ['Já volto, vou só ali.', LICENCA]
 /** a resposta ao Soneca, sempre por cima */
+/** a falar com ele a dormir */
+const FALAS_SONO = ['Zzz... CAM 01... gravar tudo... zzz', 'Zzz... mais um kebab... zzz', 'Hmm... Soneca... cantinho... zzz']
 const FALAS_ALFA = ['Soneca. Cantinho. Já.', 'Olha quem fala... Vai lá para o teu cantinho, vai.', 'Quem paga os kebabs cá em casa sou eu. Vai jogar o teu joguinho.', 'Estás a falar comigo? Cantinho.']
 
 const q = new URLSearchParams(location.search)
@@ -113,11 +135,18 @@ const INICIO = q.get('personaije')
 export const COLISAO_PERSONAIJE: number[] = [0, 0, 0, 0, 100, 101]
 
 export function Personaije() {
-  if (INICIO === '0') return null
   return (
-    <Suspense fallback={null}>
-      <NPC />
-    </Suspense>
+    <>
+      {/* a cama dele (e da mãe), fundida como o resto da mobília */}
+      <Estatico>
+        <CamaMae />
+      </Estatico>
+      {INICIO !== '0' && (
+        <Suspense fallback={null}>
+          <NPC />
+        </Suspense>
+      )}
+    </>
   )
 }
 
@@ -127,6 +156,8 @@ function NPC() {
   const alvoMira = useRef<THREE.Mesh>(null)
   const p = useRef<PersonagemHandle>(null)
   const sala = INICIO === 'sala'
+  // (a abrir a página de madrugada já está deitado)
+  const naCama = !sala && INICIO !== 'ir' && horaDeDormir()
   const maos = useMemo(
     () => ({
       Left: { p: new THREE.Vector3(), dedos: new THREE.Vector3(), palma: new THREE.Vector3(), polo: new THREE.Vector3(), w: 0 } as AlvoMao,
@@ -135,10 +166,10 @@ function NPC() {
     [],
   )
   // (começa sentado: no sofá da sala ou no centro de controlo)
-  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / PERSONAIJE.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: 1, assento: sala ? ASSENTO_SALA : CENTRO.assento, maos })
+  const estado = useRef<EstadoPersonagem>({ andar: 0, ritmo: PASSADA.vmax / PERSONAIJE.andarVel, cigarro: 0, olhar: new THREE.Vector2(), sentar: naCama ? 0 : 1, assento: sala ? ASSENTO_SALA : CENTRO.assento, maos, olhosFechados: naCama ? 1 : 0 })
   const fim = ROTA[ROTA.length - 1]
   const S = useRef({
-    modo: (sala ? 'fumar' : 'casa') as typeof VIDA.personaije.modo,
+    modo: (sala ? 'fumar' : naCama ? 'cama' : 'casa') as typeof VIDA.personaije.modo,
     /** tempo no modo atual */
     t: 0,
     /** quanto fica no quarto até ir fumar (a primeira vez é cedo, para se ver) */
@@ -152,7 +183,7 @@ function NPC() {
     /** já respondeu ao Soneca nesta discussão */
     respondeu: false,
     /** levanta-se da cadeira do centro de controlo para ir à sala ou à garagem (a partir de `saiEm`) */
-    sair: null as null | 'sala' | 'garagem',
+    sair: null as null | 'sala' | 'garagem' | 'cama',
     saiEm: 0,
     /** a última ganza do Soneca que já viu no monitor */
     vistas: CONFRONTO.acesas,
@@ -160,14 +191,28 @@ function NPC() {
     guiao: [] as Deixa[],
     passo: 0,
     fimEm: 0,
+    /** o Soneca tossiu (eventos.ts) desde o último frame */
+    tossiu: false,
+    /** acordou com a tosse e vai à garagem */
+    acordou: null as null | 'garagem',
+    /** este confronto é de madrugada (acordou com a tosse) */
+    noite: false,
+    /** quanto tempo já dorme (para os Z) e quando resmungou da última vez (s, performance.now) */
+    sono: 0,
+    resmungou: -1e9,
   })
-  const inicio = sala ? fim : REPOUSO
-  const A = useRef<Andante>({ rota: ROTA, i: 1, pos: new THREE.Vector2(inicio.x, inicio.z), yaw: sala ? YAW_SALA : YAW_QUARTO, v: 0, porta: 0, tapado: 0 })
+  /** 0 = de pé, 1 = deitado na cama */
+  const deitar = useRef(naCama ? 1 : 0)
+  const inicio = sala ? fim : naCama ? LADO_CAMA : REPOUSO
+  const A = useRef<Andante>({ rota: ROTA, i: 1, pos: new THREE.Vector2(inicio.x, inicio.z), yaw: sala ? YAW_SALA : naCama ? CAMA_MAE.lado.yaw : YAW_QUARTO, v: 0, porta: 0, tapado: 0 })
   const ocupante = useMemo(() => ({ x: A.current.pos.x, z: A.current.pos.y }), [])
   useEffect(() => {
     OCUPANTES.add(ocupante)
     if (sala) VIDA.personaije.cigarros++
+    // a tosse do Soneca (quem joga): vê-se no frame seguinte se o acordou
+    const larga = ouvir('tosse', () => void (S.current.tossiu = true))
     return () => {
+      larga()
       OCUPANTES.delete(ocupante)
       COLISAO_PERSONAIJE[4] = 100
       VIDA.confronto = 'nada'
@@ -177,6 +222,11 @@ function NPC() {
   const falar = () => {
     const s = S.current
     if (s.conversa > 0 || VIDA.discussao !== 'nada' || s.modo === 'garagem') return
+    if (s.modo === 'cama') {
+      // a dormir: só resmunga (nem abre os olhos)
+      if (!aFalar(NOME)) dizer(NOME, FALAS_SONO[s.falas++ % FALAS_SONO.length], 2.8)
+      return
+    }
     s.conversa = 4
     const lista = s.modo === 'fumar' ? FALAS_FUMAR : s.modo === 'casa' ? FALAS_CASA : FALAS_ANDAR.slice(0, 1)
     dizer(NOME, lista[s.falas++ % lista.length])
@@ -187,16 +237,22 @@ function NPC() {
     // o Soneca (quem joga) apanha-o a fumar no sofá: vai lá reclamar (e já se sabe como acaba)
     if (SOU_SONECA && VIDA.personaije.sentado && VIDA.discussao === 'nada' && !VIDA.queixa && S.current.fumadas < FUMADAS)
       return { nome: 'Reclamar do fumo', fazer: () => void (VIDA.queixa = true) }
-    return { nome: `Falar com o ${NOME}`, fazer: falar }
+    return { nome: S.current.modo === 'cama' ? `O ${NOME} está a dormir` : `Falar com o ${NOME}`, fazer: falar }
   })
   // o Soneca (quem joga) pode desafiá-lo para a porrada lá fora, se estiver perto dele (barra de ações, F)
   useAcoes(15, () =>
-    SOU_SONECA && LUTA.fase === 'nada' && VIDA.soneca.modo === 'livre' && VIDA.discussao === 'nada' && Math.hypot(JOGADOR.corpo.x - A.current.pos.x, JOGADOR.corpo.y - A.current.pos.y) < 6
+    SOU_SONECA && LUTA.fase === 'nada' && VIDA.soneca.modo === 'livre' && VIDA.discussao === 'nada' && S.current.modo !== 'cama' && Math.hypot(JOGADOR.corpo.x - A.current.pos.x, JOGADOR.corpo.y - A.current.pos.y) < 6
       ? [{ nome: `Andar à porrada com o ${NOME}`, fazer: desafiar }]
       : [],
   )
 
   const sombra = useMemo(() => texturaSombra(), [])
+  const sombraRef = useRef<THREE.Mesh>(null)
+  const zzz = useRef<THREE.Group>(null)
+  const zMats = useMemo(() => {
+    const t = texturaZ()
+    return [0, 1, 2].map(() => new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }))
+  }, [])
 
   /** no ringue: segue o lutador dele (posição, viragem, pose); ao acabar volta para o quarto da mãe */
   const porrada = (dt: number) => {
@@ -212,7 +268,11 @@ function NPC() {
       s.fumadas = FUMADAS
       e.cigarro = 0
       e.sentar = 0
+      e.olhosFechados = 0
+      deitar.current = 0
+      s.acordou = null
       VIDA.personaije.sentado = false
+      VIDA.personaije.dorme = false
       // (se veio discutir à garagem, a discussão acaba aqui)
       s.sair = null
       if (VIDA.confronto !== 'nada') VIDA.confronto = 'nada'
@@ -281,6 +341,33 @@ function NPC() {
     let passada = PASSADA
     let cigarro = 0
     let sentar = 0
+    let deitarAlvo = 0
+    // a dormir (ou a caminho da cama, ou a sair dela) não vê os monitores: as ganzas desse tempo não contam
+    if (s.modo === 'cama' || a.rota === PARA_CAMA || a.rota === DA_CAMA) s.vistas = CONFRONTO.acesas
+    // o Soneca tossiu: se ele estiver a dormir e o ouvir (perto, ou com uma ou duas paredes pelo meio), às vezes acorda
+    if (s.tossiu) {
+      s.tossiu = false
+      const agora = performance.now() / 1000
+      if (VIDA.personaije.dorme && agora - s.resmungou > 8) {
+        const o = oclusao(VIDA.soneca.x, VIDA.soneca.z, a.pos.x, a.pos.y)
+        const d = Math.hypot(VIDA.soneca.x - a.pos.x, VIDA.soneca.z - a.pos.y)
+        const ouve = o < 0.1 ? 0.9 : o < 1.3 ? 0.6 : o < 2.4 ? 0.35 : 0
+        if (Math.random() < ouve * THREE.MathUtils.clamp(1.3 - d / 14, 0.35, 1) * CHANCE_ACORDAR) {
+          const h = hora()
+          emitir('personaije-acordou')
+          if (VIDA.soneca.modo === 'garagem' && VIDA.confronto === 'nada' && LUTA.fase === 'nada') {
+            s.acordou = 'garagem'
+            const f = falasAcordar(h)
+            dizer(NOME, f[Math.floor(Math.random() * f.length)], 3.4)
+          } else {
+            s.resmungou = agora
+            s.sono = 0
+            const f = falasResmungar(h)
+            dizer(NOME, f[Math.floor(Math.random() * f.length)], 3)
+          }
+        }
+      }
+    }
     if (s.modo === 'casa') {
       // sentado no centro de controlo, a ver a câmara da garagem
       yawAlvo = YAW_QUARTO
@@ -290,13 +377,15 @@ function NPC() {
       // o Soneca acendeu uma ganza no sofá da garagem: viu-o no monitor e às vezes vai lá (aponta para o ecrã)
       if (CONFRONTO.acesas !== s.vistas) {
         s.vistas = CONFRONTO.acesas
-        if (!s.sair && e.sentar! > 0.9 && VIDA.soneca.modo === 'garagem' && VIDA.confronto === 'nada' && vaiConfrontar()) {
+        if (!s.sair && e.sentar! > 0.9 && VIDA.soneca.modo === 'garagem' && VIDA.confronto === 'nada' && !horaDeDormir() && vaiConfrontar()) {
           s.sair = 'garagem'
           s.saiEm = s.t + 1.2
           p.current?.gesto('apontar')
           if (perto < 6) dizer(NOME, FALAS_REPARAR[Math.floor(Math.random() * FALAS_REPARAR.length)], 2.6)
         }
       }
+      // meia-noite: vai-se deitar (a cama é ali ao lado)
+      if (!s.sair && horaDeDormir() && s.conversa <= 0) s.sair = 'cama'
       if (!s.sair && s.t > s.espera && s.conversa <= 0 && !VIDA.soneca.anda) s.sair = 'sala'
       // (entretanto o Soneca pôs-se a andar: fica)
       if (s.sair === 'sala' && VIDA.soneca.anda) s.sair = null
@@ -304,12 +393,39 @@ function NPC() {
       sentar = levanta ? 0 : e.sentar! > 0 || Math.abs(angulo(YAW_QUARTO - a.yaw)) < 0.12 ? 1 : 0
       if (levanta && e.sentar! < 0.02) {
         const g = s.sair === 'garagem'
+        const cama = s.sair === 'cama'
         s.modo = 'ir'
         s.t = 0
         s.sair = null
-        partir(a, g ? PARA_GARAGEM : ROTA)
+        partir(a, g ? PARA_GARAGEM : cama ? PARA_CAMA : ROTA)
         if (g) VIDA.confronto = 'caminho'
-        if (perto < 4) dizer(NOME, g ? 'Vou só ali à garagem ter uma conversinha.' : 'Vou só ali à sala fumar um cigarrinho.')
+        if (perto < 4) dizer(NOME, g ? 'Vou só ali à garagem ter uma conversinha.' : cama ? 'Bem, vou-me deitar. A vigilância continua amanhã.' : 'Vou só ali à sala fumar um cigarrinho.')
+      }
+    } else if (s.modo === 'cama') {
+      // ao lado da cama, virado para ela: deita-se e dorme; de manhã (ou acordado pela tosse) levanta-se
+      const L = CAMA_MAE.lado
+      a.pos.x = THREE.MathUtils.damp(a.pos.x, L.x, 12, dt)
+      a.pos.y = THREE.MathUtils.damp(a.pos.y, L.z, 12, dt)
+      yawAlvo = L.yaw
+      const acorda = !horaDeDormir() || s.acordou !== null
+      deitarAlvo = acorda ? 0 : deitar.current > 0 || Math.abs(angulo(L.yaw - a.yaw)) < 0.12 ? 1 : 0
+      if (deitar.current > 0.98 && !acorda) s.sono += dt
+      if (acorda && deitar.current < 0.02) {
+        s.t = 0
+        s.sono = 0
+        const perto = Math.hypot(cam.x - a.pos.x, cam.z - a.pos.y)
+        if (s.acordou === 'garagem' && VIDA.confronto === 'nada') {
+          // vai lá, com pressa e de mau humor
+          s.modo = 'ir'
+          s.noite = true
+          partir(a, CAMA_A_GARAGEM)
+          VIDA.confronto = 'caminho'
+        } else {
+          s.modo = 'voltar'
+          partir(a, DA_CAMA)
+          if (perto < 5 && !horaDeDormir()) dizer(NOME, 'Bom dia. A vigilância popular recomeça.')
+        }
+        s.acordou = null
       }
     } else if (s.modo === 'garagem') {
       // à frente do sofá da garagem, virado para o Soneca: discutem (o guião) e volta para os monitores; se o Soneca
@@ -318,7 +434,7 @@ function NPC() {
       a.pos.y = THREE.MathUtils.damp(a.pos.y, FRENTE_SOFA.z, 12, dt)
       yawAlvo = Math.atan2(VIDA.soneca.x - a.pos.x, VIDA.soneca.z - a.pos.y)
       if (VIDA.confronto === 'discutir' && VIDA.soneca.modo !== 'garagem') {
-        dizer(NOME, s.passo === 0 ? FUGIU : FOGE, 3)
+        dizer(NOME, s.passo === 0 ? (s.noite ? FUGIU_NOITE : FUGIU) : FOGE, 3)
         p.current?.gesto('apontar')
         VIDA.confronto = 'fim'
         s.fimEm = s.t + 3
@@ -374,7 +490,7 @@ function NPC() {
       // o Soneca sentado (quem joga) não sai da frente: contorna-o em vez de esperar por ele
       const sentado = SOU_SONECA && ['pc', 'garagem', 'tv', 'cama'].includes(VIDA.soneca.modo)
       // a caminho da garagem vai com pressa (ver PRESSA); abre as portas à frente antes de lá chegar
-      const pressa = a.rota === PARA_GARAGEM
+      const pressa = aGaragem(a.rota)
       if (pressa) {
         for (let j = a.i; j <= Math.min(a.i + 1, a.rota.length - 1); j++) {
           const pt = a.rota[j]
@@ -389,12 +505,15 @@ function NPC() {
       vAlvo = r.vAlvo
       yawAlvo = r.yawAlvo
       if (r.chegou) {
-        s.modo = a.rota === ROTA ? 'fumar' : a.rota === PARA_GARAGEM ? 'garagem' : 'casa'
+        s.modo = a.rota === ROTA ? 'fumar' : aGaragem(a.rota) ? 'garagem' : a.rota === PARA_CAMA ? 'cama' : 'casa'
         if (s.modo === 'garagem') {
           VIDA.confronto = 'discutir'
-          s.guiao = escolherGuiao()
+          s.guiao = escolherGuiao(s.noite)
           s.passo = 0
-        } else if (a.rota === DA_GARAGEM) VIDA.confronto = 'nada'
+        } else if (a.rota === DA_GARAGEM) {
+          VIDA.confronto = 'nada'
+          s.noite = false
+        }
         s.t = 0
         s.fumadas = 0
         s.proxima = Infinity
@@ -411,7 +530,7 @@ function NPC() {
     mover(a, e, vAlvo, yawAlvo, dt, passada, s.modo === 'ir' || s.modo === 'voltar')
     // (com pressa o clipe vai ao ritmo da velocidade de agora, não da máxima, e o tronco vai inclinado para a frente)
     if (passada !== PASSADA) e.ritmo = Math.max(PASSADA.vmax, a.v) / PERSONAIJE.andarVel
-    const pressa = s.modo === 'ir' && a.rota === PARA_GARAGEM
+    const pressa = s.modo === 'ir' && aGaragem(a.rota)
     e.inclinar = THREE.MathUtils.damp(e.inclinar ?? 0, pressa ? 0.12 * Math.min(1, a.v / PRESSA.vmax) : 0, 6, dt)
     e.cigarro = THREE.MathUtils.clamp(e.cigarro + Math.sign(cigarro - e.cigarro) * dt * 1.4, 0, 1)
     // (levanta-se mais depressa quando vai à garagem)
@@ -427,34 +546,74 @@ function NPC() {
     else if (s.modo === 'casa' && s.conversa <= 0 && e.sentar! > 0.5) olharPara(e, a, olhos, CENTRO.ecra.x, CENTRO.ecra.y, CENTRO.ecra.z)
     else if (a.v < 0.3) olharPara(e, a, olhos, cam.x, cam.y, cam.z)
     else e.olhar!.set(0, 0)
+    // deitar: do pé ao lado da cama, num arco, para de costas em cima dela (como o Soneca na dele)
+    deitar.current = THREE.MathUtils.clamp(deitar.current + Math.sign(deitarAlvo - deitar.current) * dt * 0.8, 0, 1)
+    if (deitar.current > 0.01) e.olhar!.set(0, 0)
+    const dorme = s.modo === 'cama' && deitar.current > 0.98 && s.acordou === null
+    e.olhosFechados = THREE.MathUtils.damp(e.olhosFechados ?? 0, dorme && performance.now() / 1000 - s.resmungou > 2.5 ? 1 : 0, 4, dt)
 
     const v = VIDA.personaije
     v.modo = s.modo
     v.sentado = s.modo === 'fumar' && e.sentar! > 0.98
     v.fumadas = s.fumadas
+    v.dorme = dorme
 
+    const k = THREE.MathUtils.smoothstep(deitar.current, 0, 1)
     if (grupo.current) {
-      grupo.current.position.set(a.pos.x, 0, a.pos.y)
-      grupo.current.rotation.set(0, a.yaw, 0)
+      const g = grupo.current
+      if (k > 0.001) {
+        QY.setFromAxisAngle(EIXO_Y, a.yaw)
+        g.quaternion.slerpQuaternions(QY, CAMA_MAE.rot, k)
+        g.position.set(a.pos.x, 0, a.pos.y).lerp(CAMA_MAE.pos, k)
+        // (e a respirar fundo, ao ritmo do ressonar)
+        g.position.y += Math.sin(k * Math.PI) * 0.22 + (dorme ? 0.006 * Math.sin(s.sono * 1.75) : 0)
+      } else {
+        g.position.set(a.pos.x, 0, a.pos.y)
+        g.rotation.set(0, a.yaw, 0)
+      }
+      CAB.set(0, 1.62, 0.05).applyQuaternion(g.quaternion).add(g.position)
+    }
+    if (sombraRef.current) sombraRef.current.visible = k < 0.01
+    // os Z por cima da cabeça, a subir
+    if (zzz.current) {
+      zzz.current.visible = dorme && s.sono > 1.5 && performance.now() / 1000 - s.resmungou > 3
+      if (zzz.current.visible) {
+        zzz.current.position.copy(CAB).y += 0.12
+        zzz.current.children.forEach((c, i) => {
+          const f = (s.sono * 0.32 + i / 3) % 1
+          c.position.set(0.1 * f + 0.04 * Math.sin(f * 9), 0.5 * f, -0.06 * f)
+          c.scale.setScalar(0.08 + 0.1 * f)
+          zMats[i].opacity = Math.sin(f * Math.PI)
+        })
+      }
     }
     ocupante.x = a.pos.x
     ocupante.z = a.pos.y
     const recuo = e.assento!.recuo * sentado
     if (alvoMira.current) alvoMira.current.position.z = -recuo
     caixaNPC(COLISAO_PERSONAIJE, a.pos.x - Math.sin(a.yaw) * recuo * 0.5, a.pos.y - Math.cos(a.yaw) * recuo * 0.5, RAIO, cam)
+    // deitado, a cama já tem a colisão dela
+    if (k > 0.5) COLISAO_PERSONAIJE[4] = 100
   })
 
   return (
+    <>
+    <group ref={zzz} visible={false}>
+      {zMats.map((m, i) => (
+        <sprite key={i} material={m} />
+      ))}
+    </group>
     <group ref={grupo}>
       <Personagem ref={p} estado={estado} fumoNoMundo sombra={false} poupar />
       {/* volume invisível para a mira (a malha com esqueleto é cara de apanhar com o raio) */}
       <mesh ref={alvoMira} visible={false} position={[0, 0.9, 0]}>
         <boxGeometry args={[0.55, 1.8, 0.4]} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={0.006} renderOrder={1}>
+      <mesh ref={sombraRef} rotation-x={-Math.PI / 2} position-y={0.006} renderOrder={1}>
         <planeGeometry args={[0.75, 0.75]} />
         <meshBasicMaterial map={sombra} transparent depthWrite={false} />
       </mesh>
     </group>
+    </>
   )
 }

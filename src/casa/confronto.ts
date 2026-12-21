@@ -6,6 +6,8 @@
 // Estado em VIDA.confronto (npc.ts): nada → caminho → discutir → fim (a voltar para o quarto) → nada.
 // No máximo um confronto a cada INTERVALO, e só com CHANCE. ?confronto=1 repara sempre (sem intervalo) e ?confronto=0
 // nunca.
+// De madrugada (tempo.ts) ele dorme e não vê a câmara; mas uma tosse do Soneca perto (ou a duas paredes) pode
+// acordá-lo (CHANCE_ACORDAR) e aí vem lá de mau humor, com os GUIOES_NOITE.
 import type { Gesto } from '../three/Personagem'
 import { dizer } from './fala'
 import type { Ponto } from './npc'
@@ -13,6 +15,8 @@ import type { Ponto } from './npc'
 const q = new URLSearchParams(location.search)
 const MODO = q.get('confronto')
 const CHANCE = MODO === '1' ? 1 : MODO === '0' ? 0 : 0.4
+/** a tosse acorda-o? (multiplica a chance de cada tosse; com ?confronto=1 acorda sempre) */
+export const CHANCE_ACORDAR = MODO === '1' ? 100 : MODO === '0' ? 0 : 1
 /** segundos entre confrontos */
 const INTERVALO = MODO === '1' ? 0 : 5 * 60
 
@@ -58,6 +62,16 @@ export const FALAS_REPARAR = ['Olha-me este...', 'Olha-me este... Outra vez na g
 /** chegou à garagem e o Soneca já lá não estava, ou levantou-se a meio */
 export const FUGIU = 'Fugiu... Eu vi-te na câmara, Soneca!'
 export const FOGE = 'Isso, foge! Fica tudo gravado!'
+/** acordou e vinha à garagem, mas o Soneca já não estava */
+export const FUGIU_NOITE = 'Fugiu... Eu ouvi-te tossir, Soneca! A casa toda ouviu!'
+
+const HORAS = ['À meia-noite', 'À uma da manhã', 'Às duas da manhã', 'Às três da manhã', 'Às quatro da manhã', 'Às cinco da manhã', 'Às seis da manhã', 'Às sete da manhã']
+/** "Às três da manhã" (para a hora a que o acordaram) */
+export const asHoras = (h: number) => HORAS[Math.floor(h)] ?? 'A esta hora'
+/** acordou com a tosse e vai à garagem */
+export const falasAcordar = (h: number) => [`${asHoras(h)}, a sério?! Vou já aí, Soneca!`, 'Quem é que tosse assim a esta hora?! Ah, pois... Já vais ver.', `${asHoras(h)}... Esta tosse é tua, Soneca!`]
+/** acordou com a tosse, mas o Soneca não está na garagem: resmunga da cama e volta a dormir */
+export const falasResmungar = (h: number) => [`${asHoras(h)}, a sério?! Vai dormir, Soneca!`, '*resmunga* Cala-me essa tosse... zzz', 'Há gente que trabalha amanhã... zzz']
 
 export interface Deixa {
   quem: 'P' | 'S'
@@ -125,9 +139,33 @@ const GUIOES: Deixa[][] = [
     ['P', 'Tapa. Tenho outra que tu não sabes onde está.'],
   ]),
 ]
+/** de madrugada, acordado pela tosse */
+const GUIOES_NOITE: Deixa[][] = [
+  guiao([
+    ['S', '*esconde a ganza* Personaije?! Não estavas a dormir?'],
+    ['P', 'Estava. Até alguém tossir como um trator a meio da noite.', 'reclamar'],
+    ['S', 'Foi o Simão. Está constipado.'],
+    ['P', 'O Simão não fuma, Soneca.', 'apontar'],
+    ['S', 'Fuma passivamente! Por causa dos teus cigarros!', 'reclamar'],
+    ['P', 'Apaga isso e vai para a cama. Há gente que trabalha amanhã.', 'apontar'],
+    ['S', 'O Líder também trabalha. Turno da noite.'],
+    ['P', 'Turno da noite... Vou pôr uma câmara com visão noturna.', 'reclamar'],
+  ]),
+  guiao([
+    ['S', '*abana o fumo* Estava só a apanhar ar fresco.'],
+    ['P', 'Ar fresco? Isto parece uma fábrica de nevoeiro.', 'reclamar'],
+    ['S', 'Não conseguia dormir. Insónia de Estado.'],
+    ['P', 'Eu conseguia. Estava a sonhar com kebabs.', 'reclamar'],
+    ['S', 'E agora a culpa de acordares é minha?', 'reclamar'],
+    ['P', 'Tossiste tão alto que o vizinho de cima acendeu a luz.', 'apontar'],
+    ['S', 'Pronto, pronto. Já apago.'],
+    ['P', 'Amanhã falamos. Agora, cama. Os dois.', 'apontar'],
+  ]),
+]
 let proximo = Math.floor(Math.random() * GUIOES.length)
-/** o guião seguinte (vão rodando, a começar num ao acaso) */
-export const escolherGuiao = () => GUIOES[proximo++ % GUIOES.length]
+let proximoNoite = Math.floor(Math.random() * GUIOES_NOITE.length)
+/** o guião seguinte (vão rodando, a começar num ao acaso); `noite`: acordou com a tosse */
+export const escolherGuiao = (noite = false) => (noite ? GUIOES_NOITE[proximoNoite++ % GUIOES_NOITE.length] : GUIOES[proximo++ % GUIOES.length])
 /** quando acaba (s desde que ele chegou) */
 export const fimDoGuiao = (g: Deixa[]) => g[g.length - 1].t + g[g.length - 1].dur
 

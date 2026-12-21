@@ -1922,13 +1922,18 @@ canvas {
   }
 }
 @media (max-width: 560px) {
-  /* telemóvel ao alto: o nome da divisão vai para baixo do botão de voltar (ao lado não cabe com o inventário) */
+  /* telemóvel ao alto: o nome da divisão vai para baixo do botão de voltar (ao lado não cabe com o inventário); o
+     relógio fica ao lado do botão */
   .hud {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: center;
+    gap: 6px 10px;
   }
   .divisao {
+    grid-column: 1 / -1;
+    grid-row: 2;
     font-size: 17px;
   }
   /* os objetivos descem para baixo do nome da divisão */
@@ -2028,4 +2033,24 @@ canvas {
   .luta .luta-botoes button {
     height: 72px;
   }
+}
+
+
+/* o relógio da Residência (tempo.ts), ao lado do nome da divisão */
+.relogio {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 4px;
+  background: rgba(28, 19, 16, 0.6);
+  color: #efe4cc;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.relogio svg {
+  color: #f2b705;
+  flex: none;
 }
