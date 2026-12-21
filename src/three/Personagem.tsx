@@ -103,6 +103,8 @@ export interface EstadoPersonagem {
   /** levou um soco: cabeça e peito atirados para trás (0 a 1), e para que lado (-1 direita, 1 esquerda) */
   levar?: number
   levarLado?: number
+  /** olhos fechados (0 a 1; a dormir) */
+  olhosFechados?: number
 }
 export interface AlvoMao {
   p: THREE.Vector3
@@ -980,7 +982,7 @@ export const Personagem = forwardRef<PersonagemHandle, JSX.IntrinsicElements['gr
     }
     if (t > piscar.current.proximo) piscar.current = { inicio: t, proximo: t + 1.8 + Math.random() * 3.6 }
     const pp = (t - piscar.current.inicio) / 0.16
-    const fecho = pp < 1 ? Math.sin(pp * Math.PI) : 0
+    const fecho = Math.max(pp < 1 ? Math.sin(pp * Math.PI) : 0, E?.olhosFechados ?? 0)
     torcer('PalpCimaL', X, 0.5 * fecho)
     torcer('PalpCimaR', X, 0.5 * fecho)
     torcer('PalpBaixoL', X, -0.12 * fecho)

@@ -11,6 +11,7 @@ import { LUTA } from './luta'
 import { VIDA } from './npc'
 import { gravar, PROGRESSO } from './progressoVivo'
 import { JOGADOR } from './quemJoga'
+import { horaDeDormir } from './tempo'
 
 // ---------- a instrução cívica ----------
 export interface Passo {
@@ -50,6 +51,7 @@ export const TAREFAS: Tarefa[] = [
   { id: 'fumar2', texto: 'Fumar 2 ganzas até ao fim', conta: 'fumadas', alvo: 2, grupo: 'ganza' },
   { id: 'tossir', texto: 'Tossir como um campeão (2 vezes)', conta: 'tosses', alvo: 2, grupo: 'ganza' },
   { id: 'hotbox', texto: 'Encher a garagem de fumo', conta: 'hotbox', alvo: 60, grupo: 'ganza', como: '%' },
+  { id: 'madrugada', texto: 'Fumar uma ganza de madrugada sem acordar o Personaije', conta: 'madrugada', alvo: 1, grupo: 'ganza' },
   { id: 'festinhas', texto: 'Fazer 3 festinhas ao Simão', conta: 'festinhas', alvo: 3, grupo: 'simao' },
   { id: 'passeio', texto: 'Passear o Simão pela casa durante 1 minuto', conta: 'simaoSegue', alvo: 60, grupo: 'simao', como: 's' },
   { id: 'chamar', texto: 'Chamar o Simão 3 vezes', conta: 'chamadas', alvo: 3, grupo: 'simao' },
@@ -206,6 +208,8 @@ export function saltarTutorial() {
 }
 
 let tossesNestaGanza = 0
+/** a ganza de agora foi acesa de madrugada e o Personaije ainda não acordou */
+let ganzaDaMadrugada = false
 let koSeguidos = 0
 let segueResto = 0
 
@@ -223,6 +227,7 @@ function ligar() {
   })
   ouvir('ganza-acesa', () => {
     tossesNestaGanza = 0
+    ganzaDaMadrugada = horaDeDormir()
     contar('acesas')
   })
   ouvir('bafo', ({ forca }) => {
@@ -237,6 +242,16 @@ function ligar() {
   ouvir('ganza-acabada', () => {
     contar('fumadas')
     desbloquear('primeira')
+    // acesa e acabada de madrugada, com ele a dormir na cama o tempo todo
+    if (ganzaDaMadrugada && horaDeDormir() && VIDA.personaije.modo === 'cama') {
+      contar('madrugada')
+      if (st('madrugada') >= 3) desbloquear('turno')
+    }
+    ganzaDaMadrugada = false
+  })
+  ouvir('personaije-acordou', () => {
+    ganzaDaMadrugada = false
+    contar('acordou')
   })
   ouvir('ganza-enrolada', ({ qual }) => {
     if (!qual) return

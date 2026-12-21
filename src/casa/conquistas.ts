@@ -28,5 +28,6 @@ export const FEITOS_CASA: Feito[] = [
   { id: 'fuga', titulo: 'Fuga Heroica', texto: 'Fugiu do Personaije a meio da discussão.' },
   { id: 'resposta', titulo: 'Resolvido Lá Fora', texto: 'Apanhado na garagem, respondeu com porrada.' },
   { id: 'sesta', titulo: 'Sesta Governamental', texto: 'Adormeceu na cama oficial do Líder.' },
+  { id: 'turno', titulo: 'Turno da Noite', texto: 'Fumou três ganzas de madrugada sem acordar o Personaije. O Estado nunca dorme.' },
   { id: 'trabalhador', titulo: 'Trabalhador Exemplar', texto: 'Cumpriu as três tarefas do dia.' },
 ]

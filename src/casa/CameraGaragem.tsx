@@ -17,6 +17,7 @@ import { FRENTE_SOFA } from './confronto'
 import { VIDA } from './npc'
 import { divisaoEm } from './planta'
 import { mat } from './pecas'
+import { dataJogo } from './tempo'
 
 /** a lente e o ponto para onde olha (o sofá do Soneca e a mesinha) */
 export const CAM_POS = new THREE.Vector3(12.2, 2.0, 9.2)
@@ -50,7 +51,8 @@ export const CCTV = {
 const DIAS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
 const d2 = (n: number) => String(n).padStart(2, '0')
 
-/** o texto por cima da imagem: câmara, data e hora, REC a piscar */
+/** o texto por cima da imagem: câmara, data e hora (as do relógio da Residência, tempo.ts; os segundos são os de
+ *  verdade, para o relógio não andar a rodar), REC a piscar */
 function letreiro() {
   const c = document.createElement('canvas')
   c.width = WF
@@ -67,17 +69,17 @@ function letreiro() {
     x.fillStyle = cor
     x.fillText(texto, px, py)
   }
-  const desenhar = (agora: Date) => {
+  const desenhar = (agora: Date, seg: number) => {
     x.clearRect(0, 0, WF, HF)
     x.font = 'bold 19px "Courier New", monospace'
     x.textBaseline = 'top'
     escrever('CAM 01  GARAGEM', 14, 12, 'left')
     const data = `${d2(agora.getDate())}-${d2(agora.getMonth() + 1)}-${agora.getFullYear()} ${DIAS[agora.getDay()]}`
     escrever(data, WF - 14, 12, 'right')
-    escrever(`${d2(agora.getHours())}:${d2(agora.getMinutes())}:${d2(agora.getSeconds())}`, WF - 14, 34, 'right')
+    escrever(`${d2(agora.getHours())}:${d2(agora.getMinutes())}:${d2(seg)}`, WF - 14, 34, 'right')
     x.textBaseline = 'bottom'
     x.font = 'bold 16px "Courier New", monospace'
-    if (agora.getSeconds() % 2 === 0) {
+    if (seg % 2 === 0) {
       x.fillStyle = '#e02020'
       x.beginPath()
       x.arc(22, HF - 22, 6, 0, 7)
@@ -236,10 +238,10 @@ export function CameraGaragem() {
       olho.updateProjectionMatrix()
     }
     olho.updateMatrixWorld()
-    const agora = new Date()
-    if (agora.getSeconds() !== r.seg) {
-      r.seg = agora.getSeconds()
-      texto.desenhar(agora)
+    const seg = new Date().getSeconds()
+    if (seg !== r.seg) {
+      r.seg = seg
+      texto.desenhar(dataJogo(), seg)
     }
     const gl = st.gl
     const antes = gl.getRenderTarget()

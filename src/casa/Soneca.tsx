@@ -28,6 +28,7 @@ import { angulo, caixaNPC, mover, olharPara, partir, roda, seguirRota, texturaSo
 import { soprar } from './Hotbox'
 import { puxar, tossir } from './sons'
 import { precarregarTosse, tossirAmostra } from './somTosse'
+import { dormirAteDeManha } from './tempo'
 import { acenderAmostra, precarregarGanza, puxarAmostra } from './somGanza'
 import { desafiar, LUTA, poseLuta, quedaKO } from './luta'
 import { PEDIDO, type Pedido } from './pedido'
@@ -446,7 +447,7 @@ function ecraBola() {
 }
 
 /** um Z para o sono (sprite) */
-function texturaZ() {
+export function texturaZ() {
   const c = document.createElement('canvas')
   c.width = c.height = 64
   const x = c.getContext('2d')!
@@ -822,6 +823,8 @@ function NPC() {
           deitarAlvo = deitar.current > 0 || alinhado ? 1 : 0
           if (deitar.current > 0.98) {
             s.sono += dt
+            // quem joga adormece de noite: passa a noite (a cortina fecha) e acorda às 7h30
+            if (EU && s.sono > 4 && s.sono - dt <= 4 && dormirAteDeManha()) setTimeout(() => dizer(NOME, '*acorda* Já é de manhã? Mais um dia de governo. Glória!', 3.4), 3000)
             if ((s.sono > 6 && s.sono - dt <= 6) || (s.sono > 6 && (s.sono - 6) % 16 < dt)) dizer(NOME, FALAS_SONO[s.falas++ % FALAS_SONO.length], 3.2)
           }
         } else sentar = e.sentar! > 0 || alinhado ? 1 : 0

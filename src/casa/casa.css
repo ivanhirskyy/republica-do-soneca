@@ -1652,3 +1652,22 @@ canvas {
   opacity: 0;
   background: radial-gradient(ellipse at 50% 50%, #050505 0%, #050505 35%, #000 75%);
 }
+
+/* o relógio da Residência (tempo.ts), ao lado do nome da divisão */
+.relogio {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 4px;
+  background: rgba(28, 19, 16, 0.6);
+  color: #efe4cc;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.relogio svg {
+  color: #f2b705;
+  flex: none;
+}

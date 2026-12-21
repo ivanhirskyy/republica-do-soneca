@@ -39,6 +39,8 @@ export interface Eventos {
   'confronto-apanhado': undefined
   /** o Soneca levantou-se a meio da discussão */
   'confronto-fugiu': undefined
+  /** o Personaije estava a dormir e acordou com a tosse do Soneca */
+  'personaije-acordou': undefined
   /** quanto fumo há na garagem (HOTBOX.nivel, 0 a 1.6), de vez em quando */
   hotbox: { nivel: number }
 }

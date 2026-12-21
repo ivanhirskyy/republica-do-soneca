@@ -1,5 +1,5 @@
 // Visita à Residência Oficial do Soneca (página própria: casa.html)
-import { OrbitControls, Sky } from '@react-three/drei'
+import { OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -37,7 +37,10 @@ import { LutaMotor } from './LutaMotor'
 import { Ambiente, BotaoSom } from './Ambiente'
 import { CentroControlo } from './CentroControlo'
 import { CameraGaragem } from './CameraGaragem'
-import { DIVISOES, divisaoEm } from './planta'
+import { divisaoEm } from './planta'
+import { Ceu, COLISOES_CANDEEIROS } from './Ceu'
+import { Relogio } from './Relogio'
+import { COLISOES_CAMA_MAE } from './CamaMae'
 import './casa.css'
 
 const q = new URLSearchParams(location.search)
@@ -53,7 +56,7 @@ const CARRO_COLISAO = [CARRO[0] - 1.36, CARRO[2] - 0.84, CARRO[0] + 1.36, CARRO[
 
 function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toque>; onDivisao: (n: string) => void; onAlvo: (n: string | null) => void }) {
   const casa = useCasa()
-  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA, ...COLISOES_PORTAS_INTERIORES, COLISAO_PERSONAIJE, COLISAO_SONECA, COLISAO_SIMAO, COLISAO_CASOTA])
+  const cs = useRef([...colisoes(casa.caixas), ...COLISOES_MOVEIS, ...COLISOES_PATIO, ...COLISOES_VIZINHO, ...COLISOES_PORTOES, CARRO_COLISAO, COLISAO_PORTA_ENTRADA, ...COLISOES_PORTA_COZINHA, ...COLISOES_PORTAS_INTERIORES, COLISAO_PERSONAIJE, COLISAO_SONECA, COLISAO_SIMAO, COLISAO_CASOTA, ...COLISOES_CAMA_MAE, ...COLISOES_CANDEEIROS])
   PAREDES_SIMAO.caixas = cs.current
   const ultima = useRef('')
   const posicao = useCallback(
@@ -69,16 +72,7 @@ function Cena({ toque, onDivisao, onAlvo }: { toque: React.MutableRefObject<Toqu
   )
   return (
     <>
-      <Sky sunPosition={[30, 40, 20]} turbidity={6} rayleigh={1.2} />
-      <hemisphereLight args={['#eef2f6', '#a39276', 1.15]} />
-      <directionalLight position={[20, 26, 14]} intensity={2.2} color="#fff3e0" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}>
-        <orthographicCamera attach="shadow-camera" args={[-14, 14, 12, -12, 1, 70]} />
-      </directionalLight>
-      {/* luz de teto em cada divisão (quente, sem sombras) */}
-      {DIVISOES.filter((d) => !d.exterior).map((d) => {
-        const [x, y, w, h] = d.rects[0]
-        return <pointLight key={d.id} position={[x + w / 2, 1.9, y + h / 2]} intensity={1.1} distance={Math.max(w, h) * 1.8} decay={1.2} color="#ffe6c4" />
-      })}
+      <Ceu />
       <SombrasEstaticas />
       {/* o que não se mexe é fundido por material (ver estatico.tsx); cada bloco é fundido à parte */}
       <Estatico>
@@ -261,6 +255,7 @@ function App() {
           ← República
         </a>
         <div className="divisao">{divisao}</div>
+        <Relogio />
       </div>
       <BotaoSom />
       {!preso && !toqueEcra && !CIMA && !q.has('captura') && LUTA.fase === 'nada' && (
